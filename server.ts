@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { createApiRouter } from './server/routes.ts';
+import { startSlaWorker } from './server/jobs/slaWorker.ts';
 
 // No-WebSocket Vite client shim for HMR-disabled dev preview (eliminates WebSocket console errors
 // while preserving CSS style injection and createHotContext exports used by Vite-transformed modules)
@@ -101,6 +102,8 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  startSlaWorker();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(

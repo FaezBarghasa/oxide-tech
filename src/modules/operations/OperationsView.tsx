@@ -23,6 +23,10 @@ import { TimesheetView } from '../timetracker/TimesheetView';
 import { AccountingView } from '../accounting/AccountingView';
 import { CrmPipelineView } from '../crm/CrmPipelineView';
 import { CmsStudioView } from '../cms/CmsStudioView';
+import { CommsLogisticsView } from '../comms/CommsLogisticsView';
+import { VisualSopView } from '../sop/VisualSopView';
+import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
+import { CopilotIotView } from '../copilot/CopilotIotView';
 import type {
   BomRevision,
   IndustrialKit,
@@ -246,6 +250,10 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
       {activeTab === 'predictions' && canOps && <PredictionsView lang={lang} />}
       {activeTab === 'crm' && canOps && <CrmPipelineView lang={lang} />}
       {activeTab === 'cms' && canOps && <CmsStudioView lang={lang} />}
+      {activeTab === 'logistics' && canOps && <CommsLogisticsView lang={lang} />}
+      {activeTab === 'sops' && canOps && <VisualSopView lang={lang} />}
+      {activeTab === 'vendor' && canOps && <VendorCalibAttendanceView lang={lang} />}
+      {activeTab === 'copilot' && canOps && <CopilotIotView lang={lang} />}
       {activeTab === 'timesheet' && <TimesheetView lang={lang} />}
       {activeTab === 'accounting' && <AccountingView lang={lang} />}
 

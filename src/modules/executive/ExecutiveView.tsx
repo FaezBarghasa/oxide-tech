@@ -44,6 +44,9 @@ import { PredictionsView } from '../predictions/PredictionsView';
 import { DynamicPricingView } from '../pricing/DynamicPricingView';
 import { CrmPipelineView } from '../crm/CrmPipelineView';
 import { CmsStudioView } from '../cms/CmsStudioView';
+import { CommsLogisticsView } from '../comms/CommsLogisticsView';
+import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
+import { CopilotIotView } from '../copilot/CopilotIotView';
 import { getRouteForRole } from '../../lib/rbac';
 import { downloadCsvFile } from '../../lib/datasheet';
 import { formatMoney } from '../../../packages/shared/oxideMath';
@@ -1026,6 +1029,11 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
           onRoleSwitched={(role: UserRole) => onNavigateRoute(getRouteForRole(role))}
         />
       )}
+
+      {/* Phase 15-17 Executive Command Views */}
+      {activeTab === 'copilot' && <CopilotIotView lang={lang} />}
+      {activeTab === 'logistics' && <CommsLogisticsView lang={lang} />}
+      {activeTab === 'vendor' && <VendorCalibAttendanceView lang={lang} />}
 
       {/* TAB 5: Phase 10 Immutable Audit Trail */}
       {activeTab === 'audit' && (

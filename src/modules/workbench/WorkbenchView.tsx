@@ -17,6 +17,9 @@ import { useAuth } from '../../context/AuthContext';
 import { OPERATION_RATES, formatMoney } from '../../../packages/shared/oxideMath';
 import { TodoHubView } from '../todos/TodoHubView';
 import { TimesheetView } from '../timetracker/TimesheetView';
+import { VisualSopView } from '../sop/VisualSopView';
+import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
+import { TestJigBridgeCard } from './TestJigBridgeCard';
 import type {
   QualityStrikeRecord,
   WorkOrderRecord,
@@ -269,6 +272,19 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       });
     }
   };
+
+  if (activeTab === 'todos') {
+    return <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />;
+  }
+  if (activeTab === 'timesheet') {
+    return <TimesheetView lang={lang} />;
+  }
+  if (activeTab === 'sops') {
+    return <VisualSopView lang={lang} />;
+  }
+  if (activeTab === 'attendance') {
+    return <VendorCalibAttendanceView lang={lang} initialTab="attendance" />;
+  }
 
   return (
     <div className="space-y-6 pb-20">
@@ -803,6 +819,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Phase 17: USB/Serial Test-Jig Bridge (Karen / Final Test Bench) */}
+      {isKarenOrLead && <TestJigBridgeCard lang={lang} workOrderId={selectedOrderId} />}
     </div>
   );
 };

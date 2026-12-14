@@ -601,3 +601,158 @@ export interface VipCartItemRecord {
   createdAt: string;
 }
 
+// Phase 15: Omnichannel Comms, Threads, Iranian Logistics & Visual SOPs
+export interface CommsNotificationRecord {
+  id: string;
+  channel: 'SMS' | 'BALE' | 'TELEGRAM' | 'WHATSAPP';
+  event_type: string;
+  recipient: string;
+  ref_entity_type?: string | null;
+  ref_entity_id?: string | null;
+  message_fa: string;
+  message_en: string;
+  delivery_status: string;
+  provider_note?: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface EntityThreadRecord {
+  id: string;
+  entity_type: 'SALES_ORDER' | 'WORK_ORDER' | 'RMA';
+  entity_id: string;
+  author_id: string;
+  author_name: string;
+  mentions_json: string;
+  body: string;
+  photo_url?: string | null;
+  created_at: string;
+}
+
+export interface ShipmentRecord {
+  id: string;
+  order_id: string;
+  client_name: string;
+  carrier: 'TIPAX' | 'CHAPAR' | 'BARBARI' | 'TEHRAN_PEYK';
+  tracking_code: string;
+  box_count: number;
+  destination_city: string;
+  status: 'PACKING' | 'DISPATCHED' | 'IN_TRANSIT' | 'DELIVERED';
+  delivery_photo_url?: string | null;
+  notes?: string | null;
+  dispatched_at: string;
+  delivered_at?: string | null;
+  created_by: string;
+}
+
+export interface VisualSopRecord {
+  id: string;
+  code: string;
+  station: string;
+  targetRoles: string[];
+  titleFa: string;
+  titleEn: string;
+  summaryFa: string;
+  summaryEn: string;
+  steps: Array<{ step: number; titleFa: string; titleEn: string; critical: boolean }>;
+  pinouts: Array<{ pin: string; signal: string; color: string; note: string }>;
+  safetyParams: Record<string, string>;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+// Phase 16: Supplier Magic-Link RFQs, Equipment Calibration & Shift Attendance
+export interface SupplierRfqRecord {
+  id: string;
+  magic_token: string;
+  supplier_name: string;
+  part_code: string;
+  pack_qty: number;
+  reference_unit_irr: number;
+  quoted_unit_irr?: number | null;
+  lead_time_days?: number | null;
+  supplier_notes?: string | null;
+  status: 'SENT' | 'QUOTED' | 'ACCEPTED' | 'REJECTED';
+  is_below_reference: number;
+  savings_irr: number;
+  expires_at: string;
+  created_by: string;
+  created_at: string;
+  submitted_at?: string | null;
+}
+
+export interface EquipmentCalibrationRecord {
+  id: string;
+  asset_code: string;
+  name_fa: string;
+  name_en: string;
+  category: string;
+  owner_user_id: string;
+  owner_name: string;
+  interval_days: number;
+  last_calibrated_at: string;
+  next_due_at: string;
+  spec_target: string;
+  last_reading: string;
+  status: 'CERTIFIED' | 'DUE_SOON' | 'OVERDUE';
+  updated_at: string;
+}
+
+export interface ShiftAttendanceRecord {
+  id: string;
+  user_id: string;
+  user_name: string;
+  shift_date: string;
+  check_in_at: string;
+  check_out_at?: string | null;
+  auth_method: string;
+  worked_minutes: number;
+  overtime_minutes: number;
+  notes?: string | null;
+}
+
+export interface LeaveRequestRecord {
+  id: string;
+  user_id: string;
+  user_name: string;
+  leave_type: 'ANNUAL' | 'SICK' | 'UNPAID' | 'HOURLY';
+  start_date: string;
+  end_date: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewed_by?: string | null;
+  created_at: string;
+}
+
+// Phase 17: USB/Serial Test-Jig Hardware Bridge & Smart Controller IoT Telemetry
+export interface TestJigLogRecord {
+  id: string;
+  work_order_id: string;
+  operator_id: string;
+  operator_name: string;
+  station_port: string;
+  hipot_voltage_v: number;
+  hipot_leakage_ma: number;
+  temp_37c_reading: number;
+  temp_100c_reading: number;
+  passed: number;
+  notes?: string | null;
+  logged_at: string;
+}
+
+export interface IotTelemetryRecord {
+  id: string;
+  device_uid: string;
+  kit_code: string;
+  client_name: string;
+  protocol: string;
+  relay_cycles: number;
+  chamber_temp_c: number;
+  setpoint_temp_c: number;
+  heatsink_temp_c: number;
+  health_status: 'HEALTHY' | 'WARNING' | 'CRITICAL';
+  alert_message?: string | null;
+  recorded_at: string;
+}
+
+

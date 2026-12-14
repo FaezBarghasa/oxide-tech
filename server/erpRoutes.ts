@@ -21,6 +21,12 @@ import {
   getRunwayStatus,
 } from '../packages/shared/oxideMath.ts';
 import type { Permission, UserAccount, UserRole, WarehouseCode } from '../src/types/auth.ts';
+import { mountCommsRoutes } from './routes/comms.routes.ts';
+import { mountLogisticsRoutes } from './routes/logistics.routes.ts';
+import { mountSopRoutes } from './routes/sop.routes.ts';
+import { mountVendorPortalRoutes } from './routes/vendorPortal.routes.ts';
+import { mountCalibrationAttendanceRoutes } from './routes/calibrationAttendance.routes.ts';
+import { mountCopilotIotRoutes } from './routes/copilot.routes.ts';
 
 export interface AuthedRequest extends Request {
   auth?: {
@@ -1778,4 +1784,12 @@ export function mountErpRoutes(
       });
     }
   );
+
+  // Mount Phase 15–17 modular enterprise routers
+  mountCommsRoutes(router, requireAuth, requirePermission);
+  mountLogisticsRoutes(router, requireAuth, requirePermission);
+  mountSopRoutes(router, requireAuth, requirePermission);
+  mountVendorPortalRoutes(router, requirePermission);
+  mountCalibrationAttendanceRoutes(router, requireAuth, requirePermission);
+  mountCopilotIotRoutes(router, requireAuth, requirePermission);
 }

@@ -30,7 +30,9 @@ fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
 export const db = new DatabaseSync(DB_FILE);
 
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
+db.exec(
+  'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA foreign_keys = OFF;'
+);
 
 function ensureColumn(table: string, column: string, definition: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
@@ -539,6 +541,165 @@ db.exec(`
     variant_spec TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
+
+  -- Phase 15: Omnichannel Comms (SMS/Bale/Telegram/WhatsApp) & Internal @mention Photo Threads
+  CREATE TABLE IF NOT EXISTS comms_notifications (
+    id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL CHECK(channel IN ('SMS','BALE','TELEGRAM','WHATSAPP')),
+    event_type TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    ref_entity_type TEXT,
+    ref_entity_id TEXT,
+    message_fa TEXT NOT NULL,
+    message_en TEXT NOT NULL,
+    delivery_status TEXT NOT NULL DEFAULT 'SANDBOX',
+    provider_note TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS entity_threads (
+    id TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL CHECK(entity_type IN ('SALES_ORDER','WORK_ORDER','RMA')),
+    entity_id TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    mentions_json TEXT NOT NULL DEFAULT '[]',
+    body TEXT NOT NULL,
+    photo_url TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 15: Nationwide Iranian Logistics & Waybill Tracker
+  CREATE TABLE IF NOT EXISTS shipments (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    carrier TEXT NOT NULL CHECK(carrier IN ('TIPAX','CHAPAR','BARBARI','TEHRAN_PEYK')),
+    tracking_code TEXT NOT NULL,
+    box_count INTEGER NOT NULL DEFAULT 1,
+    destination_city TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DISPATCHED' CHECK(status IN ('PACKING','DISPATCHED','IN_TRANSIT','DELIVERED')),
+    delivery_photo_url TEXT,
+    notes TEXT,
+    dispatched_at TEXT NOT NULL,
+    delivered_at TEXT,
+    created_by TEXT NOT NULL
+  );
+
+  -- Phase 15: Interactive Visual SOP & PCB Pinout Knowledge Base
+  CREATE TABLE IF NOT EXISTS visual_sops (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    station TEXT NOT NULL,
+    target_roles_json TEXT NOT NULL,
+    title_fa TEXT NOT NULL,
+    title_en TEXT NOT NULL,
+    summary_fa TEXT NOT NULL,
+    summary_en TEXT NOT NULL,
+    steps_json TEXT NOT NULL,
+    pinouts_json TEXT NOT NULL,
+    safety_params_json TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  -- Phase 16: Supplier Magic-Link RFQ Portal (100-500 Pack Quotes)
+  CREATE TABLE IF NOT EXISTS supplier_rfqs (
+    id TEXT PRIMARY KEY,
+    magic_token TEXT NOT NULL UNIQUE,
+    supplier_name TEXT NOT NULL,
+    part_code TEXT NOT NULL,
+    pack_qty INTEGER NOT NULL CHECK(pack_qty BETWEEN 100 AND 500),
+    reference_unit_irr INTEGER NOT NULL,
+    quoted_unit_irr INTEGER,
+    lead_time_days INTEGER,
+    supplier_notes TEXT,
+    status TEXT NOT NULL DEFAULT 'SENT' CHECK(status IN ('SENT','QUOTED','ACCEPTED','REJECTED')),
+    is_below_reference INTEGER NOT NULL DEFAULT 0,
+    savings_irr INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    submitted_at TEXT
+  );
+
+  -- Phase 16: Workshop Equipment Calibration Log
+  CREATE TABLE IF NOT EXISTS equipment_calibrations (
+    id TEXT PRIMARY KEY,
+    asset_code TEXT NOT NULL UNIQUE,
+    name_fa TEXT NOT NULL,
+    name_en TEXT NOT NULL,
+    category TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    interval_days INTEGER NOT NULL DEFAULT 90,
+    last_calibrated_at TEXT NOT NULL,
+    next_due_at TEXT NOT NULL,
+    spec_target TEXT NOT NULL,
+    last_reading TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'CERTIFIED' CHECK(status IN ('CERTIFIED','DUE_SOON','OVERDUE')),
+    updated_at TEXT NOT NULL
+  );
+
+  -- Phase 16: Biometric Shift Attendance & Leave Management
+  CREATE TABLE IF NOT EXISTS shift_attendance (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_name TEXT NOT NULL,
+    shift_date TEXT NOT NULL,
+    check_in_at TEXT NOT NULL,
+    check_out_at TEXT,
+    auth_method TEXT NOT NULL DEFAULT 'WEBAUTHN_BIOMETRIC',
+    worked_minutes INTEGER NOT NULL DEFAULT 0,
+    overtime_minutes INTEGER NOT NULL DEFAULT 0,
+    notes TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS leave_requests (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_name TEXT NOT NULL,
+    leave_type TEXT NOT NULL CHECK(leave_type IN ('ANNUAL','SICK','UNPAID','HOURLY')),
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED')),
+    reviewed_by TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 17: USB/Serial Test-Jig Hardware Bridge Logs
+  CREATE TABLE IF NOT EXISTS test_jig_logs (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    operator_id TEXT NOT NULL,
+    operator_name TEXT NOT NULL,
+    station_port TEXT NOT NULL DEFAULT 'COM3 / USB-JIG-01',
+    hipot_voltage_v INTEGER NOT NULL DEFAULT 1500,
+    hipot_leakage_ma REAL NOT NULL,
+    temp_37c_reading REAL NOT NULL,
+    temp_100c_reading REAL NOT NULL,
+    passed INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    logged_at TEXT NOT NULL
+  );
+
+  -- Phase 17: Smart Controller Cloud Telemetry (Opt-In Wi-Fi / RS485 Fleet)
+  CREATE TABLE IF NOT EXISTS iot_telemetry (
+    id TEXT PRIMARY KEY,
+    device_uid TEXT NOT NULL,
+    kit_code TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    protocol TEXT NOT NULL DEFAULT 'RS485_MODBUS',
+    relay_cycles INTEGER NOT NULL DEFAULT 0,
+    chamber_temp_c REAL NOT NULL,
+    setpoint_temp_c REAL NOT NULL,
+    heatsink_temp_c REAL NOT NULL,
+    health_status TEXT NOT NULL DEFAULT 'HEALTHY' CHECK(health_status IN ('HEALTHY','WARNING','CRITICAL')),
+    alert_message TEXT,
+    recorded_at TEXT NOT NULL
+  );
 `);
 
 // Smooth migration for existing v2/v3/v4 SQLite databases without losing claimed admin credentials
@@ -580,7 +741,7 @@ ensureColumn('rma_repairs', 'repair_hours', 'REAL DEFAULT 1.5');
 ensureColumn('rma_repairs', 'parts_used_json', "TEXT DEFAULT '[]'");
 
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(lower(username));');
-db.exec('PRAGMA user_version = 5;');
+db.exec('PRAGMA user_version = 6;');
 
 export interface UserRow {
   id: string;
@@ -816,13 +977,12 @@ function seedInitialData() {
     const seedUsers: Array<
       [string, string, string, string, UserRole, string, string, string, string | null, string, number, string]
     > = [
-      ['usr-fateh-01', 'فاتح برق‌آسا', 'Fateh Barghasa', 'fateh@oxide-tech.com', 'super_admin', 'مدیریت کل و قیمت‌گذاری CRC', 'Executive Super Admin & Master Pricing', 'OX-000', '+98 912 0000 001', 'MONTHLY', 0, '2026-01-01T08:00:00Z'],
+      ['usr-fateh-01', 'فاتح برق‌آسا', 'Fateh Barghasa', 'fateh@oxide-tech.com', 'super_admin', 'مدیریت کل، مالی و قیمت‌گذاری CRC', 'Executive Super Admin, Accounting & Master Pricing', 'OX-000', '+98 912 0000 001', 'MONTHLY', 0, '2026-01-01T08:00:00Z'],
       ['usr-faez-01', 'فائز برق‌آسا', 'Faez Barghasa', 'faez@oxide-tech.com', 'operations', 'عملیات فنی، فریمور و BOM آلتیوم', 'CTO & Technical Operations', 'OX-OP1', '+98 935 5085 393', 'MONTHLY', 450000000, '2026-01-05T08:00:00Z'],
       ['usr-monib-01', 'منیب مختاری', 'Monib Mokhtari', 'monib@oxide-tech.com', 'operations', 'عملیات سخت‌افزار، انبار و خرید قطعات', 'Hardware Operations & Stores', 'OX-OP2', '+98 912 3069 848', 'MONTHLY', 450000000, '2026-01-05T08:15:00Z'],
       ['usr-karen-01', 'کارن', 'Karen', 'karen@oxide-tech.com', 'worker', 'وان قلع، بک‌پیکینگ و تست نهایی Hipot', 'Solder Pot & Final Hipot Test', 'OX-W01', '+98 919 1110 101', 'PIECE_RATE', 0, '2026-02-01T08:00:00Z'],
       ['usr-fatemeh-01', 'فاطمه', 'Fatemeh', 'fatemeh@oxide-tech.com', 'worker', 'خط Pick & Place SMD و آماده‌سازی سنسور', 'SMD Pick & Place & Sensor Prep', 'OX-W02', '+98 919 2220 202', 'PIECE_RATE', 0, '2026-02-01T08:10:00Z'],
       ['usr-marjan-01', 'مرجان', 'Marjan', 'marjan@oxide-tech.com', 'worker', 'خط Pick & Place و پراب NTC / Hall', 'SMD Pick & Place & NTC/Hall Prep', 'OX-W03', '+98 919 3330 303', 'PIECE_RATE', 0, '2026-02-01T08:20:00Z'],
-      ['usr-maryam-01', 'مریم کاظمی', 'Maryam Kazemi', 'finance@oxide-tech.com', 'accountant', 'واحد مالی و دفاتر کل بدون ارزش‌افزوده', 'Non-VAT Accounting & Ledger', 'OX-FIN', '+98 912 4401 218', 'MONTHLY', 280000000, '2026-02-04T09:00:00Z'],
       ['usr-client-01', 'تجهیزات پزشکی تشکر (VIP OEM)', 'Tashakor Lab Systems (VIP OEM)', 'client@parsmed-lab.ir', 'vip_client', 'مشتری ویژه تجهیزات پزشکی و آزمایشگاهی', 'VIP OEM Partner (Tashakor)', 'VIP-108', '+98 912 7105 662', 'MONTHLY', 0, '2026-05-11T11:00:00Z'],
       ['usr-visitor-01', 'کاربر مهمان', 'Guest Visitor', 'visitor@oxide-tech.com', 'visitor', 'بازدیدکننده ارزیابی عمومی', 'Public Evaluation Access', 'GS-000', null, 'MONTHLY', 0, '2026-06-01T00:00:00Z'],
     ];
@@ -1432,6 +1592,256 @@ function seedInitialData() {
       'Monib Mokhtari',
       now
     );
+  }
+
+  // Ensure all 7 locked VIP OEM Partners exist idempotently (Shakibaei, Tashakor, Monzavi, Kermani, Shimaz, Hastaran, Badraqnezhad)
+  const additionalVips: Array<[string, string, string, string, string, string, string, string, string]> = [
+    ['usr-vip-shakibaei', 'vip_shakibaei', 'تجهیزات صنعتی شکیبایی (VIP OEM)', 'Shakibaei Industrial (VIP OEM)', 'shakibaei@oem.oxide-tech.com', 'شریک VIP تجهیزات حرارتی و اتوکلاو', 'VIP OEM Partner (Shakibaei)', 'VIP-101', '+989121010101'],
+    ['usr-vip-monzavi', 'vip_monzavi', 'تجهیزات آزمایشگاهی منزوی (VIP OEM)', 'Monzavi Lab Equip (VIP OEM)', 'monzavi@oem.oxide-tech.com', 'شریک VIP کوره و انکوباتور', 'VIP OEM Partner (Monzavi)', 'VIP-102', '+989121020202'],
+    ['usr-vip-kermani', 'vip_kermani', 'تجهیزات پزشکی کرمانی (VIP OEM)', 'Kermani Medical (VIP OEM)', 'kermani@oem.oxide-tech.com', 'شریک VIP سانتریفیوژ و آزمایشگاهی', 'VIP OEM Partner (Kermani)', 'VIP-103', '+989121030303'],
+    ['usr-vip-shimaz', 'vip_shimaz', 'آزمایشگاهی شیماز (VIP OEM)', 'Shimaz Lab Co. (VIP OEM)', 'shimaz@oem.oxide-tech.com', 'شریک VIP شیکر انکوباتور', 'VIP OEM Partner (Shimaz)', 'VIP-104', '+989121040404'],
+    ['usr-vip-hastaran', 'vip_hastaran', 'پزشکی هستاران (VIP OEM)', 'Hastaran Medical (VIP OEM)', 'hastaran@oem.oxide-tech.com', 'شریک VIP هود لامینار و استریل', 'VIP OEM Partner (Hastaran)', 'VIP-105', '+989121050505'],
+    ['usr-vip-badraqnezhad', 'vip_badraqnezhad', 'تجهیزات بدرق‌نژاد (VIP OEM)', 'Badraqnezhad Equip (VIP OEM)', 'badraqnezhad@oem.oxide-tech.com', 'شریک VIP کوره‌های صنعتی', 'VIP OEM Partner (Badraqnezhad)', 'VIP-106', '+989121060606'],
+  ];
+  const insVip = db.prepare(`
+    INSERT OR IGNORE INTO users (
+      id, username, full_name_fa, full_name_en, email, password_hash, role,
+      department_fa, department_en, employee_code, phone, pay_type, monthly_salary_irr, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, NULL, 'vip_client', ?, ?, ?, ?, 'MONTHLY', 0, 'active', ?)
+  `);
+  for (const v of additionalVips) {
+    insVip.run(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], now);
+  }
+
+  // Seed Phase 15: Omnichannel Comms Notifications & @mention Threads
+  const commsCount = (db.prepare('SELECT COUNT(*) AS count FROM comms_notifications').get() as { count: number }).count;
+  if (commsCount === 0) {
+    const insComm = db.prepare(`
+      INSERT INTO comms_notifications (
+        id, channel, event_type, recipient, ref_entity_type, ref_entity_id,
+        message_fa, message_en, delivery_status, provider_note, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insComm.run(
+      'MSG-501', 'SMS', 'ORDER_ACCEPTED', '+989127105662', 'SALES_ORDER', 'ORD-904',
+      'سفارش ORD-904 (۲۴ کیت هود لامینار ISO-5) تایید و وارد خط مونتاژ شد.',
+      'Order ORD-904 (24x ISO-5 Laminar Kits) accepted and scheduled on Sub-Assembly line.',
+      'DELIVERED', 'Kavenegar / SMS.ir Template #order-accepted', 'Monib Mokhtari', now
+    );
+    insComm.run(
+      'MSG-502', 'BALE', 'DAY4_DEPOSIT_WARNING', '+989121020202', 'SALES_ORDER', 'ORD-906',
+      'یادآوری روز چهارم: مهلت واریز ۵۰٪ پیش‌پرداخت سفارش ORD-906 تا ۲۴ ساعت آینده به پایان می‌رسد.',
+      'Day-4 Deposit Warning: 50% prepayment window for ORD-906 closes in 24h before auto-cancel.',
+      'SANDBOX', 'Bale Webhook ready (configure BALE_WEBHOOK_URL)', 'Oxide SLA Worker', now
+    );
+    insComm.run(
+      'MSG-503', 'WHATSAPP', 'DISPATCHED_WAYBILL', '+989121030303', 'SALES_ORDER', 'ORD-907',
+      'مرسوله ORD-907 با تیپاکس ارسال شد. کد رهگیری: TPX-1405-884210 (۲ کارتن)',
+      'Order ORD-907 dispatched via Tipax. Tracking: TPX-1405-884210 (2 boxes).',
+      'DELIVERED', 'WhatsApp Business Dispatch Alert', 'Faez Barghasa', now
+    );
+  }
+
+  const threadCount = (db.prepare('SELECT COUNT(*) AS count FROM entity_threads').get() as { count: number }).count;
+  if (threadCount === 0) {
+    const insThread = db.prepare(`
+      INSERT INTO entity_threads (id, entity_type, entity_id, author_id, author_name, mentions_json, body, photo_url, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insThread.run(
+      'THR-101', 'RMA', 'RMA-221', 'usr-karen-01', 'Karen', '["@faez","@monib"]',
+      '@faez @monib Steam ingress corroded PC817 optocoupler leg 3 on ParsMed autoclave board. Replaced U2 + re-varnished HV trace; passed 1500V Hipot.',
+      '/pwa-512x512.png', now
+    );
+    insThread.run(
+      'THR-102', 'SALES_ORDER', 'ORD-904', 'usr-faez-01', 'Faez Barghasa', '["@fatemeh","@karen"]',
+      '@fatemeh @karen Tashakor confirmed 75cm waterproof NTC probes + vertical OLED mount for all 24 kits.',
+      null, now
+    );
+  }
+
+  // Seed Phase 15: Nationwide Iranian Logistics & Waybill Tracker
+  const shipCount = (db.prepare('SELECT COUNT(*) AS count FROM shipments').get() as { count: number }).count;
+  if (shipCount === 0) {
+    const insShip = db.prepare(`
+      INSERT INTO shipments (
+        id, order_id, client_name, carrier, tracking_code, box_count, destination_city,
+        status, delivery_photo_url, notes, dispatched_at, delivered_at, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insShip.run(
+      'SHP-701', 'ORD-907', 'Kermani Medical', 'TIPAX', 'TPX-1405-884210', 2, 'Isfahan',
+      'DELIVERED', '/pwa-512x512.png', 'ESD foam + 10mm brass standoffs verified on weighbill',
+      daysFromNow(-4), daysFromNow(-2), 'Monib Mokhtari'
+    );
+    insShip.run(
+      'SHP-702', 'ORD-904', 'Tashakor Lab Systems', 'TEHRAN_PEYK', 'PEYK-TEH-4409', 3, 'Tehran (Azadi Industrial Zone)',
+      'PACKING', null, 'Waiting final 6 boards from Karen Hipot bench',
+      now, null, 'Faez Barghasa'
+    );
+    insShip.run(
+      'SHP-703', 'RMA-218', 'Hastaran Medical', 'CHAPAR', 'CHP-9930124', 1, 'Mashhad',
+      'IN_TRANSIT', null, 'Paid RMA repaired ISO-5 board returning to client',
+      daysFromNow(-1), null, 'Monib Mokhtari'
+    );
+  }
+
+  // Seed Phase 15: Interactive Visual SOP & PCB Pinout Knowledge Base
+  const sopCount = (db.prepare('SELECT COUNT(*) AS count FROM visual_sops').get() as { count: number }).count;
+  if (sopCount === 0) {
+    const insSop = db.prepare(`
+      INSERT INTO visual_sops (
+        id, code, station, target_roles_json, title_fa, title_en, summary_fa, summary_en,
+        steps_json, pinouts_json, safety_params_json, updated_by, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insSop.run(
+      'SOP-01', 'SOP-SMD-NTC-01', 'WS-PICK-PLACE', '["Fatemeh","Marjan"]',
+      'مونتاژ دستی SMD (قطبیت دیود/آی‌سی) و گل‌ریزی پراب NTC 75cm',
+      'Hand SMD Polarity Placement & 75cm Waterproof NTC Potting',
+      'چک‌لیست تصویری جهت صحیح STM32، دیود FR107، اپتوکوپلر PC817 و آب‌بندی رزینی پراب NTC 10k.',
+      'Visual polarity guide for STM32F407 pin-1 chamfer, FR107 cathode band, PC817 dot, and epoxy NTC probe potting.',
+      JSON.stringify([
+        { step: 1, titleFa: 'تطبیق نقطه پین ۱ میکروکنترلر STM32 با مثلث سیلک‌اسکرین U1', titleEn: 'Align STM32F407 Pin-1 dot with PCB silkscreen chamfer at U1', critical: true },
+        { step: 2, titleFa: 'جهت کاتد دیودهای FR107 (نوار نقره‌ای) به سمت خط سفید برد', titleEn: 'Orient FR107 silver cathode band toward PCB silkscreen bar', critical: true },
+        { step: 3, titleFa: 'تست مقاومت پراب NTC پیش از رزین‌ریزی (9.8k–10.2k Ω در ۲۵ درجه)', titleEn: 'Verify NTC probe resistance before epoxy potting (9.8k–10.2k Ω @ 25°C)', critical: true },
+        { step: 4, titleFa: 'پخت رزین اپوکسی حرارتی به مدت ۲۰ دقیقه بدون حباب هوا', titleEn: 'Cure thermal epoxy sleeve 20 min with zero air pockets around stainless tip', critical: false },
+      ]),
+      JSON.stringify([
+        { pin: 'J1-1', signal: 'NTC_IN+', color: '#ff7f41', note: '3.3V Pull-up 10k 1% (Red Wire)' },
+        { pin: 'J1-2', signal: 'NTC_GND', color: '#38bdf8', note: 'Analog Ground Shield (Black Wire)' },
+        { pin: 'J2-1', signal: 'OLED_VCC', color: '#f59e0b', note: '3.3V Regulated' },
+        { pin: 'J2-2', signal: 'OLED_SCL', color: '#a855f7', note: 'I2C1 Clock (PB6)' },
+        { pin: 'J2-3', signal: 'OLED_SDA', color: '#10b981', note: 'I2C1 Data (PB7)' },
+        { pin: 'J2-4', signal: 'OLED_GND', color: '#94a3b8', note: 'Digital GND' },
+      ]),
+      JSON.stringify({ esdWristStrap: 'Required (<10MΩ)', epoxyMixRatio: '2:1 by weight', ntcTolerance: '±1% @ 25°C' }),
+      'Faez Barghasa', now
+    );
+    insSop.run(
+      'SOP-02', 'SOP-POT-HIPOT-02', 'WS-FINAL-TEST', '["Karen"]',
+      'استاندارد وان قلع ۲۶۵ درجه، گشتاور عایق میکا BT139 و تست ۱۵۰۰ ولت Hipot',
+      '265°C Solder Pot Dip, BT139 Mica Insulator Torque & 1500V Hipot Checklist',
+      'الزامات ایمنی IEC 61010-1 برای وان قلع فلت، نصب واشر میکا و بوش عایق ترایاک و تست نشتی ۱۵۰۰ ولت AC.',
+      'IEC 61010-1 solder pot thermal dwell, BT139/BTA16 mica washer torque, and 1500V AC Hipot leakage verification.',
+      JSON.stringify([
+        { step: 1, titleFa: 'تنظیم دمای وان قلع روی ۲۶۵±۵ درجه سانتی‌گراد و زمان غوطه‌وری ۳.۵ ثانیه', titleEn: 'Verify Solder Pot bath at 265±5°C; flat dip dwell 3.5 seconds max', critical: true },
+        { step: 2, titleFa: 'نصب ورق میکا + خمیر سیلیکون + بوش تفلون روی پیچ M3 ترایاک BT139 (گشتاور 0.6 N·m)', titleEn: 'Mount mica sheet + thermal paste + nylon bushing on BT139 M3 screw (0.6 N·m torque)', critical: true },
+        { step: 3, titleFa: 'اجرای تست Hipot 1500V AC بین فاز ۲۲۰ ولت و زمین منطقی (جریان نشتی زیر 0.5mA)', titleEn: 'Run 1500V AC Hipot between AC Mains & Logic GND (I_leak must be < 0.50 mA)', critical: true },
+        { step: 4, titleFa: 'کالیبراسیون دو نقطه‌ای حمام حرارتی در ۳۷.۰°C و ۱۰۰.۰°C و ثبت در Test-Jig', titleEn: 'Two-point thermal bath calibration at 37.0°C and 100.0°C; log via USB Test-Jig', critical: true },
+      ]),
+      JSON.stringify([
+        { pin: 'TB1-1', signal: 'AC_LINE_IN', color: '#ef4444', note: '220VAC Live (6.4mm Creepage Slot)' },
+        { pin: 'TB1-2', signal: 'AC_NEUTRAL', color: '#3b82f6', note: '220VAC Neutral Return' },
+        { pin: 'TB1-3', signal: 'HEATER_OUT', color: '#f97316', note: 'Switched Triac MT2 (16A Max)' },
+        { pin: 'TB1-4', signal: 'EARTH_PE', color: '#22c55e', note: 'Chassis Safety Earth' },
+        { pin: 'J4-SWD', signal: 'SWDIO/CLK', color: '#eab308', note: 'STM32 Flash + MCU Menu Serial' },
+      ]),
+      JSON.stringify({ solderPotTempC: '265°C ± 5°C', micaScrewTorqueNm: '0.6 N·m', hipotSpec: '1500V AC / I_leak < 0.50 mA' }),
+      'Faez Barghasa', now
+    );
+  }
+
+  // Seed Phase 16: Supplier Magic-Link RFQs
+  const rfqCount = (db.prepare('SELECT COUNT(*) AS count FROM supplier_rfqs').get() as { count: number }).count;
+  if (rfqCount === 0) {
+    const insRfq = db.prepare(`
+      INSERT INTO supplier_rfqs (
+        id, magic_token, supplier_name, part_code, pack_qty, reference_unit_irr,
+        quoted_unit_irr, lead_time_days, supplier_notes, status, is_below_reference,
+        savings_irr, expires_at, created_by, created_at, submitted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insRfq.run(
+      'RFQ-801', 'rfq_tok_robochip_stm32_801', 'RoboChip', 'STM32F407VGT6', 100, 4850000,
+      null, null, null, 'SENT', 0, 0, daysFromNow(7), 'Monib Mokhtari', now, null
+    );
+    insRfq.run(
+      'RFQ-802', 'rfq_tok_negari_bt139_802', 'Negari', 'BT139-600E', 250, 380000,
+      345000, 3, 'In-stock Tehran Lalehzar warehouse — original NXP tube pack', 'QUOTED', 1, 8750000,
+      daysFromNow(5), 'Monib Mokhtari', now, now
+    );
+    insRfq.run(
+      'RFQ-803', 'rfq_tok_pol_ntc_803', 'Pol Electronic', 'NTC-10K-75CM', 200, 1250000,
+      1290000, 6, 'Updated brass probe batch price', 'QUOTED', 0, 0,
+      daysFromNow(5), 'Faez Barghasa', now, now
+    );
+  }
+
+  // Seed Phase 16: Workshop Equipment Calibration Log
+  const calCount = (db.prepare('SELECT COUNT(*) AS count FROM equipment_calibrations').get() as { count: number }).count;
+  if (calCount === 0) {
+    const insCal = db.prepare(`
+      INSERT INTO equipment_calibrations (
+        id, asset_code, name_fa, name_en, category, owner_user_id, owner_name,
+        interval_days, last_calibrated_at, next_due_at, spec_target, last_reading, status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insCal.run(
+      'EQ-01', 'LAB-HIPOT-1500', 'تستر عایق ولتاژ بالا ۱۵۰۰ ولت Hipot', '1500V AC Hipot Dielectric Tester',
+      'SAFETY_TEST', 'usr-karen-01', 'Karen', 90, daysFromNow(-85), daysFromNow(5),
+      '1500V ± 2% / Trip 0.50 mA', '1502V / 0.49 mA trip', 'DUE_SOON', now
+    );
+    insCal.run(
+      'EQ-02', 'LAB-SP-265', 'وان قلع صنعتی کنترل PID (۲۶۵ درجه)', 'PID Industrial Solder Pot (265°C)',
+      'SOLDERING', 'usr-karen-01', 'Karen', 60, daysFromNow(-22), daysFromNow(38),
+      '265°C ± 3°C (Type-K Verified)', '264.6°C', 'CERTIFIED', now
+    );
+    insCal.run(
+      'EQ-03', 'LAB-BATH-100', 'حمام حرارتی کالیبراسیون ۳۷°C / ۱۰۰°C', 'Precision Thermal Bath (37°C / 100°C)',
+      'THERMAL', 'usr-faez-01', 'Faez Barghasa', 90, daysFromNow(-96), daysFromNow(-6),
+      '±0.05°C vs PT1000 Master Reference', '+0.08°C drift detected', 'OVERDUE', now
+    );
+    insCal.run(
+      'EQ-04', 'LAB-DMM-87V', 'مولتی‌متر صنعتی Fluke 87V True-RMS', 'Fluke 87V Industrial True-RMS Multimeter',
+      'METERING', 'usr-faez-01', 'Faez Barghasa', 180, daysFromNow(-40), daysFromNow(140),
+      '0.05% DCV Accuracy', '10.000V Ref -> 10.001V', 'CERTIFIED', now
+    );
+  }
+
+  // Seed Phase 16: Biometric Shift Attendance & Leave Requests
+  const attCount = (db.prepare('SELECT COUNT(*) AS count FROM shift_attendance').get() as { count: number }).count;
+  if (attCount === 0) {
+    const today = now.slice(0, 10);
+    const insAtt = db.prepare(`
+      INSERT INTO shift_attendance (id, user_id, user_name, shift_date, check_in_at, check_out_at, auth_method, worked_minutes, overtime_minutes, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insAtt.run('ATT-01', 'usr-faez-01', 'Faez Barghasa', today, `${today}T07:55:00Z`, null, 'WEBAUTHN_BIOMETRIC', 0, 0, 'Morning fingerprint check-in');
+    insAtt.run('ATT-02', 'usr-monib-01', 'Monib Mokhtari', today, `${today}T08:05:00Z`, null, 'WEBAUTHN_BIOMETRIC', 0, 0, 'Warehouse & supplier dispatch shift');
+    insAtt.run('ATT-03', 'usr-faez-01', 'Faez Barghasa', daysFromNow(-1).slice(0, 10), `${daysFromNow(-1).slice(0, 10)}T08:00:00Z`, `${daysFromNow(-1).slice(0, 10)}T17:45:00Z`, 'WEBAUTHN_BIOMETRIC', 585, 45, 'Completed IEC 61010-1 review');
+  }
+
+  const leaveCount = (db.prepare('SELECT COUNT(*) AS count FROM leave_requests').get() as { count: number }).count;
+  if (leaveCount === 0) {
+    db.prepare(`
+      INSERT INTO leave_requests (id, user_id, user_name, leave_type, start_date, end_date, reason, status, reviewed_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run('LV-01', 'usr-monib-01', 'Monib Mokhtari', 'ANNUAL', daysFromNow(6).slice(0, 10), daysFromNow(7).slice(0, 10), 'Personal family appointment', 'PENDING', null, now);
+  }
+
+  // Seed Phase 17: USB/Serial Test-Jig Bridge Logs
+  const jigCount = (db.prepare('SELECT COUNT(*) AS count FROM test_jig_logs').get() as { count: number }).count;
+  if (jigCount === 0) {
+    const insJig = db.prepare(`
+      INSERT INTO test_jig_logs (id, work_order_id, operator_id, operator_name, station_port, hipot_voltage_v, hipot_leakage_ma, temp_37c_reading, temp_100c_reading, passed, notes, logged_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insJig.run('JIG-901', 'WO-408', 'usr-karen-01', 'Karen', 'COM3 / USB-JIG-01', 1500, 0.14, 37.02, 99.98, 1, 'Auto-captured via serial bridge — within IEC 61010-1 spec', now);
+    insJig.run('JIG-902', 'WO-408', 'usr-karen-01', 'Karen', 'COM3 / USB-JIG-01', 1500, 0.18, 36.97, 100.04, 1, 'Batch #WO-408 board pass', now);
+    insJig.run('JIG-903', 'RMA-221', 'usr-karen-01', 'Karen', 'COM3 / USB-JIG-01', 1500, 0.72, 37.11, 100.12, 0, 'Pre-repair leakage failure (moisture on U2 optocoupler)', daysFromNow(-1));
+  }
+
+  // Seed Phase 17: Smart Controller Cloud Telemetry (Opt-In Wi-Fi / RS485 Fleet)
+  const iotCount = (db.prepare('SELECT COUNT(*) AS count FROM iot_telemetry').get() as { count: number }).count;
+  if (iotCount === 0) {
+    const insIot = db.prepare(`
+      INSERT INTO iot_telemetry (id, device_uid, kit_code, client_name, protocol, relay_cycles, chamber_temp_c, setpoint_temp_c, heatsink_temp_c, health_status, alert_message, recorded_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insIot.run('IOT-01', 'OX-LAM-407-018', 'KIT-LAMINAR-ISO5', 'Tashakor Lab Systems', 'WIFI_TLS', 14820, 24.4, 24.5, 38.2, 'HEALTHY', null, now);
+    insIot.run('IOT-02', 'OX-AUT-SIL2-004', 'KIT-AUTOCLAVE-SIL2', 'Shakibaei Industrial', 'RS485_MODBUS', 89410, 121.1, 121.0, 64.5, 'WARNING', 'SSR heatsink nearing 65°C — schedule fan filter clean', now);
+    insIot.run('IOT-03', 'OX-FRN-40A-011', 'KIT-FURNACE-40A', 'Monzavi Lab Equip', 'RS485_MODBUS', 142300, 180.2, 180.0, 71.8, 'CRITICAL', 'Relay cycle threshold >140k cycles — recommend preventative BT139/SSR check', now);
   }
 }
 

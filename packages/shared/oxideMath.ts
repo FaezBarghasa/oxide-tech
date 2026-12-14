@@ -176,3 +176,122 @@ export function computePackAlignedOrderQty(
   if (rawNeeded <= 0) return 0;
   return Math.ceil(rawNeeded / clampedPack) * clampedPack;
 }
+
+// Phase 11 & 14: Bidirectional Dynamic Pricing (Gold 18K / USD / Custom Index)
+export function calculateDynamicSuggestedPrice(params: {
+  baseCostIrr: number;
+  baseIndexValue: number;
+  currentIndexValue: number;
+  crcBufferPct?: number;
+  marginPct?: number;
+}): {
+  indexMultiplier: number;
+  indexedCostIrr: number;
+  bufferedCostIrr: number;
+  suggestedPriceIrr: number;
+} {
+  const baseIdx = params.baseIndexValue > 0 ? params.baseIndexValue : 1;
+  const currentIdx = params.currentIndexValue > 0 ? params.currentIndexValue : baseIdx;
+  const indexMultiplier = Number((currentIdx / baseIdx).toFixed(4));
+  const indexedCostIrr = Math.round(params.baseCostIrr * indexMultiplier);
+  const crcBufferPct = params.crcBufferPct ?? 15;
+  const marginPct = params.marginPct ?? 30;
+  const bufferedCostIrr = Math.round(indexedCostIrr * (1 + crcBufferPct / 100));
+  const suggestedPriceIrr = Math.round(bufferedCostIrr * (1 + marginPct / 100));
+  return { indexMultiplier, indexedCostIrr, bufferedCostIrr, suggestedPriceIrr };
+}
+
+// Asymmetric Purchase Price Rule:
+// Rule #1 (P_buy < P_ref): Book savings to GL 4300 Procurement Profit Margin; DO NOT lower board prices.
+// Rule #3 (P_buy > P_ref): Upgrade reference price and cascade new board/kit prices upward.
+export function evaluateAsymmetricPurchase(params: {
+  qty: number;
+  refUnitIrr: number;
+  buyUnitIrr: number;
+}): {
+  rule: 'CHEAPER_BUY_MARGIN_CAPTURED' | 'EXPENSIVE_BUY_CASCADE_UP' | 'AT_REFERENCE';
+  procurementMarginIrr: number;
+  newReferencePriceIrr: number;
+  shouldCascadeUp: boolean;
+} {
+  const qty = Math.max(0, Math.round(params.qty));
+  const ref = Math.max(0, Math.round(params.refUnitIrr));
+  const buy = Math.max(0, Math.round(params.buyUnitIrr));
+  if (buy < ref) {
+    return {
+      rule: 'CHEAPER_BUY_MARGIN_CAPTURED',
+      procurementMarginIrr: (ref - buy) * qty,
+      newReferencePriceIrr: ref,
+      shouldCascadeUp: false,
+    };
+  }
+  if (buy > ref) {
+    return {
+      rule: 'EXPENSIVE_BUY_CASCADE_UP',
+      procurementMarginIrr: 0,
+      newReferencePriceIrr: buy,
+      shouldCascadeUp: true,
+    };
+  }
+  return {
+    rule: 'AT_REFERENCE',
+    procurementMarginIrr: 0,
+    newReferencePriceIrr: ref,
+    shouldCascadeUp: false,
+  };
+}
+
+// BOM upward cost cascade when a component reference price increases
+export function calculateBomCascadeDelta(params: {
+  oldKitBaseCostIrr: number;
+  partQtyPerKit: number;
+  oldPartUnitIrr: number;
+  newPartUnitIrr: number;
+  crcBufferPct?: number;
+  marginPct?: number;
+}): {
+  deltaCostIrr: number;
+  newBaseCostIrr: number;
+  crcBufferedCostIrr: number;
+  proposedSalePriceIrr: number;
+} {
+  const deltaCostIrr = Math.max(
+    0,
+    Math.round((params.newPartUnitIrr - params.oldPartUnitIrr) * Math.max(1, params.partQtyPerKit))
+  );
+  const newBaseCostIrr = Math.round(params.oldKitBaseCostIrr + deltaCostIrr);
+  const crcBufferPct = params.crcBufferPct ?? 15;
+  const marginPct = params.marginPct ?? 30;
+  const crcBufferedCostIrr = Math.round(newBaseCostIrr * (1 + crcBufferPct / 100));
+  const proposedSalePriceIrr = Math.round(crcBufferedCostIrr * (1 + marginPct / 100));
+  return { deltaCostIrr, newBaseCostIrr, crcBufferedCostIrr, proposedSalePriceIrr };
+}
+
+// Off-BOM Cash-Advance Debt Rollover Math (GL 1300 Worker Advances & Receivables)
+export function calculateCashAdvanceRollover(params: {
+  earnedPieceworkIrr: number;
+  penaltiesIrr: number;
+  priorDebtIrr: number;
+  newAdvanceIrr: number;
+}): {
+  netBeforeAdvanceIrr: number;
+  netPayableIrr: number;
+  nextDebtRolloverIrr: number;
+} {
+  const netBeforeAdvanceIrr = Math.round(params.earnedPieceworkIrr - params.penaltiesIrr);
+  const totalClaims = Math.round(params.priorDebtIrr + params.newAdvanceIrr);
+  const balance = netBeforeAdvanceIrr - totalClaims;
+  if (balance >= 0) {
+    return {
+      netBeforeAdvanceIrr,
+      netPayableIrr: balance,
+      nextDebtRolloverIrr: 0,
+    };
+  }
+  return {
+    netBeforeAdvanceIrr,
+    netPayableIrr: 0,
+    nextDebtRolloverIrr: Math.abs(balance),
+  };
+}
+

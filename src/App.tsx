@@ -48,6 +48,11 @@ import {
   Globe,
   Calculator,
   ShoppingCart,
+  Truck,
+  BookOpen,
+  Link2,
+  Bot,
+  Fingerprint,
 } from 'lucide-react';
 import { t } from './lib/i18n';
 import { telemetry } from './lib/analytics';
@@ -192,6 +197,18 @@ function OxideAppShell() {
           labelEn: 'Timesheet & Wages',
           icon: <Clock className="w-3.5 h-3.5" />,
         },
+        {
+          id: 'sops',
+          labelFa: 'راهنمای تصویری SOP و پین‌اوت',
+          labelEn: 'Visual SOPs & Pinouts',
+          icon: <BookOpen className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'attendance',
+          labelFa: 'شیفت بیومتریک و کالیبراسیون',
+          labelEn: 'Shift Check-In & Calib',
+          icon: <Fingerprint className="w-3.5 h-3.5" />,
+        },
       ];
     }
     if (r === 'ops') {
@@ -264,6 +281,30 @@ function OxideAppShell() {
             labelFa: 'استودیو CMS و SEO',
             labelEn: 'Bilingual CMS',
             icon: <Globe className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'logistics',
+            labelFa: 'لجستیک و پیام‌رسان‌ها',
+            labelEn: 'Comms & Logistics',
+            icon: <Truck className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'sops',
+            labelFa: 'دستورالعمل تصویری SOP',
+            labelEn: 'Visual SOPs',
+            icon: <BookOpen className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'vendor',
+            labelFa: 'استعلام تامین‌کننده و کالیبراسیون',
+            labelEn: 'Vendor RFQs & HR',
+            icon: <Link2 className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'copilot',
+            labelFa: 'دستیار AI و تله‌متری IoT',
+            labelEn: 'AI Copilot & IoT',
+            icon: <Bot className="w-3.5 h-3.5" />,
           }
         );
       }
@@ -352,6 +393,24 @@ function OxideAppShell() {
           labelFa: 'ماتریس RBAC',
           labelEn: 'RBAC Matrix',
           icon: <Shield className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'copilot',
+          labelFa: 'دستیار AI و تله‌متری IoT',
+          labelEn: 'AI Copilot & IoT',
+          icon: <Bot className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'logistics',
+          labelFa: 'لجستیک و پیام‌رسان‌ها',
+          labelEn: 'Comms & Logistics',
+          icon: <Truck className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'vendor',
+          labelFa: 'استعلام RFQ و کالیبراسیون',
+          labelEn: 'Vendor RFQs & HR',
+          icon: <Link2 className="w-3.5 h-3.5" />,
         },
         {
           id: 'audit',

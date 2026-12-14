@@ -1,0 +1,26 @@
+[Unit]
+Description=Oxide-OS Full-Stack Industrial ERP & PWA Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=oxide
+Group=oxide
+WorkingDirectory=/opt/oxide-tech
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=-/opt/oxide-tech/.env
+ExecStart=/usr/bin/npx tsx /opt/oxide-tech/server.ts
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+
+# Systemd filesystem & privilege hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/oxide-tech/data /opt/oxide-tech/backups
+
+[Install]
+WantedBy=multi-user.target

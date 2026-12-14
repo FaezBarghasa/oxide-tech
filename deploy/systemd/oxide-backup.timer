@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Oxide-OS SQLite WAL Backup Every Hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

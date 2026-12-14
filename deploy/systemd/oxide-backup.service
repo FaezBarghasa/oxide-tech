@@ -1,0 +1,10 @@
+[Unit]
+Description=Oxide-OS Hourly Online SQLite WAL Backup & Encrypted Offsite Sync
+
+[Service]
+Type=oneshot
+User=oxide
+Group=oxide
+WorkingDirectory=/opt/oxide-tech
+EnvironmentFile=-/opt/oxide-tech/.env
+ExecStart=/bin/bash /opt/oxide-tech/deploy/backup.sh
