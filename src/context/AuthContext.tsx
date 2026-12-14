@@ -7,6 +7,7 @@ import {
 import type {
   AccountStatus,
   AppRoute,
+  Permission,
   UserAccount,
   UserRole,
   WebAuthnCredentialSummary,
@@ -20,23 +21,17 @@ import {
 } from '../lib/timerSyncQueue';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
-interface PublicRegisterPayload {
-  fullNameFa: string;
-  fullNameEn: string;
-  email: string;
-  password: string;
-  role: 'vip_client' | 'visitor';
-  department?: string;
-}
-
 interface AdminCreateUserPayload {
+  username: string;
+  phone?: string;
   fullNameFa: string;
   fullNameEn: string;
-  email: string;
+  email?: string;
   password: string;
   role: UserRole;
   departmentFa?: string;
   departmentEn?: string;
+  customPermissions?: Permission[] | null;
 }
 
 export interface AuthResult {
@@ -46,6 +41,18 @@ export interface AuthResult {
   errorEn?: string;
   user?: UserAccount;
   redirectRoute?: AppRoute;
+}
+
+export interface SmsSendResult {
+  ok: boolean;
+  phone?: string;
+  expiresInSec?: number;
+  delivered?: boolean;
+  sandboxMode?: boolean;
+  providerMessage?: string;
+  devPreviewCode?: string;
+  errorFa?: string;
+  errorEn?: string;
 }
 
 interface BootstrapStatus {
@@ -79,17 +86,18 @@ interface AuthContextValue {
   refreshBootstrapStatus: () => Promise<void>;
   refreshUsers: () => Promise<void>;
   refreshWebAuthnCredentials: () => Promise<void>;
-  claimAdminPassword: (password: string) => Promise<AuthResult>;
-  loginWithCredentials: (email: string, password: string) => Promise<AuthResult>;
-  loginWithPasskey: (email: string) => Promise<AuthResult>;
+  claimAdminPassword: (password: string, username?: string, phone?: string) => Promise<AuthResult>;
+  loginWithCredentials: (identifier: string, password: string) => Promise<AuthResult>;
+  loginWithPasskey: (identifier: string) => Promise<AuthResult>;
+  sendSmsVerification: (phone?: string, lang?: 'fa' | 'en') => Promise<SmsSendResult>;
+  verifySmsCode: (code: string) => Promise<AuthResult>;
   registerPasskey: (label?: string) => Promise<AuthResult>;
   deleteWebAuthnCredential: (id: string) => Promise<void>;
-  loginAsVisitor: () => Promise<AuthResult>;
   switchAdminPreviewRole: (role: UserRole) => Promise<AuthResult>;
-  registerAccount: (payload: PublicRegisterPayload) => Promise<AuthResult>;
   createManagedUser: (payload: AdminCreateUserPayload) => Promise<AuthResult>;
   logout: () => Promise<void>;
   updateUserRole: (userId: string, newRole: UserRole) => Promise<AuthResult>;
+  updateUserAccess: (userId: string, customPermissions: Permission[] | null) => Promise<AuthResult>;
   updateUserStatus: (userId: string, status: AccountStatus) => Promise<AuthResult>;
   setUserPassword: (userId: string, password: string) => Promise<AuthResult>;
   deleteUser: (userId: string) => Promise<AuthResult>;
@@ -201,7 +209,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUsers = useCallback(
     async (roleOverride?: UserRole | null, tokenOverride?: string | null) => {
       const activeRole = roleOverride ?? effectiveRole;
-      if (!activeRole || !hasPermission(activeRole, 'users:view')) {
+      // Strict privacy: ONLY super_admin can fetch user directory
+      if (activeRole !== 'super_admin' || !hasPermission(activeRole, 'users:view')) {
         setUsers([]);
         return;
       }
@@ -308,12 +317,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [isOnline, currentUser, pendingTimerCount, syncPendingTimers]);
 
   const claimAdminPassword = useCallback(
-    async (password: string): Promise<AuthResult> => {
+    async (password: string, username?: string, phone?: string): Promise<AuthResult> => {
       setAuthLoading(true);
       try {
         const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/bootstrap-admin', {
           method: 'POST',
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ password, username, phone }),
         });
         if (!res.ok || !res.data) {
           return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
@@ -329,12 +338,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const loginWithCredentials = useCallback(
-    async (email: string, password: string): Promise<AuthResult> => {
+    async (identifier: string, password: string): Promise<AuthResult> => {
       setAuthLoading(true);
       try {
         const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/login', {
           method: 'POST',
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ identifier, password }),
         });
         if (!res.ok || !res.data) {
           return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
@@ -349,7 +358,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const loginWithPasskey = useCallback(
-    async (email: string): Promise<AuthResult> => {
+    async (identifier: string): Promise<AuthResult> => {
       if (!webAuthnSupported) {
         return {
           ok: false,
@@ -364,7 +373,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           options: Parameters<typeof startAuthentication>[0]['optionsJSON'];
         }>('/api/webauthn/authenticate/options', {
           method: 'POST',
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ identifier }),
         });
 
         if (!optRes.ok || !optRes.data) {
@@ -411,6 +420,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     },
     [apiRequestWithToken, applySession, webAuthnSupported]
+  );
+
+  const sendSmsVerification = useCallback(
+    async (phone?: string, lang: 'fa' | 'en' = 'fa'): Promise<SmsSendResult> => {
+      const res = await apiRequestWithToken<{
+        ok: boolean;
+        phone: string;
+        expiresInSec: number;
+        delivered: boolean;
+        sandboxMode: boolean;
+        providerMessage: string;
+        devPreviewCode?: string;
+      }>('/api/auth/sms/send', {
+        method: 'POST',
+        body: JSON.stringify({ phone, lang }),
+      });
+
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+
+      return {
+        ok: true,
+        phone: res.data.phone,
+        expiresInSec: res.data.expiresInSec,
+        delivered: res.data.delivered,
+        sandboxMode: res.data.sandboxMode,
+        providerMessage: res.data.providerMessage,
+        devPreviewCode: res.data.devPreviewCode,
+      };
+    },
+    [apiRequestWithToken]
+  );
+
+  const verifySmsCode = useCallback(
+    async (code: string): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ ok: boolean; user: UserAccount }>(
+        '/api/auth/sms/verify',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        }
+      );
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      setCurrentUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    },
+    [apiRequestWithToken]
   );
 
   const registerPasskey = useCallback(
@@ -480,22 +539,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [apiRequestWithToken, refreshWebAuthnCredentials]
   );
 
-  const loginAsVisitor = useCallback(async (): Promise<AuthResult> => {
-    setAuthLoading(true);
-    try {
-      const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/visitor', {
-        method: 'POST',
-      });
-      if (!res.ok || !res.data) {
-        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
-      }
-      const redirectRoute = await applySession(res.data);
-      return { ok: true, user: res.data.user, redirectRoute };
-    } finally {
-      setAuthLoading(false);
-    }
-  }, [apiRequestWithToken, applySession]);
-
   const switchAdminPreviewRole = useCallback(
     async (role: UserRole): Promise<AuthResult> => {
       setAuthLoading(true);
@@ -503,26 +546,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/preview-role', {
           method: 'POST',
           body: JSON.stringify({ role }),
-        });
-        if (!res.ok || !res.data) {
-          return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
-        }
-        const redirectRoute = await applySession(res.data);
-        return { ok: true, user: res.data.user, redirectRoute };
-      } finally {
-        setAuthLoading(false);
-      }
-    },
-    [apiRequestWithToken, applySession]
-  );
-
-  const registerAccount = useCallback(
-    async (payload: PublicRegisterPayload): Promise<AuthResult> => {
-      setAuthLoading(true);
-      try {
-        const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/register', {
-          method: 'POST',
-          body: JSON.stringify(payload),
         });
         if (!res.ok || !res.data) {
           return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
@@ -568,6 +591,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await apiRequestWithToken<{ user: UserAccount }>(`/api/users/${userId}/role`, {
         method: 'PATCH',
         body: JSON.stringify({ role: newRole }),
+      });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true, user: res.data.user };
+    },
+    [apiRequestWithToken, refreshUsers]
+  );
+
+  const updateUserAccess = useCallback(
+    async (userId: string, customPermissions: Permission[] | null): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>(`/api/users/${userId}/access`, {
+        method: 'PATCH',
+        body: JSON.stringify({ customPermissions }),
       });
       if (!res.ok || !res.data) {
         return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
@@ -680,14 +718,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         claimAdminPassword,
         loginWithCredentials,
         loginWithPasskey,
+        sendSmsVerification,
+        verifySmsCode,
         registerPasskey,
         deleteWebAuthnCredential,
-        loginAsVisitor,
         switchAdminPreviewRole,
-        registerAccount,
         createManagedUser,
         logout,
         updateUserRole,
+        updateUserAccess,
         updateUserStatus,
         setUserPassword,
         deleteUser,

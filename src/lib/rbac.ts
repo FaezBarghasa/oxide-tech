@@ -71,7 +71,6 @@ export const ROLES: Record<UserRole, RoleDefinition> = {
     workspaceRoute: 'ops',
     defaultSection: 'overview',
     permissions: [
-      'users:view',
       'audit:view',
       'ops:inventory',
       'ops:bom',
@@ -151,11 +150,11 @@ export interface PermissionMeta {
 }
 
 export const ALL_PERMISSIONS: PermissionMeta[] = [
-  { id: 'pricing:master', labelFa: 'موتور قیمت‌گذاری CRC +۱۵٪ و تایید نهایی', labelEn: 'Master CRC +15% pricing controls', groupFa: 'پنل اجرایی فاتح', groupEn: 'Fateh Executive' },
-  { id: 'analytics:executive', labelFa: 'داشبورد تحلیل‌های اجرایی ۱۴۰۰–۱۴۰۵ و ضایعات', labelEn: 'Executive analytics (1400–1405 & scrap)', groupFa: 'پنل اجرایی فاتح', groupEn: 'Fateh Executive' },
-  { id: 'users:manage', labelFa: 'مدیریت کاربران و کلیدهای بیومتریک', labelEn: 'Manage users & passkeys', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
-  { id: 'roles:assign', labelFa: 'تغییر نقش و سطح دسترسی', labelEn: 'Assign & revoke roles', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
-  { id: 'users:view', labelFa: 'مشاهده فهرست پرسنل', labelEn: 'View team directory', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
+  { id: 'pricing:master', labelFa: 'موتور قیمت‌گذاری CRC +۱۵٪ و تایید نهایی', labelEn: 'Master CRC +15% pricing controls', groupFa: 'پنل اجرایی ادمین', groupEn: 'Admin Executive' },
+  { id: 'analytics:executive', labelFa: 'داشبورد تحلیل‌ها و نمودارهای ادمین', labelEn: 'Admin diagrams & executive analytics', groupFa: 'پنل اجرایی ادمین', groupEn: 'Admin Executive' },
+  { id: 'users:manage', labelFa: 'ساخت کاربر، مدیریت دسترسی‌ها و بیومتریک', labelEn: 'Create users, permissions & passkeys', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
+  { id: 'roles:assign', labelFa: 'تغییر نقش و سطح دسترسی کاربران', labelEn: 'Assign & revoke user roles', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
+  { id: 'users:view', labelFa: 'مشاهده فهرست کاربران (فقط ادمین)', labelEn: 'View user directory (Admin only)', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
   { id: 'audit:view', labelFa: 'مشاهده لاگ‌های ممیزی', labelEn: 'Inspect audit trail', groupFa: 'امنیت و هویت', groupEn: 'Identity & Auth' },
   { id: 'ops:inventory', labelFa: 'موتور هیبرید MTS/MTO و انبار قطعات', labelEn: 'Hybrid MTS/MTO & Stores stock', groupFa: 'عملیات و انبار', groupEn: 'Operations & Stores' },
   { id: 'ops:bom', labelFa: 'ایمپورتر تک‌کلیکی Altium CSV BOM', labelEn: '1-Click Altium CSV BOM importer', groupFa: 'عملیات و انبار', groupEn: 'Operations & Stores' },
@@ -168,7 +167,15 @@ export const ALL_PERMISSIONS: PermissionMeta[] = [
   { id: 'quotes:request', labelFa: 'ارسال درخواست استعلام پروژه', labelEn: 'Submit technical quote requests', groupFa: 'پرتال VIP', groupEn: 'VIP Portal' },
 ];
 
-export function hasPermission(role: UserRole, permission: Permission): boolean {
+export function hasPermission(
+  role: UserRole,
+  permission: Permission,
+  customPermissions?: Permission[] | null
+): boolean {
+  if (role === 'super_admin') return true;
+  if (Array.isArray(customPermissions)) {
+    return customPermissions.includes(permission);
+  }
   return ROLES[role].permissions.includes(permission);
 }
 
@@ -193,90 +200,33 @@ export function getRoutePath(route: AppRoute): string {
   }
 }
 
-export function canAccessRoute(role: UserRole, route: AppRoute): boolean {
+export function canAccessRoute(
+  role: UserRole,
+  route: AppRoute,
+  customPermissions?: Permission[] | null
+): boolean {
   if (route === 'index' || route === 'login') return true;
-  if (role === 'super_admin') return true; // Fateh has full system access across all workspaces
-  if (route === 'executive') return false;
-  if (route === 'ops') return role === 'operations' || role === 'accountant';
-  if (route === 'workbench') return role === 'worker' || role === 'operations';
-  if (route === 'vip-portal') return role === 'vip_client' || role === 'visitor';
+  if (role === 'super_admin') return true; // Full system access across every workspace
+  if (route === 'executive') {
+    return (
+      Array.isArray(customPermissions) &&
+      (customPermissions.includes('analytics:executive') || customPermissions.includes('pricing:master'))
+    );
+  }
+  if (route === 'ops') {
+    return (
+      role === 'operations' ||
+      role === 'accountant' ||
+      hasPermission(role, 'ops:inventory', customPermissions) ||
+      hasPermission(role, 'finance:view', customPermissions)
+    );
+  }
+  if (route === 'workbench') {
+    return role === 'worker' || role === 'operations' || hasPermission(role, 'workorders:execute', customPermissions);
+  }
+  if (route === 'vip-portal') {
+    return role === 'vip_client' || role === 'visitor' || hasPermission(role, 'vip:catalog', customPermissions);
+  }
   return false;
 }
 
-// Team quick-select personas for LoginView (zero hardcoded passwords)
-export const QUICK_SELECT_PROFILES: Array<
-  Pick<UserAccount, 'id' | 'fullNameFa' | 'fullNameEn' | 'email' | 'role' | 'employeeCode'> & {
-    badgeFa: string;
-    badgeEn: string;
-  }
-> = [
-  {
-    id: 'usr-karen-01',
-    fullNameFa: 'کارن',
-    fullNameEn: 'Karen',
-    email: 'karen@oxide-tech.com',
-    role: 'worker',
-    employeeCode: 'OX-W01',
-    badgeFa: 'مونتاژ و لحیم‌کاری',
-    badgeEn: 'Assembly & Soldering',
-  },
-  {
-    id: 'usr-fatemeh-01',
-    fullNameFa: 'فاطمه',
-    fullNameEn: 'Fatemeh',
-    email: 'fatemeh@oxide-tech.com',
-    role: 'worker',
-    employeeCode: 'OX-W02',
-    badgeFa: 'خط SMT و کنترل کیفیت',
-    badgeEn: 'SMT & QA Line',
-  },
-  {
-    id: 'usr-marjan-01',
-    fullNameFa: 'مرجان',
-    fullNameEn: 'Marjan',
-    email: 'marjan@oxide-tech.com',
-    role: 'worker',
-    employeeCode: 'OX-W03',
-    badgeFa: 'تست فریمور و کالیبراسیون',
-    badgeEn: 'Firmware & Calibration',
-  },
-  {
-    id: 'usr-faez-01',
-    fullNameFa: 'فائز برق‌آسا',
-    fullNameEn: 'Faez Barghasa',
-    email: 'faez@oxide-tech.com',
-    role: 'operations',
-    employeeCode: 'OX-OP1',
-    badgeFa: 'عملیات فنی و آلتیوم BOM',
-    badgeEn: 'Tech Ops & Altium BOM',
-  },
-  {
-    id: 'usr-monib-01',
-    fullNameFa: 'منیب مختاری',
-    fullNameEn: 'Monib Mokhtari',
-    email: 'monib@oxide-tech.com',
-    role: 'operations',
-    employeeCode: 'OX-OP2',
-    badgeFa: 'عملیات انبار و خرید قطعات',
-    badgeEn: 'Stores & Purchasing Ops',
-  },
-  {
-    id: 'usr-fateh-01',
-    fullNameFa: 'فاتح برق‌آسا',
-    fullNameEn: 'Fateh Barghasa',
-    email: 'fateh@oxide-tech.com',
-    role: 'super_admin',
-    employeeCode: 'OX-000',
-    badgeFa: 'مدیریت کل و قیمت‌گذاری CRC',
-    badgeEn: 'Executive & CRC Pricing',
-  },
-];
-
-export const VIP_CLIENT_PROFILE = {
-  id: 'usr-client-01',
-  fullNameFa: 'آزمایشگاه پارس‌مد (VIP OEM)',
-  fullNameEn: 'ParsMed Lab (VIP OEM)',
-  email: 'client@parsmed-lab.ir',
-  role: 'vip_client' as UserRole,
-  employeeCode: 'VIP-108',
-};

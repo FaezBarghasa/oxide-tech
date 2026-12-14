@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AccountStatus, AuditLogEntry, UserAccount, UserRole } from '../src/types/auth.ts';
+import type {
+  AccountStatus,
+  AuditLogEntry,
+  Permission,
+  UserAccount,
+  UserRole,
+  WarehouseCode,
+} from '../src/types/auth.ts';
+import { isValidPermission, normalizePhone, normalizeUsername } from './security.ts';
 
 const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -23,6 +31,13 @@ fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 export const db = new DatabaseSync(DB_FILE);
 
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
+
+function ensureColumn(table: string, column: string, definition: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
 
 const versionRow = db.prepare('PRAGMA user_version').get() as { user_version: number };
 if (versionRow.user_version < 2) {
@@ -48,7 +63,6 @@ if (versionRow.user_version < 2) {
     DROP TABLE IF EXISTS work_orders;
     DROP TABLE IF EXISTS audit_logs;
     DROP TABLE IF EXISTS users;
-    PRAGMA user_version = 2;
   `);
 }
 
@@ -66,6 +80,8 @@ db.exec(`
     department_en TEXT NOT NULL,
     employee_code TEXT NOT NULL UNIQUE,
     phone TEXT,
+    pay_type TEXT NOT NULL DEFAULT 'PIECE_RATE',
+    monthly_salary_irr INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','pending','suspended')),
     created_at TEXT NOT NULL,
     last_login_at TEXT
@@ -108,7 +124,56 @@ db.exec(`
     action_fa TEXT NOT NULL,
     action_en TEXT NOT NULL,
     target TEXT NOT NULL,
-    severity TEXT NOT NULL CHECK(severity IN ('info','warning','critical'))
+    severity TEXT NOT NULL CHECK(severity IN ('info','warning','critical')),
+    ip_address TEXT,
+    diff_json TEXT
+  );
+
+  -- Phase 1: Smart Per-User To-Do Hub
+  CREATE TABLE IF NOT EXISTS todos (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    source_type TEXT NOT NULL DEFAULT 'PERSONAL',
+    source_ref_id TEXT,
+    priority TEXT NOT NULL DEFAULT 'MEDIUM',
+    status TEXT NOT NULL DEFAULT 'TODO',
+    due_date TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 2: Unified Clockify-Grade Time Tracker & Quality Strikes
+  CREATE TABLE IF NOT EXISTS time_entries (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    work_order_id TEXT,
+    project_task_id TEXT,
+    rma_ticket_id TEXT,
+    todo_id TEXT,
+    operation_code TEXT,
+    label TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    duration_sec INTEGER NOT NULL DEFAULT 0,
+    completed_qty INTEGER NOT NULL DEFAULT 0,
+    earned_wage_irr INTEGER NOT NULL DEFAULT 0,
+    is_offline_sync INTEGER NOT NULL DEFAULT 0,
+    client_event_id TEXT UNIQUE
+  );
+
+  CREATE TABLE IF NOT EXISTS quality_strikes (
+    id TEXT PRIMARY KEY,
+    worker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    worker_name TEXT NOT NULL,
+    work_order_id TEXT NOT NULL,
+    defect_cause TEXT NOT NULL,
+    strike_number INTEGER NOT NULL,
+    penalty_irr INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS work_orders (
@@ -141,6 +206,7 @@ db.exec(`
     piecework_earned_toman INTEGER NOT NULL DEFAULT 0,
     open_advance_toman INTEGER NOT NULL DEFAULT 0,
     strikes INTEGER NOT NULL DEFAULT 0,
+    penalties_toman INTEGER NOT NULL DEFAULT 0,
     last_qa_note TEXT NOT NULL DEFAULT ''
   );
 
@@ -159,17 +225,44 @@ db.exec(`
     updated_at TEXT NOT NULL
   );
 
+  -- Phase 3 & 8: 7-Warehouse WMS Parts & Forecasting Signals
   CREATE TABLE IF NOT EXISTS stores_parts (
     part_code TEXT PRIMARY KEY,
     comment TEXT NOT NULL,
     footprint TEXT NOT NULL,
+    warehouse TEXT NOT NULL DEFAULT 'STORES',
+    bin_location TEXT NOT NULL DEFAULT 'CABINET-A / DRAWER-01',
+    supplier_name TEXT NOT NULL DEFAULT 'RoboChip',
     stock_qty INTEGER NOT NULL,
     safety_threshold INTEGER NOT NULL,
     recommended_pack_qty INTEGER NOT NULL CHECK(recommended_pack_qty BETWEEN 100 AND 500),
     unit_price_toman INTEGER NOT NULL,
+    mac_irr INTEGER NOT NULL DEFAULT 0,
     scrap_pct REAL NOT NULL DEFAULT 2.5,
     substitute_part_code TEXT,
+    lead_time_days INTEGER NOT NULL DEFAULT 7,
+    in_transit_qty INTEGER NOT NULL DEFAULT 0,
+    daily_30 REAL NOT NULL DEFAULT 2.5,
+    daily_60 REAL NOT NULL DEFAULT 2.0,
+    daily_90 REAL NOT NULL DEFAULT 1.8,
+    last_moved_days_ago INTEGER NOT NULL DEFAULT 4,
+    monthly_price_growth_pct REAL NOT NULL DEFAULT 4.5,
     updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS stock_ledger_entries (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    warehouse TEXT NOT NULL,
+    bin_location TEXT,
+    qty_change REAL NOT NULL,
+    balance_after REAL NOT NULL,
+    unit_cost_irr INTEGER NOT NULL,
+    value_diff_irr INTEGER NOT NULL,
+    ref_type TEXT NOT NULL,
+    ref_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS bom_revisions (
@@ -204,6 +297,35 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 
+  -- Phase 4: R&D Project Management & Engineering PLM
+  CREATE TABLE IF NOT EXISTS rd_projects (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    title_fa TEXT NOT NULL,
+    title_en TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'SPEC_FREEZE',
+    budget_irr INTEGER NOT NULL DEFAULT 0,
+    parts_consumed_irr INTEGER NOT NULL DEFAULT 0,
+    labor_logged_irr INTEGER NOT NULL DEFAULT 0,
+    graduated_kit_id TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS rd_tasks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES rd_projects(id) ON DELETE CASCADE,
+    phase TEXT NOT NULL,
+    title TEXT NOT NULL,
+    assignee_id TEXT NOT NULL,
+    assignee_name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'TODO',
+    estimated_hours REAL NOT NULL DEFAULT 8,
+    logged_hours REAL NOT NULL DEFAULT 0,
+    due_date TEXT NOT NULL
+  );
+
+  -- Phase 6: VIP OEM Orders + Payment SLA
   CREATE TABLE IF NOT EXISTS production_orders (
     id TEXT PRIMARY KEY,
     client_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -213,6 +335,16 @@ db.exec(`
     is_custom_board INTEGER NOT NULL DEFAULT 0,
     mode TEXT NOT NULL CHECK(mode IN ('MTS_BUFFER','MTO_CASCADE')),
     scrap_allowance_pct REAL NOT NULL DEFAULT 0,
+    variant_spec TEXT,
+    total_irr INTEGER NOT NULL DEFAULT 0,
+    prepayment_pct INTEGER NOT NULL DEFAULT 50,
+    deposit_paid INTEGER NOT NULL DEFAULT 0,
+    balance_paid INTEGER NOT NULL DEFAULT 0,
+    deposit_due_at TEXT,
+    delivery_due_at TEXT,
+    hold_expires_at TEXT,
+    sla_state TEXT NOT NULL DEFAULT 'AWAITING_DEPOSIT',
+    store_credit_irr INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
@@ -222,6 +354,9 @@ db.exec(`
     kit_name_fa TEXT NOT NULL,
     kit_name_en TEXT NOT NULL,
     client_name TEXT NOT NULL,
+    damage_reason TEXT DEFAULT 'Power Surge / Miswiring',
+    repair_hours REAL DEFAULT 1.5,
+    parts_used_json TEXT DEFAULT '[]',
     is_warranty INTEGER NOT NULL DEFAULT 0,
     revenue_toman INTEGER NOT NULL,
     rework_cost_toman INTEGER NOT NULL,
@@ -240,6 +375,33 @@ db.exec(`
     margin_pct REAL NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
     created_at TEXT NOT NULL
+  );
+
+  -- Phase 7: Non-VAT Double-Entry Accounting (IRR)
+  CREATE TABLE IF NOT EXISTS accounts (
+    code TEXT PRIMARY KEY,
+    name_fa TEXT NOT NULL,
+    name_en TEXT NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE'))
+  );
+
+  CREATE TABLE IF NOT EXISTS journal_entries (
+    id TEXT PRIMARY KEY,
+    posting_date TEXT NOT NULL,
+    voucher_type TEXT NOT NULL,
+    reference_no TEXT,
+    memo TEXT NOT NULL,
+    created_by TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS journal_lines (
+    id TEXT PRIMARY KEY,
+    journal_entry_id TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+    account_code TEXT NOT NULL REFERENCES accounts(code),
+    party_type TEXT,
+    party_id TEXT,
+    debit_irr INTEGER NOT NULL DEFAULT 0,
+    credit_irr INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE TABLE IF NOT EXISTS historical_board_costs (
@@ -282,10 +444,147 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','reviewed','quoted')),
     created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS sms_verifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    phone TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'verify_phone',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT NOT NULL,
+    verified_at TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 11: Dynamic Price Management & Macro-Index Engine
+  CREATE TABLE IF NOT EXISTS macro_indices (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    label_fa TEXT NOT NULL,
+    label_en TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    base_value REAL NOT NULL,
+    current_value REAL NOT NULL,
+    crc_buffer_pct REAL NOT NULL DEFAULT 15,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS procurement_margin_logs (
+    id TEXT PRIMARY KEY,
+    part_code TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    ref_unit_irr INTEGER NOT NULL,
+    buy_unit_irr INTEGER NOT NULL,
+    margin_captured_irr INTEGER NOT NULL,
+    rule_triggered TEXT NOT NULL,
+    notes TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 8: Industrial OEM CRM & Lead-to-VIP Pipeline
+  CREATE TABLE IF NOT EXISTS crm_leads (
+    id TEXT PRIMARY KEY,
+    company_fa TEXT NOT NULL,
+    company_en TEXT NOT NULL,
+    contact_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    stage TEXT NOT NULL DEFAULT 'NEW_CALL',
+    estimated_monthly_boards INTEGER NOT NULL DEFAULT 25,
+    target_kit_code TEXT,
+    notes TEXT,
+    next_followup_at TEXT,
+    graduated_user_id TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS crm_activities (
+    id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 7: Headless Bilingual CMS Studio (FA/EN Pages, Blog, 3D Showcase Specs & Auto-SEO)
+  CREATE TABLE IF NOT EXISTS cms_entries (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    entry_type TEXT NOT NULL,
+    title_fa TEXT NOT NULL,
+    title_en TEXT NOT NULL,
+    excerpt_fa TEXT,
+    excerpt_en TEXT,
+    body_fa TEXT NOT NULL,
+    body_en TEXT NOT NULL,
+    seo_title TEXT,
+    seo_description TEXT,
+    media_url TEXT,
+    status TEXT NOT NULL DEFAULT 'published',
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  -- Phase 9: Persistent VIP B2B Shopping Cart
+  CREATE TABLE IF NOT EXISTS vip_cart_items (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kit_id TEXT NOT NULL REFERENCES kits(id) ON DELETE CASCADE,
+    qty INTEGER NOT NULL DEFAULT 10,
+    is_custom_board INTEGER NOT NULL DEFAULT 0,
+    variant_spec TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `);
+
+// Smooth migration for existing v2/v3/v4 SQLite databases without losing claimed admin credentials
+ensureColumn('users', 'username', 'TEXT');
+ensureColumn('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'custom_permissions_json', 'TEXT');
+ensureColumn('users', 'pay_type', "TEXT NOT NULL DEFAULT 'PIECE_RATE'");
+ensureColumn('users', 'monthly_salary_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('audit_logs', 'ip_address', 'TEXT');
+ensureColumn('audit_logs', 'diff_json', 'TEXT');
+ensureColumn('worker_metrics', 'penalties_toman', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('stores_parts', 'warehouse', "TEXT NOT NULL DEFAULT 'STORES'");
+ensureColumn('stores_parts', 'bin_location', "TEXT NOT NULL DEFAULT 'CABINET-A / DRAWER-01'");
+ensureColumn('stores_parts', 'supplier_name', "TEXT NOT NULL DEFAULT 'RoboChip'");
+ensureColumn('stores_parts', 'mac_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('stores_parts', 'reference_price_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('stores_parts', 'reference_url', 'TEXT');
+ensureColumn('stores_parts', 'reference_index_type', "TEXT NOT NULL DEFAULT 'USD_IRR'");
+ensureColumn('stores_parts', 'reference_index_value', 'REAL NOT NULL DEFAULT 640000');
+ensureColumn('stores_parts', 'lead_time_days', 'INTEGER NOT NULL DEFAULT 7');
+ensureColumn('stores_parts', 'in_transit_qty', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('stores_parts', 'daily_30', 'REAL NOT NULL DEFAULT 2.5');
+ensureColumn('stores_parts', 'daily_60', 'REAL NOT NULL DEFAULT 2.0');
+ensureColumn('stores_parts', 'daily_90', 'REAL NOT NULL DEFAULT 1.8');
+ensureColumn('stores_parts', 'last_moved_days_ago', 'INTEGER NOT NULL DEFAULT 4');
+ensureColumn('stores_parts', 'monthly_price_growth_pct', 'REAL NOT NULL DEFAULT 4.5');
+ensureColumn('production_orders', 'variant_spec', 'TEXT');
+ensureColumn('production_orders', 'total_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('production_orders', 'prepayment_pct', 'INTEGER NOT NULL DEFAULT 50');
+ensureColumn('production_orders', 'deposit_paid', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('production_orders', 'balance_paid', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('production_orders', 'deposit_due_at', 'TEXT');
+ensureColumn('production_orders', 'delivery_due_at', 'TEXT');
+ensureColumn('production_orders', 'hold_expires_at', 'TEXT');
+ensureColumn('production_orders', 'sla_state', "TEXT NOT NULL DEFAULT 'AWAITING_DEPOSIT'");
+ensureColumn('production_orders', 'store_credit_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('rma_repairs', 'damage_reason', "TEXT DEFAULT 'Power Surge / Miswiring'");
+ensureColumn('rma_repairs', 'repair_hours', 'REAL DEFAULT 1.5');
+ensureColumn('rma_repairs', 'parts_used_json', "TEXT DEFAULT '[]'");
+
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(lower(username));');
+db.exec('PRAGMA user_version = 5;');
 
 export interface UserRow {
   id: string;
+  username: string | null;
   full_name_fa: string;
   full_name_en: string;
   email: string;
@@ -295,6 +594,8 @@ export interface UserRow {
   department_en: string;
   employee_code: string;
   phone: string | null;
+  phone_verified: number | null;
+  custom_permissions_json: string | null;
   status: AccountStatus;
   created_at: string;
   last_login_at: string | null;
@@ -307,8 +608,24 @@ export function mapUserRow(row: UserRow): UserAccount {
     }
   ).count;
 
+  let customPermissions: Permission[] | null = null;
+  if (row.custom_permissions_json) {
+    try {
+      const parsed = JSON.parse(row.custom_permissions_json);
+      if (Array.isArray(parsed)) {
+        customPermissions = parsed.filter(isValidPermission);
+      }
+    } catch {
+      customPermissions = null;
+    }
+  }
+
+  const derivedUsername =
+    row.username || normalizeUsername(row.email.split('@')[0]) || row.employee_code.toLowerCase();
+
   return {
     id: row.id,
+    username: derivedUsername,
     fullNameFa: row.full_name_fa,
     fullNameEn: row.full_name_en,
     email: row.email,
@@ -317,6 +634,8 @@ export function mapUserRow(row: UserRow): UserAccount {
     departmentEn: row.department_en,
     employeeCode: row.employee_code,
     phone: row.phone ?? undefined,
+    phoneVerified: Boolean(row.phone_verified),
+    customPermissions,
     status: row.status,
     hasPassword: Boolean(row.password_hash),
     passkeyCount: credCount,
@@ -325,7 +644,9 @@ export function mapUserRow(row: UserRow): UserAccount {
   };
 }
 
-export function insertAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): AuditLogEntry {
+export function insertAuditLog(
+  entry: Omit<AuditLogEntry, 'id' | 'timestamp'>
+): AuditLogEntry {
   const record: AuditLogEntry = {
     ...entry,
     id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -333,8 +654,8 @@ export function insertAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): 
   };
 
   db.prepare(
-    `INSERT INTO audit_logs (id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO audit_logs (id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity, ip_address, diff_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     record.id,
     record.timestamp,
@@ -343,10 +664,96 @@ export function insertAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): 
     record.actionFa,
     record.actionEn,
     record.target,
-    record.severity
+    record.severity,
+    record.ipAddress ?? null,
+    record.diffJson ?? null
   );
 
   return record;
+}
+
+// Phase 7: Balanced Double-Entry Journal Helper (Enforces SUM(debit) === SUM(credit))
+export function postBalancedJournalEntry(params: {
+  voucherType: string;
+  referenceNo?: string | null;
+  memo: string;
+  createdBy: string;
+  lines: Array<{
+    accountCode: string;
+    partyType?: string | null;
+    partyId?: string | null;
+    debitIrr: number;
+    creditIrr: number;
+  }>;
+}): string {
+  const sumDebit = params.lines.reduce((s, l) => s + Math.round(l.debitIrr), 0);
+  const sumCredit = params.lines.reduce((s, l) => s + Math.round(l.creditIrr), 0);
+  if (sumDebit <= 0 || sumDebit !== sumCredit) {
+    throw new Error(`UNBALANCED_JOURNAL: debit=${sumDebit} credit=${sumCredit}`);
+  }
+
+  const jeId = `JE-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO journal_entries (id, posting_date, voucher_type, reference_no, memo, created_by)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(jeId, now, params.voucherType, params.referenceNo ?? null, params.memo, params.createdBy);
+
+  const insertLine = db.prepare(
+    `INSERT INTO journal_lines (id, journal_entry_id, account_code, party_type, party_id, debit_irr, credit_irr)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  params.lines.forEach((l, idx) => {
+    insertLine.run(
+      `${jeId}-L${idx + 1}`,
+      jeId,
+      l.accountCode,
+      l.partyType ?? null,
+      l.partyId ?? null,
+      Math.round(l.debitIrr),
+      Math.round(l.creditIrr)
+    );
+  });
+
+  return jeId;
+}
+
+// Phase 3: Immutable Stock Ledger Helper
+export function recordStockLedger(params: {
+  itemId: string;
+  warehouse: WarehouseCode;
+  binLocation?: string | null;
+  qtyChange: number;
+  balanceAfter: number;
+  unitCostIrr: number;
+  refType: string;
+  refId: string;
+  createdBy: string;
+}) {
+  const id = `SL-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  const valueDiffIrr = Math.round(params.qtyChange * params.unitCostIrr);
+  db.prepare(
+    `INSERT INTO stock_ledger_entries (
+      id, item_id, warehouse, bin_location, qty_change, balance_after,
+      unit_cost_irr, value_diff_irr, ref_type, ref_id, created_by, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    params.itemId,
+    params.warehouse,
+    params.binLocation ?? null,
+    params.qtyChange,
+    params.balanceAfter,
+    Math.round(params.unitCostIrr),
+    valueDiffIrr,
+    params.refType,
+    params.refId,
+    params.createdBy,
+    new Date().toISOString()
+  );
+  return id;
 }
 
 export function runThresholdPurchaseWorker(): number {
@@ -394,25 +801,30 @@ export function runThresholdPurchaseWorker(): number {
 }
 
 function seedInitialData() {
+  const now = new Date().toISOString();
+  const daysFromNow = (d: number) => new Date(Date.now() + d * 86400000).toISOString();
+
   const userCount = (db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number }).count;
   if (userCount === 0) {
     const insertUser = db.prepare(`
       INSERT INTO users (
         id, full_name_fa, full_name_en, email, password_hash,
-        role, department_fa, department_en, employee_code, phone, status, created_at, last_login_at
-      ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'active', ?, NULL)
+        role, department_fa, department_en, employee_code, phone, pay_type, monthly_salary_irr, status, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL)
     `);
 
-    const seedUsers: Array<[string, string, string, string, UserRole, string, string, string, string | null, string]> = [
-      ['usr-fateh-01', 'فاتح برق‌آسا', 'Fateh Barghasa', 'fateh@oxide-tech.com', 'super_admin', 'مدیریت کل و قیمت‌گذاری CRC', 'Executive Super Admin & Master Pricing', 'OX-000', '+98 912 0000 001', '2026-01-01T08:00:00Z'],
-      ['usr-faez-01', 'فائز برق‌آسا', 'Faez Barghasa', 'faez@oxide-tech.com', 'operations', 'عملیات فنی، فریمور و BOM آلتیوم', 'CTO & Technical Operations', 'OX-OP1', '+98 935 5085 393', '2026-01-05T08:00:00Z'],
-      ['usr-monib-01', 'منیب مختاری', 'Monib Mokhtari', 'monib@oxide-tech.com', 'operations', 'عملیات سخت‌افزار، انبار و خرید قطعات', 'Hardware Operations & Stores', 'OX-OP2', '+98 912 3069 848', '2026-01-05T08:15:00Z'],
-      ['usr-karen-01', 'کارن', 'Karen', 'karen@oxide-tech.com', 'worker', 'خط مونتاژ و لحیم‌کاری بردها', 'Assembly & Soldering Line', 'OX-W01', '+98 919 1110 101', '2026-02-01T08:00:00Z'],
-      ['usr-fatemeh-01', 'فاطمه', 'Fatemeh', 'fatemeh@oxide-tech.com', 'worker', 'خط SMT و بازرسی کیفیت', 'SMT Assembly & QA Inspection', 'OX-W02', '+98 919 2220 202', '2026-02-01T08:10:00Z'],
-      ['usr-marjan-01', 'مرجان', 'Marjan', 'marjan@oxide-tech.com', 'worker', 'فلش فریمور Rust و تست پایداری', 'Firmware Flash & Burn-In QA', 'OX-W03', '+98 919 3330 303', '2026-02-01T08:20:00Z'],
-      ['usr-maryam-01', 'مریم کاظمی', 'Maryam Kazemi', 'finance@oxide-tech.com', 'accountant', 'واحد مالی و صدور فاکتورهای OEM', 'Finance & Billing Ledger', 'OX-FIN', '+98 912 4401 218', '2026-02-04T09:00:00Z'],
-      ['usr-client-01', 'دکتر سعید نوری (آزمایشگاه پارس‌مد)', 'Dr. Saeed Nouri (ParsMed VIP OEM)', 'client@parsmed-lab.ir', 'vip_client', 'مشتری ویژه تجهیزات پزشکی و آزمایشگاهی', 'VIP OEM Cleanroom & Medical', 'VIP-108', '+98 912 7105 662', '2026-05-11T11:00:00Z'],
-      ['usr-visitor-01', 'کاربر مهمان', 'Guest Visitor', 'visitor@oxide-tech.com', 'visitor', 'بازدیدکننده ارزیابی عمومی', 'Public Evaluation Access', 'GS-000', null, '2026-06-01T00:00:00Z'],
+    const seedUsers: Array<
+      [string, string, string, string, UserRole, string, string, string, string | null, string, number, string]
+    > = [
+      ['usr-fateh-01', 'فاتح برق‌آسا', 'Fateh Barghasa', 'fateh@oxide-tech.com', 'super_admin', 'مدیریت کل و قیمت‌گذاری CRC', 'Executive Super Admin & Master Pricing', 'OX-000', '+98 912 0000 001', 'MONTHLY', 0, '2026-01-01T08:00:00Z'],
+      ['usr-faez-01', 'فائز برق‌آسا', 'Faez Barghasa', 'faez@oxide-tech.com', 'operations', 'عملیات فنی، فریمور و BOM آلتیوم', 'CTO & Technical Operations', 'OX-OP1', '+98 935 5085 393', 'MONTHLY', 450000000, '2026-01-05T08:00:00Z'],
+      ['usr-monib-01', 'منیب مختاری', 'Monib Mokhtari', 'monib@oxide-tech.com', 'operations', 'عملیات سخت‌افزار، انبار و خرید قطعات', 'Hardware Operations & Stores', 'OX-OP2', '+98 912 3069 848', 'MONTHLY', 450000000, '2026-01-05T08:15:00Z'],
+      ['usr-karen-01', 'کارن', 'Karen', 'karen@oxide-tech.com', 'worker', 'وان قلع، بک‌پیکینگ و تست نهایی Hipot', 'Solder Pot & Final Hipot Test', 'OX-W01', '+98 919 1110 101', 'PIECE_RATE', 0, '2026-02-01T08:00:00Z'],
+      ['usr-fatemeh-01', 'فاطمه', 'Fatemeh', 'fatemeh@oxide-tech.com', 'worker', 'خط Pick & Place SMD و آماده‌سازی سنسور', 'SMD Pick & Place & Sensor Prep', 'OX-W02', '+98 919 2220 202', 'PIECE_RATE', 0, '2026-02-01T08:10:00Z'],
+      ['usr-marjan-01', 'مرجان', 'Marjan', 'marjan@oxide-tech.com', 'worker', 'خط Pick & Place و پراب NTC / Hall', 'SMD Pick & Place & NTC/Hall Prep', 'OX-W03', '+98 919 3330 303', 'PIECE_RATE', 0, '2026-02-01T08:20:00Z'],
+      ['usr-maryam-01', 'مریم کاظمی', 'Maryam Kazemi', 'finance@oxide-tech.com', 'accountant', 'واحد مالی و دفاتر کل بدون ارزش‌افزوده', 'Non-VAT Accounting & Ledger', 'OX-FIN', '+98 912 4401 218', 'MONTHLY', 280000000, '2026-02-04T09:00:00Z'],
+      ['usr-client-01', 'تجهیزات پزشکی تشکر (VIP OEM)', 'Tashakor Lab Systems (VIP OEM)', 'client@parsmed-lab.ir', 'vip_client', 'مشتری ویژه تجهیزات پزشکی و آزمایشگاهی', 'VIP OEM Partner (Tashakor)', 'VIP-108', '+98 912 7105 662', 'MONTHLY', 0, '2026-05-11T11:00:00Z'],
+      ['usr-visitor-01', 'کاربر مهمان', 'Guest Visitor', 'visitor@oxide-tech.com', 'visitor', 'بازدیدکننده ارزیابی عمومی', 'Public Evaluation Access', 'GS-000', null, 'MONTHLY', 0, '2026-06-01T00:00:00Z'],
     ];
 
     for (const u of seedUsers) {
@@ -420,15 +832,57 @@ function seedInitialData() {
     }
 
     const insertMetric = db.prepare(`
-      INSERT INTO worker_metrics (worker_id, piecework_units, piecework_earned_toman, open_advance_toman, strikes, last_qa_note)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO worker_metrics (worker_id, piecework_units, piecework_earned_toman, open_advance_toman, strikes, penalties_toman, last_qa_note)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
-    insertMetric.run('usr-karen-01', 142, 28400000, 4500000, 0, 'Zero cold-solder defects in Batch #WO-408');
-    insertMetric.run('usr-fatemeh-01', 168, 33600000, 2000000, 1, '1 strike: J3 orientation mark on Pilot-04');
-    insertMetric.run('usr-marjan-01', 129, 25800000, 6200000, 0, '100% pass rate on PT1000 HIL calibration');
+    insertMetric.run('usr-karen-01', 142, 28400000, 4500000, 0, 0, 'Zero cold-solder defects in Batch #WO-408');
+    insertMetric.run('usr-fatemeh-01', 168, 33600000, 2000000, 1, 0, 'Strike 1/3 (Warning only): J3 polarity orientation');
+    insertMetric.run('usr-marjan-01', 129, 25800000, 6200000, 0, 0, '100% pass rate on NTC 75cm & Hall probes');
   }
 
-  const now = new Date().toISOString();
+  // Backfill unique usernames & normalized E.164 phone numbers for existing rows (schema v4)
+  const allUsers = db
+    .prepare('SELECT id, username, email, phone, employee_code FROM users')
+    .all() as unknown as Array<{
+    id: string;
+    username: string | null;
+    email: string;
+    phone: string | null;
+    employee_code: string;
+  }>;
+
+  const defaultUsernames: Record<string, string> = {
+    'usr-fateh-01': 'fateh',
+    'usr-faez-01': 'faez',
+    'usr-monib-01': 'monib',
+    'usr-karen-01': 'karen',
+    'usr-fatemeh-01': 'fatemeh',
+    'usr-marjan-01': 'marjan',
+    'usr-maryam-01': 'maryam',
+    'usr-client-01': 'vip_oem',
+    'usr-visitor-01': 'guest',
+  };
+
+  for (const u of allUsers) {
+    if (!u.username) {
+      const candidate =
+        defaultUsernames[u.id] ||
+        normalizeUsername(u.email.split('@')[0]) ||
+        normalizeUsername(u.employee_code) ||
+        `user_${u.id.slice(-4)}`;
+      const conflict = db
+        .prepare('SELECT id FROM users WHERE lower(username) = ? AND id != ?')
+        .get(candidate, u.id);
+      const finalUsername = conflict ? `${candidate}_${u.id.slice(-3)}` : candidate;
+      db.prepare('UPDATE users SET username = ? WHERE id = ?').run(finalUsername, u.id);
+    }
+    if (u.phone && /\s/.test(u.phone)) {
+      const normalized = normalizePhone(u.phone);
+      if (normalized) {
+        db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(normalized, u.id);
+      }
+    }
+  }
 
   const kitCount = (db.prepare('SELECT COUNT(*) AS count FROM kits').get() as { count: number }).count;
   if (kitCount === 0) {
@@ -436,26 +890,44 @@ function seedInitialData() {
       INSERT INTO kits (id, code, name_fa, name_en, category, sub_assembly_stock, monthly_buffer_target, bom_revision, base_cost_toman, crc_margin_pct, approved_price_toman, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, 100, ?, ?, ?, ?, ?)
     `);
-    insertKit.run('kit-laminar-01', 'OX-LAM-05', 'برد کنترل هود لامینار ISO-5', 'ISO-5 Laminar Hood Controller Kit', 'control', 74, 'Rev 3.2', 8200000, 32, 12450000, now);
-    insertKit.run('kit-mpc-03', 'OX-MPC-03', 'کنترلر حرارتی State-Space MPC', 'State-Space MPC Thermal Kit', 'thermal', 58, 'Rev 2.8', 9400000, 35, 14600000, now);
-    insertKit.run('kit-autoclave-06', 'OX-AUT-06', 'کنترلر ایمنی اتوکلاو پزشکی SIL-2', 'Medical Autoclave SIL-2 Safety Kit', 'control', 32, 'Rev 4.1', 11500000, 38, 18250000, now);
-    insertKit.run('kit-vision-07', 'OX-VIS-07', 'گره بینایی ماشین Edge Vision 6 TOPS', 'Edge AI Vision 6 TOPS Node Kit', 'edge', 19, 'Rev 1.9', 24800000, 30, 37100000, now);
+    insertKit.run('kit-laminar-01', 'KIT-LAMINAR-ISO5', 'کیت کنترل هود لامینار ISO-5', 'ISO-5 Laminar Hood Controller Kit', 'control', 74, 'Rev 3.2', 8200000, 32, 12450000, now);
+    insertKit.run('kit-mpc-03', 'KIT-FURNACE-40A', 'کیت کنترلر کوره و انکوباتور ۴۰ آمپر', 'Furnace & Incubator 40A PID/MPC Kit', 'thermal', 58, 'Rev 2.8', 9400000, 35, 14600000, now);
+    insertKit.run('kit-autoclave-06', 'KIT-AUTOCLAVE-SIL2', 'کیت کنترلر اتوکلاو پزشکی SIL-2', 'Medical Autoclave SIL-2 Safety Kit', 'control', 32, 'Rev 4.1', 11500000, 38, 18250000, now);
+    insertKit.run('kit-vision-07', 'KIT-CENTRIFUGE-PRO', 'کیت کنترلر سانتریفیوژ آزمایشگاهی Pro', 'Lab Centrifuge BLDC/AC Pro Kit', 'motor', 24, 'Rev 1.9', 14800000, 30, 22100000, now);
   }
 
   const partsCount = (db.prepare('SELECT COUNT(*) AS count FROM stores_parts').get() as { count: number }).count;
   if (partsCount === 0) {
     const insertPart = db.prepare(`
-      INSERT INTO stores_parts (part_code, comment, footprint, stock_qty, safety_threshold, recommended_pack_qty, unit_price_toman, scrap_pct, substitute_part_code, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stores_parts (
+        part_code, comment, footprint, warehouse, bin_location, supplier_name,
+        stock_qty, safety_threshold, recommended_pack_qty, unit_price_toman, mac_irr,
+        scrap_pct, substitute_part_code, lead_time_days, in_transit_qty,
+        daily_30, daily_60, daily_90, last_moved_days_ago, monthly_price_growth_pct, updated_at
+      ) VALUES (?, ?, ?, 'STORES', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertPart.run('STM32F407VGT6', 'MCU ARM Cortex-M4 168MHz 1MB Flash', 'LQFP-100', 85, 100, 100, 485000, 1.5, null, now);
-    insertPart.run('BT139-800', 'Triac 16A 800V Heater Switch', 'TO-220', 42, 120, 200, 38000, 3.0, 'BTA16-600BW', now);
-    insertPart.run('BTA16-600BW', 'Snubberless Triac 16A 600V (Approved Sub)', 'TO-220AB', 340, 100, 200, 44000, 2.0, 'BT139-800', now);
-    insertPart.run('PT1000-CLASS-A', 'High-Precision RTD Temperature Sensor', 'TH-2PIN', 165, 100, 100, 195000, 2.0, null, now);
-    insertPart.run('0805-10K-1%', 'Resistor 10k Ohm 1% Thick Film', '0805', 1450, 500, 500, 1200, 5.0, null, now);
-    insertPart.run('0805-100N-50V', 'MLCC Capacitor 100nF 50V X7R', '0805', 920, 500, 500, 1800, 5.0, null, now);
-    insertPart.run('PC817C-OPTO', 'Optocoupler Zero-Cross Isolation', 'DIP-4 / SOP-4', 110, 150, 300, 14500, 2.5, null, now);
-    insertPart.run('LM2596S-5.0', '3A Step-Down Voltage Regulator', 'TO-263-5', 220, 100, 200, 52000, 2.0, null, now);
+    insertPart.run('STM32F407VGT6', 'MCU ARM Cortex-M4 168MHz 1MB Flash', 'LQFP-100', 'CABINET-A / DRAWER-02', 'RoboChip', 85, 100, 100, 485000, 4650000, 1.5, null, 10, 0, 5.2, 4.4, 3.8, 1, 14.2, now);
+    insertPart.run('BT139-600E', 'Triac 16A 600V Heater Switch', 'TO-220', 'CABINET-B / DRAWER-14', 'Negari', 42, 120, 250, 38000, 360000, 3.0, 'BTA16-600B', 5, 0, 9.5, 8.2, 7.4, 1, 11.8, now);
+    insertPart.run('BTA16-600B', 'Snubberless Triac 16A 600V (Approved Sub)', 'TO-220AB', 'CABINET-B / DRAWER-15', 'Pol Electronic', 340, 100, 200, 44000, 430000, 2.0, 'BT139-600E', 5, 0, 4.0, 3.5, 3.0, 3, 6.2, now);
+    insertPart.run('FR107-DIODE', 'Fast Recovery Diode 1A 1000V', 'DO-41', 'CABINET-C / DRAWER-03', 'IC-Kala', 640, 200, 500, 4500, 42000, 3.0, null, 4, 0, 14.0, 12.0, 11.0, 2, 3.5, now);
+    insertPart.run('NTC-10K-75CM', 'NTC 10k B3950 Waterproof Probe 75cm', 'HARNESS-75', 'RACK-D / BIN-04', 'Negari', 115, 150, 200, 125000, 1200000, 2.0, null, 7, 100, 7.8, 6.9, 6.2, 1, 9.5, now);
+    insertPart.run('0805-10K-1%', 'Resistor 10k Ohm 1% Thick Film', '0805', 'CABINET-E / REEL-08', 'Pol Electronic', 1450, 500, 500, 1200, 11500, 5.0, null, 3, 0, 42.0, 38.0, 35.0, 1, 2.1, now);
+    insertPart.run('PC817C-OPTO', 'Optocoupler Zero-Cross Isolation', 'DIP-4 / SOP-4', 'CABINET-B / DRAWER-09', 'RoboChip', 110, 150, 300, 14500, 138000, 2.5, null, 6, 0, 8.6, 7.5, 6.8, 2, 12.4, now);
+    insertPart.run('ULN2003A-LEGACY', 'Darlington Array (Slow Mover / Legacy)', 'DIP-16', 'CABINET-F / BIN-19', 'IC-Kala', 480, 50, 100, 29000, 285000, 1.5, null, 7, 0, 0.1, 0.1, 0.1, 162, 1.2, now);
+  } else {
+    // Backfill realistic bin locations & burn rates on upgraded v2 rows
+    db.prepare(`UPDATE stores_parts SET mac_irr = unit_price_toman * 10 WHERE mac_irr = 0`).run();
+    const hasLegacy = db.prepare("SELECT part_code FROM stores_parts WHERE part_code = 'ULN2003A-LEGACY'").get();
+    if (!hasLegacy) {
+      db.prepare(`
+        INSERT INTO stores_parts (
+          part_code, comment, footprint, warehouse, bin_location, supplier_name,
+          stock_qty, safety_threshold, recommended_pack_qty, unit_price_toman, mac_irr,
+          scrap_pct, substitute_part_code, lead_time_days, in_transit_qty,
+          daily_30, daily_60, daily_90, last_moved_days_ago, monthly_price_growth_pct, updated_at
+        ) VALUES ('ULN2003A-LEGACY', 'Darlington Array (Slow Mover)', 'DIP-16', 'STORES', 'CABINET-F / BIN-19', 'IC-Kala', 480, 50, 100, 29000, 285000, 1.5, NULL, 7, 0, 0.1, 0.1, 0.1, 162, 1.2, ?)
+      `).run(now);
+    }
   }
 
   const bomCount = (db.prepare('SELECT COUNT(*) AS count FROM bom_revisions').get() as { count: number }).count;
@@ -476,36 +948,235 @@ function seedInitialData() {
       INSERT INTO bom_items (id, revision_id, comment, designator, footprint, quantity, matched_part_code)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
-    insertBomItem.run('bi-01', 'bom-rev-lam-32', 'STM32F407VGT6', 'U1', 'LQFP-100', 1, 'STM32F407VGT6');
-    insertBomItem.run('bi-02', 'bom-rev-lam-32', 'BT139-800', 'Q1, Q2', 'TO-220', 2, 'BT139-800');
-    insertBomItem.run('bi-03', 'bom-rev-lam-32', 'PC817C-OPTO', 'U2, U3', 'DIP-4 / SOP-4', 2, 'PC817C-OPTO');
-    insertBomItem.run('bi-04', 'bom-rev-lam-32', '0805-10K-1%', 'R1-R8', '0805', 8, '0805-10K-1%');
-    insertBomItem.run('bi-05', 'bom-rev-lam-32', '0805-100N-50V', 'C1-C12', '0805', 12, '0805-100N-50V');
-    insertBomItem.run('bi-06', 'bom-rev-lam-32', 'LM2596S-5.0', 'U4', 'TO-263-5', 1, 'LM2596S-5.0');
+    const stmCode = (db.prepare("SELECT part_code FROM stores_parts WHERE part_code LIKE 'STM32%' LIMIT 1").get() as { part_code: string } | undefined)?.part_code || null;
+    const triacCode = (db.prepare("SELECT part_code FROM stores_parts WHERE part_code LIKE 'BT139%' LIMIT 1").get() as { part_code: string } | undefined)?.part_code || null;
+    const optoCode = (db.prepare("SELECT part_code FROM stores_parts WHERE part_code LIKE 'PC817%' LIMIT 1").get() as { part_code: string } | undefined)?.part_code || null;
+    const resCode = (db.prepare("SELECT part_code FROM stores_parts WHERE part_code LIKE '0805-10K%' LIMIT 1").get() as { part_code: string } | undefined)?.part_code || null;
+
+    insertBomItem.run('bi-01', 'bom-rev-lam-32', stmCode || 'STM32F407VGT6', 'U1', 'LQFP-100', 1, stmCode);
+    insertBomItem.run('bi-02', 'bom-rev-lam-32', triacCode || 'BT139-600E', 'Q1, Q2', 'TO-220', 2, triacCode);
+    insertBomItem.run('bi-03', 'bom-rev-lam-32', optoCode || 'PC817C-OPTO', 'U2, U3', 'DIP-4 / SOP-4', 2, optoCode);
+    insertBomItem.run('bi-04', 'bom-rev-lam-32', resCode || '0805-10K-1%', 'R1-R8', '0805', 8, resCode);
   }
 
-  // Trigger initial threshold alerts for parts already under safety threshold (STM32F407, BT139-800, PC817C)
   runThresholdPurchaseWorker();
 
+  // Seed Phase 1: Smart Per-User To-Dos (Auto-Injected System Tasks + Personal)
+  const todoCount = (db.prepare('SELECT COUNT(*) AS count FROM todos').get() as { count: number }).count;
+  if (todoCount === 0) {
+    const insertTodo = db.prepare(`
+      INSERT INTO todos (id, user_id, title, description, source_type, source_ref_id, priority, status, due_date, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertTodo.run('TD-101', 'usr-karen-01', 'Dip-solder 30x BRD-GENERAL-AC ready from Pick & Place', 'Station WS-BOARD-SOLDER (Flat 25,000 IRR/board)', 'WORK_ORDER', 'WO-408', 'HIGH', 'TODO', daysFromNow(1), now);
+    insertTodo.run('TD-102', 'usr-karen-01', 'Test & diagnose RMA repair #RMA-221 (ParsMed Autoclave)', 'Log bench spare parts (BT139 / FR107) if replaced', 'RMA', 'RMA-221', 'URGENT', 'TODO', daysFromNow(1), now);
+    insertTodo.run('TD-103', 'usr-fatemeh-01', 'Assemble 40x NTC 75cm probes for Tashakor order', 'Station WS-SENSOR-PREP (45,000 IRR/pc)', 'WORK_ORDER', 'WO-409', 'HIGH', 'IN_PROGRESS', daysFromNow(2), now);
+    insertTodo.run('TD-104', 'usr-marjan-01', 'Hand SMD Pick & Place 20x Centrifuge Pro controllers', 'Station WS-PICK-PLACE (180,000 IRR/board)', 'WORK_ORDER', 'WO-405', 'HIGH', 'TODO', daysFromNow(2), now);
+    insertTodo.run('TD-105', 'usr-faez-01', 'Reorder BT139-600E (Stock below threshold — 250-pack draft ready)', 'Approved sub BTA16-600B has 340 pcs in CABINET-B/15', 'LOW_STOCK', 'BT139-600E', 'URGENT', 'TODO', daysFromNow(1), now);
+    insertTodo.run('TD-106', 'usr-monib-01', 'Verify 50% bank deposit transfer for Monzavi order #ORD-906', '5-day prepayment SLA expires in 36 hours', 'SLA_ALERT', 'ORD-906', 'URGENT', 'TODO', daysFromNow(1), now);
+    insertTodo.run('TD-107', 'usr-fateh-01', 'Approve +15% CRC price increase for KIT-LAMINAR-ISO5 (#CRC-412)', 'Triggered by STM32F407VGT6 supplier increase at RoboChip', 'SLA_ALERT', 'CRC-412', 'HIGH', 'TODO', daysFromNow(1), now);
+  }
+
+  // Seed Phase 2: Time Entries & Quality Strikes
+  const teCount = (db.prepare('SELECT COUNT(*) AS count FROM time_entries').get() as { count: number }).count;
+  if (teCount === 0) {
+    const insertTe = db.prepare(`
+      INSERT INTO time_entries (
+        id, user_id, user_name, category, work_order_id, operation_code, label,
+        started_at, ended_at, duration_sec, completed_qty, earned_wage_irr, is_offline_sync
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+    `);
+    insertTe.run('TE-01', 'usr-karen-01', 'Karen', 'PRODUCTION', 'WO-408', 'OP-TEST-HIPOT', 'Hipot & Calibration Batch #WO-408', '2026-12-14T06:00:00Z', '2026-12-14T08:15:00Z', 8100, 20, 1600000);
+    insertTe.run('TE-02', 'usr-fatemeh-01', 'Fatemeh', 'PRODUCTION', 'WO-409', 'OP-SENSOR-NTC75', 'NTC 75cm Probe Assembly (Tashakor)', '2026-12-14T06:30:00Z', '2026-12-14T09:00:00Z', 9000, 35, 1575000);
+    insertTe.run('TE-03', 'usr-marjan-01', 'Marjan', 'PRODUCTION', 'WO-405', 'OP-PP-SMD', 'Hand SMD Pick & Place Batch', '2026-12-14T07:00:00Z', '2026-12-14T09:30:00Z', 9000, 22, 1210000);
+    insertTe.run('TE-04', 'usr-faez-01', 'Faez Barghasa', 'R_AND_D', null, null, 'IEC 61010-1 Creepage Audit — Furnace 40A Rev 3', '2026-12-13T10:00:00Z', '2026-12-13T13:30:00Z', 12600, 0, 0);
+  }
+
+  const strikeCount = (db.prepare('SELECT COUNT(*) AS count FROM quality_strikes').get() as { count: number }).count;
+  if (strikeCount === 0) {
+    const insertStrike = db.prepare(`
+      INSERT INTO quality_strikes (id, worker_id, worker_name, work_order_id, defect_cause, strike_number, penalty_irr, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertStrike.run('STK-01', 'usr-fatemeh-01', 'Fatemeh', 'WO-405', 'Wrong Orientation', 1, 0, 'Strike 1/3 — Training notice only (zero pay deduction)', '2026-12-10T12:00:00Z');
+  }
+
+  // Seed Phase 3: Immutable Stock Ledger Entries
+  const slCount = (db.prepare('SELECT COUNT(*) AS count FROM stock_ledger_entries').get() as { count: number }).count;
+  if (slCount === 0) {
+    recordStockLedger({ itemId: 'STM32F407VGT6', warehouse: 'STORES', binLocation: 'CABINET-A / DRAWER-02', qtyChange: 100, balanceAfter: 100, unitCostIrr: 4650000, refType: 'PURCHASE', refId: 'PO-1405-01', createdBy: 'Monib Mokhtari' });
+    recordStockLedger({ itemId: 'STM32F407VGT6', warehouse: 'STORES', binLocation: 'CABINET-A / DRAWER-02', qtyChange: -15, balanceAfter: 85, unitCostIrr: 4650000, refType: 'WORK_ORDER', refId: 'WO-408', createdBy: 'Faez Barghasa' });
+    recordStockLedger({ itemId: 'KIT-LAMINAR-ISO5', warehouse: 'SUB_ASSEMBLY', binLocation: 'SUB-RACK-01', qtyChange: 74, balanceAfter: 74, unitCostIrr: 82000000, refType: 'WORK_ORDER', refId: 'WO-402', createdBy: 'Karen' });
+    recordStockLedger({ itemId: 'KIT-AUTOCLAVE-SIL2', warehouse: 'RMA_REPAIRS', binLocation: 'RMA-BENCH-02', qtyChange: 1, balanceAfter: 1, unitCostIrr: 115000000, refType: 'RMA', refId: 'RMA-221', createdBy: 'Monib Mokhtari' });
+  }
+
+  // Seed Phase 4: R&D Projects & PLM Tasks
+  const rdCount = (db.prepare('SELECT COUNT(*) AS count FROM rd_projects').get() as { count: number }).count;
+  if (rdCount === 0) {
+    const insertProj = db.prepare(`
+      INSERT INTO rd_projects (id, code, title_fa, title_en, client_name, stage, budget_irr, parts_consumed_irr, labor_logged_irr, graduated_kit_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+    `);
+    insertProj.run('RD-301', 'OX-RD-FURN40', 'طراحی کنترلر کوره ۴۰ آمپر SSR + PT1000', 'Furnace 40A Dual-SSR + PT1000 Controller', 'Shakibaei Industrial', 'PCB_IEC61010', 850000000, 145000000, 180000000, now);
+    insertProj.run('RD-302', 'OX-RD-SHIMAZ', 'برد اینکوباتور شیکردار دو محوره شیماز', 'Dual-Axis Shaker Incubator BLDC Board', 'Shimaz Lab Co.', 'FIRMWARE_SIGN_OFF', 620000000, 198000000, 210000000, now);
+
+    const insertTask = db.prepare(`
+      INSERT INTO rd_tasks (id, project_id, phase, title, assignee_id, assignee_name, status, estimated_hours, logged_hours, due_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertTask.run('RDT-01', 'RD-301', 'Spec Freeze', 'Requirements & Spec Freeze (STM32 + 40A Triac/SSR + Enclosure)', 'usr-monib-01', 'Monib Mokhtari', 'DONE', 8, 7.5, daysFromNow(-4));
+    insertTask.run('RDT-02', 'RD-301', 'Altium Schematic', 'Altium Schematic Capture & Isolation Review', 'usr-faez-01', 'Faez Barghasa', 'DONE', 14, 15, daysFromNow(-1));
+    insertTask.run('RDT-03', 'RD-301', 'IEC 61010-1 Layout', 'PCB Layout & IEC 61010-1 Creepage/Clearance Audit (6.4mm)', 'usr-faez-01', 'Faez Barghasa', 'IN_PROGRESS', 16, 9, daysFromNow(3));
+    insertTask.run('RDT-04', 'RD-301', 'Prototype Build', 'Prototype Fabrication & Hand Assembly', 'usr-karen-01', 'Karen', 'TODO', 10, 0, daysFromNow(7));
+    insertTask.run('RDT-05', 'RD-302', 'Firmware Sign-Off', 'Thermal Bath Calibration & Shimaz Client Sign-Off', 'usr-faez-01', 'Faez Barghasa', 'REVIEW', 12, 11, daysFromNow(1));
+  }
+
+  // Seed Phase 6: VIP OEM Production Orders with Payment SLA
   const poCount = (db.prepare('SELECT COUNT(*) AS count FROM production_orders').get() as { count: number }).count;
   if (poCount === 0) {
     const insertPo = db.prepare(`
-      INSERT INTO production_orders (id, client_user_id, client_name, kit_id, qty, is_custom_board, mode, scrap_allowance_pct, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO production_orders (
+        id, client_user_id, client_name, kit_id, qty, is_custom_board, mode, scrap_allowance_pct,
+        variant_spec, total_irr, prepayment_pct, deposit_paid, balance_paid,
+        deposit_due_at, delivery_due_at, hold_expires_at, sla_state, store_credit_irr, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertPo.run('ORD-904', 'usr-client-01', 'ParsMed Lab (VIP OEM)', 'kit-laminar-01', 24, 0, 'MTS_BUFFER', 0, 'Final Assembly Scheduled', '2026-12-13T10:00:00Z');
-    insertPo.run('ORD-905', null, 'Arya Zist Medical', 'kit-autoclave-06', 40, 1, 'MTO_CASCADE', 3.0, 'Raw BOM Cascaded to Stores', '2026-12-14T07:20:00Z');
+    insertPo.run('ORD-904', 'usr-client-01', 'Tashakor Lab Systems', 'kit-laminar-01', 24, 0, 'MTS_BUFFER', 0, 'Vertical Display · 2S NTC · BTA16 · 10mm Standoffs', 2988000000, 50, 1, 0, daysFromNow(-2), daysFromNow(5), null, 'IN_PRODUCTION', 0, '50% Deposit Verified — Final Kit Assembly', '2026-12-10T10:00:00Z');
+    insertPo.run('ORD-905', null, 'Shakibaei Industrial', 'kit-autoclave-06', 35, 1, 'MTO_CASCADE', 3.0, 'Horizontal Display · 2S PT1000 · Dual Triac', 6387500000, 50, 1, 0, daysFromNow(-16), daysFromNow(-11), daysFromNow(-1), 'DELIVERY_HOLD', 0, 'Balance Overdue (10-Day Hold Expired -> Ready for Store Credit)', '2026-11-26T07:20:00Z');
+    insertPo.run('ORD-906', null, 'Monzavi Lab Equip', 'kit-mpc-03', 18, 0, 'MTS_BUFFER', 0, 'Vertical Display · 1S NTC · 40A Stage · 10mm Standoffs', 2628000000, 50, 0, 0, daysFromNow(-1), daysFromNow(8), null, 'AWAITING_DEPOSIT', 0, '5-Day Deposit Window Expired (Unpaid)', '2026-12-07T08:00:00Z');
+    insertPo.run('ORD-907', null, 'Kermani Medical', 'kit-vision-07', 12, 0, 'MTS_BUFFER', 0, 'Horizontal Display · Hall Sensor · 10mm Standoffs', 2652000000, 50, 1, 1, daysFromNow(-14), daysFromNow(-4), null, 'SHIPPED', 0, 'Paid in Full & Delivered', '2026-12-01T09:00:00Z');
+  } else {
+    // Ensure existing v2 orders have valid total_irr & sla dates
+    db.prepare(`
+      UPDATE production_orders
+      SET total_irr = CASE WHEN total_irr = 0 THEN qty * 124500000 ELSE total_irr END,
+          deposit_due_at = COALESCE(deposit_due_at, ?),
+          delivery_due_at = COALESCE(delivery_due_at, ?)
+    `).run(daysFromNow(3), daysFromNow(10));
+  }
+
+  // Seed Phase 7: Non-VAT Chart of Accounts & Balanced Double-Entry Journals (IRR)
+  const accCount = (db.prepare('SELECT COUNT(*) AS count FROM accounts').get() as { count: number }).count;
+  if (accCount === 0) {
+    const insertAcc = db.prepare(`INSERT INTO accounts (code, name_fa, name_en, type) VALUES (?, ?, ?, ?)`);
+    // Assets
+    insertAcc.run('1010', 'حساب بانکی ملت / سامان', 'Bank Accounts (Melli/Mellat/Saman)', 'ASSET');
+    insertAcc.run('1020', 'تنخواه و صندوق کارگاه', 'Workshop Cashbox (Petty Cash)', 'ASSET');
+    insertAcc.run('1100', 'دارایی موجودی انبار (قطعات و کیت)', 'Inventory Assets (Stores/Sub-Assembly/FG)', 'ASSET');
+    insertAcc.run('1200', 'حساب‌های دریافتنی مشتریان VIP', 'Accounts Receivable (VIP Clients)', 'ASSET');
+    insertAcc.run('1300', 'مساعده و بدهی پرسنل کارگاه', 'Worker Advances & Receivables', 'ASSET');
+    // Liabilities
+    insertAcc.run('2010', 'پیش‌دریافت و اعتبار فروشگاه مشتریان', 'Customer Prepayments & Store Credits', 'LIABILITY');
+    insertAcc.run('2020', 'دستمزد پرداختنی پرسنل', 'Accrued Wages Payable', 'LIABILITY');
+    insertAcc.run('2030', 'حساب‌های پرداختنی تامین‌کنندگان', 'Supplier Accounts Payable', 'LIABILITY');
+    // Equity
+    insertAcc.run('3010', 'سرمایه و سود انباشته اکساید تک', 'Owner Equity & Retained Earnings', 'EQUITY');
+    // Revenue
+    insertAcc.run('4010', 'فروش کیت‌های صنعتی (بدون ارزش‌افزوده)', 'Turnkey Kit Sales (Non-VAT)', 'REVENUE');
+    insertAcc.run('4020', 'درآمد خدمات طراحی و R&D سفارشی', 'Custom R&D Engineering Fees', 'REVENUE');
+    insertAcc.run('4030', 'درآمد تعمیرات خارج از گارانتی RMA', 'Paid RMA Repair Revenue', 'REVENUE');
+    // Expenses
+    insertAcc.run('5010', 'بهای تمام‌شده قطعات مصرفی (COGS)', 'Cost of Raw Materials Consumed (COGS)', 'EXPENSE');
+    insertAcc.run('5020', 'هزینه دستمزد مستقیم کارگاه (Off-BOM)', 'Direct Labor Operating Expense (Off-BOM)', 'EXPENSE');
+    insertAcc.run('5030', 'زیان ضایعات و بردهای معیوب', 'Scrap & Defect Loss Expense', 'EXPENSE');
+    insertAcc.run('5040', 'هزینه حمل و لجستیک داخلی', 'Iranian Shipping & Logistics', 'EXPENSE');
+    insertAcc.run('5050', 'اجاره کارگاه و انرژی', 'Workshop Rent & Utilities', 'EXPENSE');
+
+    // Initial balanced opening & operational journal entries (in IRR)
+    postBalancedJournalEntry({
+      voucherType: 'OPENING',
+      referenceNo: 'OPEN-1405',
+      memo: 'Opening Bank, Workshop Cashbox & Inventory Capital (1405)',
+      createdBy: 'Fateh Barghasa',
+      lines: [
+        { accountCode: '1010', debitIrr: 18500000000, creditIrr: 0 },
+        { accountCode: '1020', debitIrr: 950000000, creditIrr: 0 },
+        { accountCode: '1100', debitIrr: 14200000000, creditIrr: 0 },
+        { accountCode: '3010', debitIrr: 0, creditIrr: 33650000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'INVOICE',
+      referenceNo: 'PAYA-982411',
+      memo: 'Kermani Medical — 12x Centrifuge Pro Kits (Non-VAT Settlement)',
+      createdBy: 'Maryam Kazemi',
+      lines: [
+        { accountCode: '1010', partyType: 'VIP_CLIENT', partyId: 'Kermani Medical', debitIrr: 2652000000, creditIrr: 0 },
+        { accountCode: '4010', partyType: 'VIP_CLIENT', partyId: 'Kermani Medical', debitIrr: 0, creditIrr: 2652000000 },
+        { accountCode: '5010', debitIrr: 1420000000, creditIrr: 0 },
+        { accountCode: '1100', debitIrr: 0, creditIrr: 1420000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'BANK_TRANSFER',
+      referenceNo: 'SATNA-441092',
+      memo: 'Tashakor Lab Systems — 50% Deposit for ORD-904',
+      createdBy: 'Monib Mokhtari',
+      lines: [
+        { accountCode: '1010', partyType: 'VIP_CLIENT', partyId: 'Tashakor Lab Systems', debitIrr: 1494000000, creditIrr: 0 },
+        { accountCode: '2010', partyType: 'VIP_CLIENT', partyId: 'Tashakor Lab Systems', debitIrr: 0, creditIrr: 1494000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'WAGE_ACCRUAL',
+      referenceNo: 'PAY-1405-09',
+      memo: 'Off-BOM Piecework Wage Accrual (Karen, Fatemeh, Marjan)',
+      createdBy: 'Fateh Barghasa',
+      lines: [
+        { accountCode: '5020', debitIrr: 878000000, creditIrr: 0 },
+        { accountCode: '2020', partyType: 'WORKER', partyId: 'TEAM-SHOPFLOOR', debitIrr: 0, creditIrr: 878000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'CASH_ADVANCE',
+      referenceNo: 'ADV-1405-12',
+      memo: 'Workshop Cash Advances Receivable (Karen, Fatemeh, Marjan)',
+      createdBy: 'Fateh Barghasa',
+      lines: [
+        { accountCode: '1300', partyType: 'WORKER', partyId: 'TEAM-SHOPFLOOR', debitIrr: 127000000, creditIrr: 0 },
+        { accountCode: '1020', debitIrr: 0, creditIrr: 127000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'INVOICE',
+      referenceNo: 'RMA-224-INV',
+      memo: 'Paid Field RMA Repair Revenue — Kaveh Steel / Iran LabSystems',
+      createdBy: 'Maryam Kazemi',
+      lines: [
+        { accountCode: '1010', debitIrr: 110000000, creditIrr: 0 },
+        { accountCode: '4030', debitIrr: 0, creditIrr: 110000000 },
+        { accountCode: '5030', debitIrr: 91000000, creditIrr: 0 },
+        { accountCode: '1100', debitIrr: 0, creditIrr: 91000000 },
+      ],
+    });
+
+    postBalancedJournalEntry({
+      voucherType: 'EXPENSE',
+      referenceNo: 'OPEX-1405-09',
+      memo: 'Iranian Shipping (Tipax/Chapar) & Workshop Rent/Utilities',
+      createdBy: 'Monib Mokhtari',
+      lines: [
+        { accountCode: '5040', debitIrr: 68000000, creditIrr: 0 },
+        { accountCode: '5050', debitIrr: 195000000, creditIrr: 0 },
+        { accountCode: '1010', debitIrr: 0, creditIrr: 263000000 },
+      ],
+    });
   }
 
   const rmaCount = (db.prepare('SELECT COUNT(*) AS count FROM rma_repairs').get() as { count: number }).count;
   if (rmaCount === 0) {
     const insertRma = db.prepare(`
-      INSERT INTO rma_repairs (id, kit_name_fa, kit_name_en, client_name, is_warranty, revenue_toman, rework_cost_toman, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO rma_repairs (id, kit_name_fa, kit_name_en, client_name, damage_reason, repair_hours, parts_used_json, is_warranty, revenue_toman, rework_cost_toman, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertRma.run('RMA-218', 'برد کنترل هود لامینار ISO-5', 'ISO-5 Laminar Hood Kit', 'Iran LabSystems', 0, 4200000, 1150000, 'repaired', '2026-12-10T11:00:00Z');
-    insertRma.run('RMA-221', 'کنترلر اتوکلاو پزشکی SIL-2', 'Autoclave SIL-2 Safety Kit', 'ParsMed Lab', 1, 0, 1850000, 'open', '2026-12-12T15:00:00Z');
-    insertRma.run('RMA-224', 'کنترلر حرارتی MPC', 'State-Space MPC Thermal Kit', 'Kaveh Steel Lab', 0, 6800000, 1900000, 'closed', '2026-12-13T09:30:00Z');
+    insertRma.run('RMA-218', 'برد کنترل هود لامینار ISO-5', 'ISO-5 Laminar Hood Kit', 'Hastaran Medical', 'Mains Surge (380V Miswiring)', 2.0, '["BT139-600E","FR107-DIODE"]', 0, 4200000, 1150000, 'repaired', '2026-12-10T11:00:00Z');
+    insertRma.run('RMA-221', 'کنترلر اتوکلاو پزشکی SIL-2', 'Autoclave SIL-2 Safety Kit', 'Tashakor Lab Systems', 'Steam Ingress on Relay Bus', 2.5, '["PC817C-OPTO"]', 1, 0, 1850000, 'open', '2026-12-12T15:00:00Z');
+    insertRma.run('RMA-224', 'کنترلر حرارتی کوره ۴۰ آمپر', 'Furnace 40A PID/MPC Kit', 'Badraqnezhad Equip', 'Shorted Heater Load', 1.5, '["BTA16-600B","FR107-DIODE"]', 0, 6800000, 1900000, 'closed', '2026-12-13T09:30:00Z');
   }
 
   const propCount = (db.prepare('SELECT COUNT(*) AS count FROM price_proposals').get() as { count: number }).count;
@@ -549,9 +1220,9 @@ function seedInitialData() {
       INSERT INTO work_orders (id, board_fa, board_en, assignee_fa, assignee_en, stage, batch, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertWo.run('WO-408', 'برد کنترل هود لامینار STM32F407 (مونتاژ SMT)', 'Laminar Hood STM32F407 PCB (SMT Assembly)', 'کارن', 'Karen', 'in_progress', '24 Units', now);
-    insertWo.run('WO-409', 'کنترلر اتوکلاو پزشکی SIL-2 (تست فشار ۴.۵ بار)', 'Medical Autoclave SIL-2 (4.5 Bar Burn-In)', 'فاطمه', 'Fatemeh', 'queued', '10 Units', now);
-    insertWo.run('WO-405', 'کنترلر حرارتی State-Space MPC (فلش Rust و کالیبراسیون)', 'State-Space MPC Thermal (Rust Flash & Calibration)', 'مرجان', 'Marjan', 'qa_passed', '15 Units', now);
+    insertWo.run('WO-408', 'برد عمومی AC (وان قلع و بک‌پیکینگ)', 'BRD-GENERAL-AC (Solder Pot & Back-Pick)', 'کارن', 'Karen', 'in_progress', '30 Units', now);
+    insertWo.run('WO-409', 'پراب NTC 75cm تشکر (آماده‌سازی سنسور)', 'NTC 75cm Sensor Prep (Tashakor)', 'فاطمه', 'Fatemeh', 'queued', '40 Units', now);
+    insertWo.run('WO-405', 'برد کنترل سانتریفیوژ Pro (مونتاژ دستی SMD)', 'Centrifuge Pro PCB (Hand SMD Pick & Place)', 'مرجان', 'Marjan', 'in_progress', '20 Units', now);
   }
 
   const invCount = (db.prepare('SELECT COUNT(*) AS count FROM invoices').get() as { count: number }).count;
@@ -560,20 +1231,213 @@ function seedInitialData() {
       INSERT INTO invoices (id, client_user_id, client_fa, client_en, project_fa, project_en, amount_irr, amount_usd, status, date)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertInv.run('INV-2026-094', 'usr-client-01', 'آزمایشگاه پارس‌مد (VIP OEM)', 'ParsMed Lab VIP OEM', '۲۴ کیت هود لامینار ISO-5', '24x ISO-5 Laminar Hood Kits', '۲,۹۸۸,۰۰۰,۰۰۰ ریال', '$5,200', 'pending', '2026-12-13');
-    insertInv.run('INV-2026-089', null, 'تجهیزات پزشکی آریا زیست', 'Arya Zist Medical', '۴۰ کیت ایمنی اتوکلاو SIL-2', '40x Autoclave SIL-2 Kits', '۷,۳۰۰,۰۰۰,۰۰۰ ریال', '$12,700', 'paid', '2026-12-04');
+    insertInv.run('INV-1405-094', 'usr-client-01', 'تجهیزات پزشکی تشکر (VIP OEM)', 'Tashakor Lab Systems', '۲۴ کیت هود لامینار ISO-5 (بدون ارزش‌افزوده)', '24x ISO-5 Laminar Hood Kits (Non-VAT)', '۲,۹۸۸,۰۰۰,۰۰۰ ریال', '$5,200', 'pending', '2026-12-10');
+    insertInv.run('INV-1405-089', null, 'تجهیزات صنعتی شکیبایی', 'Shakibaei Industrial', '۳۵ کیت اتوکلاو SIL-2 (بدون ارزش‌افزوده)', '35x Autoclave SIL-2 Kits (Non-VAT)', '۶,۳۸۷,۵۰۰,۰۰۰ ریال', '$11,100', 'pending', '2026-11-26');
+    insertInv.run('INV-1405-084', null, 'تجهیزات پزشکی کرمانی', 'Kermani Medical', '۱۲ کیت سانتریفیوژ Pro (تسویه‌شده)', '12x Centrifuge Pro Kits (Settled)', '۲,۶۵۲,۰۰۰,۰۰۰ ریال', '$4,600', 'paid', '2026-12-01');
   }
 
-  const auditCount = (db.prepare('SELECT COUNT(*) AS count FROM audit_logs').get() as { count: number }).count;
-  if (auditCount === 0) {
-    const insertAudit = db.prepare(`
-      INSERT INTO audit_logs (id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insertAudit.run('aud-01', '2026-12-14T08:30:00Z', 'Fateh Barghasa', 'super_admin', 'فعال‌سازی هسته SQLite، وب‌آتن بیومتریک و موتور قیمت CRC', 'Initialized SQLite core, WebAuthn biometrics & CRC engine', 'system/sqlite-core', 'info');
-    insertAudit.run('aud-02', '2026-12-14T07:45:00Z', 'Faez Barghasa', 'operations', 'ایمپورت فایل BOM آلتیوم Rev 3.2 برای کیت لامینار', 'Imported Altium BOM Rev 3.2 for Laminar Hood Kit', 'bom/kit-laminar-01', 'info');
-    insertAudit.run('aud-03', '2026-12-13T16:20:00Z', 'Monib Mokhtari', 'operations', 'فعال‌شدن هشدار خرید بسته ۱۰۰تایی STM32F407VGT6', 'Triggered 100-pack purchase alert for STM32F407VGT6', 'stores/STM32F407VGT6', 'warning');
+  // Ensure GL Account 4300 (Procurement Profit Margin) exists for Phase 11 Rule #1
+  db.prepare(
+    `INSERT OR IGNORE INTO accounts (code, name_fa, name_en, type)
+     VALUES ('4300', 'درآمد سود خرید ارزان‌تر از مرجع (Procurement Margin)', 'Procurement Profit Margin (Below-Ref Buy)', 'REVENUE')`
+  ).run();
+
+  // Backfill Reference Price & Supplier Reference Links on stores_parts
+  db.prepare(`UPDATE stores_parts SET reference_price_irr = unit_price_toman * 10 WHERE reference_price_irr = 0`).run();
+  const refUrls: Record<string, string> = {
+    STM32F407VGT6: 'https://robochip.ir/product/stm32f407vgt6',
+    'BT139-600E': 'https://negari.ir/product/bt139-600e-triac',
+    'BTA16-600B': 'https://polelectronic.ir/product/bta16-600b',
+    'FR107-DIODE': 'https://ickala.com/product/fr107-fast-diode',
+    'NTC-10K-75CM': 'https://negari.ir/product/ntc-10k-probe-75cm',
+    '0805-10K-1%': 'https://polelectronic.ir/product/res-0805-10k-1pct',
+    'PC817C-OPTO': 'https://robochip.ir/product/pc817c-optocoupler',
+    'ULN2003A-LEGACY': 'https://ickala.com/product/uln2003a-dip16',
+  };
+  for (const [code, url] of Object.entries(refUrls)) {
+    db.prepare(`UPDATE stores_parts SET reference_url = ? WHERE part_code = ? AND reference_url IS NULL`).run(
+      url,
+      code
+    );
+  }
+
+  // Seed Phase 11: Macro Indices (Gold 18K, USD/IRR, Custom Factor)
+  const macroCount = (db.prepare('SELECT COUNT(*) AS count FROM macro_indices').get() as { count: number }).count;
+  if (macroCount === 0) {
+    const insMacro = db.prepare(
+      `INSERT INTO macro_indices (id, code, label_fa, label_en, unit, base_value, current_value, crc_buffer_pct, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    insMacro.run('idx-gold-18k', 'GOLD_18K', 'طلای ۱۸ عیار (مرجع پوشش تورم)', 'Gold 18K Benchmark', 'IRR / gram', 44000000, 48500000, 15, now);
+    insMacro.run('idx-usd-irr', 'USD_IRR', 'نرخ آزاد دلار (USD/IRR)', 'USD / IRR Spot Rate', 'IRR / USD', 640000, 695000, 15, now);
+    insMacro.run('idx-custom', 'CUSTOM_FACTOR', 'ضریب سفارشی مدیر کل (۱۰۰ = پایه)', 'Custom Admin Index (100 = Base)', 'Index Pts', 100, 100, 15, now);
+  }
+
+  const marginLogCount = (db.prepare('SELECT COUNT(*) AS count FROM procurement_margin_logs').get() as { count: number }).count;
+  if (marginLogCount === 0) {
+    db.prepare(
+      `INSERT INTO procurement_margin_logs (id, part_code, qty, ref_unit_irr, buy_unit_irr, margin_captured_irr, rule_triggered, notes, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      'PMG-101',
+      'BTA16-600B',
+      200,
+      440000,
+      395000,
+      9000000,
+      'CHEAPER_BUY_MARGIN_CAPTURED',
+      'Bulk 200-pack negotiated with Pol Electronic below reference; board prices held steady.',
+      'Monib Mokhtari',
+      now
+    );
+  }
+
+  // Seed Phase 8: Industrial OEM CRM Leads & Activity Logs
+  const crmCount = (db.prepare('SELECT COUNT(*) AS count FROM crm_leads').get() as { count: number }).count;
+  if (crmCount === 0) {
+    const insLead = db.prepare(
+      `INSERT INTO crm_leads (
+        id, company_fa, company_en, contact_name, phone, email, stage,
+        estimated_monthly_boards, target_kit_code, notes, next_followup_at,
+        graduated_user_id, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+    );
+    insLead.run(
+      'LEAD-301',
+      'تجهیزات آزمایشگاهی پارس‌تک',
+      'ParsTech Lab Equipment',
+      'Eng. Hossein Rezaei',
+      '+989123401122',
+      'h.rezaei@parstech-lab.ir',
+      'SAMPLE_SENT',
+      45,
+      'KIT-LAMINAR-ISO5',
+      'Requested 2 sample ISO-5 Laminar kits with vertical OLED & 75cm NTC probe.',
+      daysFromNow(2),
+      'Faez Barghasa',
+      now,
+      now
+    );
+    insLead.run(
+      'LEAD-302',
+      'صنایع گرمایشی البرز کوره',
+      'Alborz Thermal Furnaces',
+      'Dr. Bahram Karimi',
+      '+989125508899',
+      'procurement@alborz-furnace.ir',
+      'QUOTE_SENT',
+      60,
+      'KIT-FURNACE-40A',
+      'Evaluating 40A PID/MPC board for 1200°C ceramic kilns. Non-VAT proforma sent.',
+      daysFromNow(1),
+      'Monib Mokhtari',
+      now,
+      now
+    );
+    insLead.run(
+      'LEAD-303',
+      'آزمایشگاه طب‌سنج اصفهان',
+      'TebSanj Isfahan Medical',
+      'Mrs. Narges Moradi',
+      '+989131124455',
+      'orders@tebsanj.ir',
+      'CONSULTATION',
+      30,
+      'KIT-AUTOCLAVE-SIL2',
+      'Inbound WhatsApp inquiry regarding SIL-2 safety interlock & Class-B autoclave timers.',
+      daysFromNow(3),
+      'Faez Barghasa',
+      now,
+      now
+    );
+    insLead.run(
+      'LEAD-304',
+      'زیست‌فناوری آریا سانتریفیوژ',
+      'Aria BioCentrifuge Co.',
+      'Eng. Saeed Tavakoli',
+      '+989127703311',
+      's.tavakoli@ariabio.ir',
+      'NEW_CALL',
+      20,
+      'KIT-CENTRIFUGE-PRO',
+      'Called direct hotline requesting VIP OEM portal credentials and datasheets.',
+      daysFromNow(1),
+      'Monib Mokhtari',
+      now,
+      now
+    );
+
+    const insAct = db.prepare(
+      `INSERT INTO crm_activities (id, lead_id, channel, summary, actor_name, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    insAct.run('ACT-901', 'LEAD-301', 'WHATSAPP', 'Sent Altium 3D mechanical cutout drawing & Option-B wiring guide.', 'Faez Barghasa', now);
+    insAct.run('ACT-902', 'LEAD-302', 'CALL', 'Confirmed 50% deposit SLA (5-day window) and 100-board buffer lead time.', 'Monib Mokhtari', now);
+  }
+
+  // Seed Phase 7: Headless Bilingual CMS Entries (Pages, 3D Showcase Specs & Blog)
+  const cmsCount = (db.prepare('SELECT COUNT(*) AS count FROM cms_entries').get() as { count: number }).count;
+  if (cmsCount === 0) {
+    const insCms = db.prepare(
+      `INSERT INTO cms_entries (
+        id, slug, entry_type, title_fa, title_en, excerpt_fa, excerpt_en,
+        body_fa, body_en, seo_title, seo_description, media_url, status, updated_by, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)`
+    );
+    insCms.run(
+      'CMS-01',
+      'iso-5-laminar-hood-controller',
+      'product_spec',
+      'کنترلر هود لامینار کلاس ISO-5 (هسته Rust no_std)',
+      'ISO-5 Laminar Flow Hood Controller (Rust no_std)',
+      'کنترل دقیق سرعت هوا، لامپ UV ایمن و پایش فشار دیفرانسیل با دقت ۲ کیلوهرتز.',
+      'Deterministic airflow PID, UV interlock safety, and 2kHz DMA differential pressure sensing.',
+      'طراحی‌شده مطابق استاندارد IEC 61010-1 با ایزولاسیون نوری کامل، ترایاک ۱۶ آمپر قابل جایگزینی BTA16/BT139 و قابلیت نصب عمودی/افقی.',
+      'Engineered to IEC 61010-1 creepage/clearance with opto-isolated 16A Triac blower control, zero-copy DMA telemetry, and Option-B vertical/horizontal OLED variants.',
+      'ISO-5 Laminar Hood Controller PCB | Oxide Tech',
+      'Industrial Rust-powered laminar flow hood controller board with IEC 61010-1 isolation for Iranian & MENA OEMs.',
+      '/pwa-512x512.png',
+      'Faez Barghasa',
+      now
+    );
+    insCms.run(
+      'CMS-02',
+      'why-rust-no-std-beats-legacy-plc-in-medical-autoclaves',
+      'blog',
+      'چرا هسته Rust no_std جایگزین ایمن‌تر PLCهای سنتی در اتوکلاو پزشکی است؟',
+      'Why Rust no_std Outperforms Legacy PLCs in Medical Autoclaves',
+      'بررسی حذف خطاهای حافظه، واچ‌داگ سخت‌افزاری و کنترلر حرارتی SIL-2.',
+      'Eliminating memory corruption, deterministic RTIC interrupts, and SIL-2 thermal safety loops.',
+      'در تجهیزات استریلیزاسیون بیمارستانی، کوچک‌ترین نشت حافظه یا تاخیر وقفه می‌تواند کل سیکل استریل را مختل کند. معماری اکساید تک با Rust RTIC v2 تضمین زمان‌پاسخ زیر ۵۰ میکروثانیه ارائه می‌دهد.',
+      'In hospital sterilization equipment, non-deterministic interrupts jeopardize sterility cycles. Oxide Tech builds bare-metal Rust RTIC v2 firmware with sub-50us watchdog guarantees.',
+      'Rust no_std Medical Autoclave Controllers | Oxide Tech Blog',
+      'Deep engineering guide on replacing legacy medical PLCs with deterministic Rust no_std embedded boards.',
+      '/pwa-512x512.png',
+      'Faez Barghasa',
+      now
+    );
+    insCms.run(
+      'CMS-03',
+      'vip-oem-manufacturing-sla',
+      'page',
+      'شرایط تولید قراردادی OEM و بافر ۱۰۰ بردی ماهانه',
+      'VIP OEM Contract Manufacturing & 100-Board Monthly Buffer SLA',
+      'تحویل فوری از بافر Sub-Assembly، قیمت‌گذاری شفاف بدون ارزش‌افزوده و تعمیرات RMA.',
+      'Immediate dispatch from our 100-board Sub-Assembly buffer, Non-VAT billing, and 48h paid RMA bench.',
+      'شرکای تجاری VIP اکساید تک می‌توانند بدون نگرانی از نوسان تامین قطعه، کیت‌های استاندارد خود را از بافر ۱۰۰ بردی ماهانه سفارش دهند و وضعیت پرداخت و ارسال را لحظه‌ای رصد کنند.',
+      'Oxide Tech VIP OEM partners order turnkey tested kits directly from our rolling 100-board Sub-Assembly buffer with live SLA tracking and Altium revision control.',
+      'VIP OEM Hardware Manufacturing | Oxide Tech',
+      'Contract PCB design, assembly, and rolling 100-board buffer fulfillment for laboratory & industrial OEMs.',
+      '/pwa-512x512.png',
+      'Monib Mokhtari',
+      now
+    );
   }
 }
 
+export function seedMasterEnterpriseData() {
+  seedInitialData();
+}
+
 seedInitialData();
+

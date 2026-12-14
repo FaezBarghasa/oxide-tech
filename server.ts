@@ -65,6 +65,11 @@ async function startServer() {
   // Mount SQLite-backed API routes
   app.use('/api', createApiRouter());
 
+  // Root SEO sitemap shortcut
+  app.get('/sitemap.xml', (_req, res) => {
+    res.redirect(302, '/api/cms/sitemap.xml');
+  });
+
   // Never let unknown /api routes fall through to SPA index.html
   app.use('/api', (_req, res) => {
     res.status(404).json({ errorFa: 'مسیر API یافت نشد.', errorEn: 'API route not found.' });

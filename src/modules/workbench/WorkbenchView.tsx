@@ -10,12 +10,23 @@ import {
   Lock,
   Wrench,
   CloudOff,
+  Sliders,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import type { WorkOrderRecord, WorkshopTimerLog } from '../../types/auth';
+import { OPERATION_RATES, formatMoney } from '../../../packages/shared/oxideMath';
+import { TodoHubView } from '../todos/TodoHubView';
+import { TimesheetView } from '../timetracker/TimesheetView';
+import type {
+  QualityStrikeRecord,
+  WorkOrderRecord,
+  WorkshopTimerLog,
+} from '../../types/auth';
 
 interface WorkbenchViewProps {
   lang: 'fa' | 'en';
+  activeTab?: string;
+  onTimerStarted?: () => void;
 }
 
 interface WorkbenchResponse {
@@ -26,6 +37,10 @@ interface WorkbenchResponse {
     strikes: number;
     lastQaNote: string;
   };
+  kitsBasic?: Array<{ id: string; code: string; nameFa: string; nameEn: string }>;
+  spareParts?: Array<{ partCode: string; comment: string; stockQty: number }>;
+  workshopOperators?: Array<{ id: string; fullNameFa: string; fullNameEn: string; email: string }>;
+  recentStrikes?: QualityStrikeRecord[];
 }
 
 function formatDuration(seconds: number): string {
@@ -35,7 +50,11 @@ function formatDuration(seconds: number): string {
   return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
-export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
+export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
+  lang,
+  activeTab = 'timer',
+  onTimerStarted,
+}) => {
   const isRtl = lang === 'fa';
   const {
     currentUser,
@@ -50,15 +69,48 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
     workOrders: [],
     timerLogs: [],
     metric: { pieceworkUnits: 0, strikes: 0, lastQaNote: '' },
+    kitsBasic: [],
+    spareParts: [],
+    workshopOperators: [],
+    recentStrikes: [],
   });
   const [loading, setLoading] = useState(true);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>('WO-881');
+  const [selectedOpCode, setSelectedOpCode] = useState<string>(OPERATION_RATES[0].code);
   const [timerRunning, setTimerRunning] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [unitsInput, setUnitsInput] = useState(5);
   const [scrapNotes, setScrapNotes] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Karen's Post-Test Triage & 3-Strike Quality Engine state
+  const [triageKitId, setTriageKitId] = useState('kit-laminar-01');
+  const [passedQty, setPassedQty] = useState(8);
+  const [repairedQty, setRepairedQty] = useState(1);
+  const [scrapQty, setScrapQty] = useState(0);
+  const [destinationWarehouse, setDestinationWarehouse] = useState<'SUB_ASSEMBLY' | 'FINISHED_GOODS'>('SUB_ASSEMBLY');
+  const [sparePartCode, setSparePartCode] = useState('');
+  const [sparePartQty, setSparePartQty] = useState(1);
+  const [faultWorkerId, setFaultWorkerId] = useState('');
+  const [defectCause, setDefectCause] = useState('Cold Solder');
+  const [triageMessage, setTriageMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const isKarenOrLead =
+    currentUser?.email === 'karen@oxide-tech.com' ||
+    currentUser?.role === 'super_admin' ||
+    currentUser?.role === 'operations';
+
+  const roleTailoredOps = OPERATION_RATES.filter((op) => {
+    if (!currentUser || currentUser.role !== 'worker') return true;
+    return op.assignedRoles.includes(currentUser.email);
+  });
+
+  useEffect(() => {
+    if (roleTailoredOps.length > 0 && !roleTailoredOps.some((o) => o.code === selectedOpCode)) {
+      setSelectedOpCode(roleTailoredOps[0].code);
+    }
+  }, [roleTailoredOps, selectedOpCode]);
 
   const loadWorkbench = useCallback(async () => {
     const res = await apiRequest<WorkbenchResponse>('/api/workbench/data', { method: 'GET' });
@@ -67,9 +119,15 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
       if (res.data.workOrders.length > 0 && !res.data.workOrders.some((w) => w.id === selectedOrderId)) {
         setSelectedOrderId(res.data.workOrders[0].id);
       }
+      if (res.data.kitsBasic && res.data.kitsBasic.length > 0 && !res.data.kitsBasic.some((k) => k.id === triageKitId)) {
+        setTriageKitId(res.data.kitsBasic[0].id);
+      }
+      if (res.data.spareParts && res.data.spareParts.length > 0 && !sparePartCode) {
+        setSparePartCode(res.data.spareParts[0].partCode);
+      }
     }
     setLoading(false);
-  }, [apiRequest, selectedOrderId]);
+  }, [apiRequest, selectedOrderId, sparePartCode, triageKitId]);
 
   useEffect(() => {
     void loadWorkbench();
@@ -83,14 +141,39 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
+  if (activeTab === 'todos') {
+    return <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />;
+  }
+
+  if (activeTab === 'timesheet') {
+    return <TimesheetView lang={lang} />;
+  }
+
+  const activeOp = OPERATION_RATES.find((op) => op.code === selectedOpCode) || OPERATION_RATES[0];
+
   const handleTimerAction = async (action: 'start' | 'pause' | 'complete' | 'scrap') => {
     setFeedback(null);
     if (action === 'start') {
       setTimerRunning(true);
+      await apiRequest('/api/timetracker/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: 'PRODUCTION',
+          workOrderId: selectedOrderId,
+          operationCode: selectedOpCode,
+          label: `${selectedOrderId} · ${activeOp.labelEn}`,
+        }),
+      });
+      onTimerStarted?.();
     } else if (action === 'pause') {
       setTimerRunning(false);
     } else {
       setTimerRunning(false);
+      await apiRequest('/api/timetracker/stop', {
+        method: 'POST',
+        body: JSON.stringify({ completedQty: action === 'complete' ? unitsInput : 0 }),
+      });
+      onTimerStarted?.();
     }
 
     const result = await queueAndSyncTimerEvent({
@@ -98,7 +181,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
       action,
       durationSec: elapsedSec,
       unitsCompleted: action === 'complete' ? unitsInput : 0,
-      notes: action === 'scrap' ? scrapNotes || 'QA solder/thermal scrap logged' : undefined,
+      notes: action === 'scrap' ? scrapNotes || 'QA solder/thermal scrap logged' : activeOp.code,
     });
 
     if (action === 'complete' || action === 'scrap') {
@@ -109,8 +192,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
     if (result.synced) {
       setFeedback(
         isRtl
-          ? 'رویداد تایمر بلافاصله در سرور SQLite ثبت شد.'
-          : 'Workshop timer event synced cleanly to SQLite.'
+          ? 'رویداد تایمر و کارمزد ایستگاه بلافاصله در SQLite ثبت شد.'
+          : 'Workshop timer event & station piecework synced cleanly to SQLite.'
       );
       await loadWorkbench();
     } else {
@@ -136,8 +219,59 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
     }
   };
 
+  const handleSubmitTriage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTriageMessage(null);
+    const res = await apiRequest<{
+      ok: boolean;
+      strikeLogged: { strikeNumber: number; penaltyIrr: number; workerName: string } | null;
+    }>('/api/workbench/triage', {
+      method: 'POST',
+      body: JSON.stringify({
+        workOrderId: selectedOrderId,
+        kitId: triageKitId,
+        passedQty,
+        repairedQty,
+        scrapQty,
+        destinationWarehouse,
+        sparePartCode: repairedQty > 0 ? sparePartCode : '',
+        sparePartQty: repairedQty > 0 ? sparePartQty : 0,
+        operatorFaultWorkerId: faultWorkerId,
+        defectCause,
+      }),
+    });
+
+    if (res.ok && res.data) {
+      const st = res.data.strikeLogged;
+      const strikeNote = st
+        ? st.penaltyIrr > 0
+          ? isRtl
+            ? ` | اخطار #${st.strikeNumber} (${st.workerName}): جریمه ${formatMoney(st.penaltyIrr, 'TOMAN')} ثبت شد!`
+            : ` | Strike #${st.strikeNumber} (${st.workerName}): ${formatMoney(st.penaltyIrr, 'TOMAN')} payroll penalty posted!`
+          : isRtl
+          ? ` | اخطار آموزشی #${st.strikeNumber}/۳ برای ${st.workerName} (بدون کسر حقوق)`
+          : ` | Training Warning #${st.strikeNumber}/3 logged for ${st.workerName} (0 IRR deduction)`
+        : '';
+
+      setTriageMessage({
+        ok: true,
+        text:
+          (isRtl
+            ? `تریاژ نهایی ثبت شد: ${passedQty} سالم -> ${destinationWarehouse}، ${repairedQty} تعمیر روی میز، ${scrapQty} ضایعات.`
+            : `Post-Test Triage committed: ${passedQty} passed -> ${destinationWarehouse}, ${repairedQty} bench-repaired, ${scrapQty} scrap.`) +
+          strikeNote,
+      });
+      await loadWorkbench();
+    } else {
+      setTriageMessage({
+        ok: false,
+        text: isRtl ? res.errorFa || 'خطا در تریاژ' : res.errorEn || 'Triage failed',
+      });
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-20">
       {/* Strict Role Isolation Notice */}
       <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#38bdf8]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2.5 text-[#c8bcb4]">
@@ -148,7 +282,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
               : `Workbench Isolation (${currentUser?.fullNameEn}): Strictly locked out of CRC pricing, customer lists, and financial ledgers.`}
           </span>
         </div>
-        <span className="font-mono text-[11px] text-[#38bdf8]">ROLE: WORKER · /workbench</span>
+        <span className="font-mono text-[11px] text-[#38bdf8]">
+          {isKarenOrLead ? 'WS-BOARD-SOLDER · WS-FINAL-TEST' : 'WS-PICK-PLACE · WS-SENSOR-PREP'}
+        </span>
       </div>
 
       {/* KPI Row */}
@@ -163,13 +299,13 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
         </div>
         <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10">
           <div className="text-[11px] text-[#8f7e74]">
-            {isRtl ? 'شاخص کیفیت ۳-اخطاره (3-Strike QA)' : '3-Strike Quality Standing'}
+            {isRtl ? 'شاخص کیفیت ۳-اخطاره (اخطار ۱ تا ۳ آموزشی)' : '3-Strike Quality Standing (1–3 Warning)'}
           </div>
           <div
             className={`font-mono text-2xl font-bold mt-1 tabular-nums ${
               data.metric.strikes === 0
                 ? 'text-emerald-400'
-                : data.metric.strikes < 2
+                : data.metric.strikes <= 3
                 ? 'text-amber-400'
                 : 'text-red-400'
             }`}
@@ -203,14 +339,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
         </div>
       </div>
 
-      {/* Main Workshop Timer Panel */}
+      {/* Main Workshop Timer Panel & Work Orders Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 p-5 rounded-sm bg-[#0d0f16] border border-[#ff7f41]/30 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[#ff7f41]" />
               <h2 className="font-display text-base font-bold text-[#fbfbfb]">
-                {isRtl ? 'تایمر زنده خط مونتاژ (آفلاین‌پذیر)' : 'Offline-Resilient Assembly Timer'}
+                {isRtl ? 'تایمر زنده ایستگاه مونتاژ (کارمزدی)' : 'Piecework Station Assembly Timer'}
               </h2>
             </div>
             {!isOnline && (
@@ -220,36 +356,50 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
             )}
           </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
-              {isRtl ? 'دستور کار انتخابی' : 'Target Work Order'}
-            </label>
-            <select
-              value={selectedOrderId}
-              onChange={(e) => setSelectedOrderId(e.target.value)}
-              className="w-full bg-[#06070b] border border-white/15 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs text-white focus:outline-none"
-            >
-              {data.workOrders.map((wo) => (
-                <option key={wo.id} value={wo.id}>
-                  {wo.id} — {isRtl ? wo.boardFa : wo.boardEn} ({wo.batch})
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
+                {isRtl ? 'عملیات استاندارد ایستگاه (نرخ کارمزد)' : 'Role-Tailored Station Operation'}
+              </label>
+              <select
+                value={selectedOpCode}
+                onChange={(e) => setSelectedOpCode(e.target.value)}
+                className="w-full bg-[#06070b] border border-white/15 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs text-white focus:outline-none"
+              >
+                {roleTailoredOps.map((op) => (
+                  <option key={op.code} value={op.code}>
+                    [{op.station}] {isRtl ? op.labelFa : op.labelEn} — {formatMoney(op.rateIrr, 'TOMAN')}/pc
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
+                {isRtl ? 'دستور کار انتخابی' : 'Target Work Order'}
+              </label>
+              <select
+                value={selectedOrderId}
+                onChange={(e) => setSelectedOrderId(e.target.value)}
+                className="w-full bg-[#06070b] border border-white/15 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs text-white focus:outline-none"
+              >
+                {data.workOrders.map((wo) => (
+                  <option key={wo.id} value={wo.id}>
+                    {wo.id} — {isRtl ? wo.boardFa : wo.boardEn} ({wo.batch})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Digital Stopwatch Display */}
-          <div className="py-5 px-4 rounded-sm bg-[#06070b] border border-white/10 text-center">
+          <div className="py-4 px-4 rounded-sm bg-[#06070b] border border-white/10 text-center">
             <div className="font-mono text-4xl font-bold tracking-wider text-[#ff7f41] tabular-nums dir-ltr">
               {formatDuration(elapsedSec)}
             </div>
-            <div className="text-[11px] text-[#8f7e74] mt-1">
-              {timerRunning
-                ? isRtl
-                  ? 'در حال ثبت زمان ایستگاه مونتاژ...'
-                  : 'Recording active assembly station duration...'
-                : isRtl
-                ? 'آماده شروع یا ثبت دسته‌ای'
-                : 'Ready to start or log completed batch'}
+            <div className="text-[11px] text-emerald-400 font-mono mt-1">
+              {isRtl ? 'دستمزد تخمینی این دسته:' : 'Estimated Batch Piecework:'}{' '}
+              {formatMoney(activeOp.rateIrr * unitsInput, 'TOMAN')} ({unitsInput}×)
             </div>
           </div>
 
@@ -300,7 +450,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
             </div>
             <div>
               <label className="block text-[11px] text-[#8f7e74] mb-1">
-                {isRtl ? 'گزارش خطا / ضایعات' : 'Scrap Reason (Optional)'}
+                {isRtl ? 'گزارش خطا / ضایعات' : 'Scrap Reason'}
               </label>
               <input
                 type="text"
@@ -318,7 +468,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
             className="w-full py-2 bg-red-500/12 hover:bg-red-500/20 border border-red-500/35 text-red-300 text-xs font-semibold rounded-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
-            <span>{isRtl ? 'ثبت برد ضایعاتی (QA Scrap)' : 'Log Board Scrap Incident'}</span>
+            <span>{isRtl ? 'ثبت برد ضایعاتی سریع' : 'Quick Log Scrap Incident'}</span>
           </button>
 
           {feedback && (
@@ -394,7 +544,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
                 {isRtl ? 'هنوز تایمری ثبت نشده است.' : 'No timer events recorded yet.'}
               </div>
             ) : (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
                 {data.timerLogs.map((log) => (
                   <div
                     key={log.id}
@@ -417,6 +567,242 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({ lang }) => {
           </div>
         </div>
       </div>
+
+      {/* Karen's Post-Test Triage & 3-Strike Quality Engine */}
+      {isKarenOrLead && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form
+            onSubmit={handleSubmitTriage}
+            className="lg:col-span-7 p-5 rounded-sm bg-[#0d0f16] border border-emerald-500/30 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-emerald-400" />
+                <h3 className="font-display text-base font-bold text-[#fbfbfb]">
+                  {isRtl
+                    ? 'تریاژ تست نهایی کارن و موتور ۳-اخطاره کیفیت'
+                    : 'Karen Post-Test Triage & 3-Strike Quality Engine'}
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] text-emerald-300">WS-FINAL-TEST</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-[#c8bcb4] mb-1">
+                  {isRtl ? 'کیت تحت تست' : 'Tested Kit'}
+                </label>
+                <select
+                  value={triageKitId}
+                  onChange={(e) => setTriageKitId(e.target.value)}
+                  className="w-full bg-[#06070b] border border-white/15 rounded-sm px-3 py-2 text-xs text-white"
+                >
+                  {(data.kitsBasic || []).map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.code} — {isRtl ? k.nameFa : k.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#c8bcb4] mb-1">
+                  {isRtl ? 'انبار مقصد بردهای سالم' : 'Destination Warehouse (Passed)'}
+                </label>
+                <select
+                  value={destinationWarehouse}
+                  onChange={(e) =>
+                    setDestinationWarehouse(e.target.value as 'SUB_ASSEMBLY' | 'FINISHED_GOODS')
+                  }
+                  className="w-full bg-[#06070b] border border-white/15 rounded-sm px-3 py-2 text-xs font-mono text-white"
+                >
+                  <option value="SUB_ASSEMBLY">SUB_ASSEMBLY (100-Board Buffer)</option>
+                  <option value="FINISHED_GOODS">FINISHED_GOODS (Ready to Ship)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] text-emerald-400 mb-1">
+                  {isRtl ? 'سالم (Passed)' : 'Passed Qty'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  value={passedQty}
+                  onChange={(e) => setPassedQty(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full bg-[#06070b] border border-emerald-500/35 rounded-sm px-3 py-1.5 text-xs font-mono text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-amber-400 mb-1">
+                  {isRtl ? 'تعمیر روی میز' : 'Bench Repaired'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={repairedQty}
+                  onChange={(e) => setRepairedQty(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full bg-[#06070b] border border-amber-500/35 rounded-sm px-3 py-1.5 text-xs font-mono text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-red-400 mb-1">
+                  {isRtl ? 'ضایعات (Scrap)' : 'Unfixable Scrap'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={scrapQty}
+                  onChange={(e) => setScrapQty(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full bg-[#06070b] border border-red-500/35 rounded-sm px-3 py-1.5 text-xs font-mono text-white"
+                />
+              </div>
+            </div>
+
+            {/* Bench Repair Spare Part Deduction */}
+            {repairedQty > 0 && (
+              <div className="p-3 rounded-sm bg-amber-500/8 border border-amber-500/25 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-amber-300 mb-1">
+                    {isRtl ? 'قطعه یدکی مصرفی از Stores (قفل موجودی منفی)' : 'Spare Part Deducted from STORES'}
+                  </label>
+                  <select
+                    value={sparePartCode}
+                    onChange={(e) => setSparePartCode(e.target.value)}
+                    className="w-full bg-[#06070b] border border-white/15 rounded-sm px-2.5 py-1.5 text-xs font-mono text-white"
+                  >
+                    {(data.spareParts || []).map((sp) => (
+                      <option key={sp.partCode} value={sp.partCode}>
+                        {sp.partCode} — {sp.comment} ({sp.stockQty} on hand)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-amber-300 mb-1">
+                    {isRtl ? 'تعداد مصرفی' : 'Spare Qty'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={sparePartQty}
+                    onChange={(e) => setSparePartQty(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full bg-[#06070b] border border-white/15 rounded-sm px-2.5 py-1.5 text-xs font-mono text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 3-Strike Fault Attribution */}
+            {(repairedQty > 0 || scrapQty > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] text-[#c8bcb4] mb-1">
+                    {isRtl ? 'اپراتور مسئول خطا (اختیاری - سیاست ۳ اخطار)' : 'Operator Fault Attribution (3-Strike)'}
+                  </label>
+                  <select
+                    value={faultWorkerId}
+                    onChange={(e) => setFaultWorkerId(e.target.value)}
+                    className="w-full bg-[#06070b] border border-white/15 rounded-sm px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="">{isRtl ? '— خطای قطعه / بدون اخطار —' : '— Component Fault / No Strike —'}</option>
+                    {(data.workshopOperators || []).map((op) => (
+                      <option key={op.id} value={op.id}>
+                        {isRtl ? op.fullNameFa : op.fullNameEn} ({op.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#c8bcb4] mb-1">
+                    {isRtl ? 'علت عیب (پارتو کیفیت)' : 'Defect Root Cause'}
+                  </label>
+                  <select
+                    value={defectCause}
+                    onChange={(e) => setDefectCause(e.target.value)}
+                    className="w-full bg-[#06070b] border border-white/15 rounded-sm px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="Cold Solder">Cold Solder</option>
+                    <option value="Bad Triac (BT139)">Bad Triac (BT139)</option>
+                    <option value="Wrong Orientation">Wrong Orientation</option>
+                    <option value="Thermal Stress">Thermal Stress</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-sm cursor-pointer"
+            >
+              {isRtl ? 'ثبت تریاژ، حرکت انبار و لاگ کیفیت' : 'Commit Post-Test Triage & Stock Moves'}
+            </button>
+
+            {triageMessage && (
+              <div
+                className={`p-3 rounded-sm text-xs border ${
+                  triageMessage.ok
+                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                    : 'bg-red-500/12 border-red-500/35 text-red-300'
+                }`}
+              >
+                {triageMessage.text}
+              </div>
+            )}
+          </form>
+
+          {/* 3-Strike Policy Ledger */}
+          <div className="lg:col-span-5 p-5 rounded-sm bg-[#0d0f16] border border-white/10 space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-400" />
+              <h3 className="font-display text-sm font-bold text-[#fbfbfb]">
+                {isRtl ? 'دفترچه اخطارهای ۳-مرحله‌ای کیفیت' : '3-Strike Quality Policy Ledger'}
+              </h3>
+            </div>
+            <p className="text-[11px] text-[#8f7e74]">
+              {isRtl
+                ? 'اخطار ۱ تا ۳ صرفاً یادآوری آموزشی بدون کسر حقوق است؛ از اخطار ۴ به بعد جریمه خودکار روی دفتر کارمزد اعمال می‌شود.'
+                : 'Strikes 1–3 record training notices with 0 IRR deduction. Strike 4+ automatically posts a quality penalty to payroll.'}
+            </p>
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              {(data.recentStrikes || []).length === 0 ? (
+                <div className="text-xs text-[#8f7e74] py-4">
+                  {isRtl ? 'هیچ اخطاری ثبت نشده است.' : 'Zero quality strikes logged.'}
+                </div>
+              ) : (
+                (data.recentStrikes || []).map((st) => (
+                  <div
+                    key={st.id}
+                    className="p-2.5 rounded-xs bg-[#080a0f] border border-white/8 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-mono">
+                      <span className="font-bold text-[#fbfbfb]">{st.workerName}</span>
+                      <span
+                        className={
+                          st.strikeNumber > 3
+                            ? 'text-red-400 font-bold'
+                            : 'text-amber-300 font-bold'
+                        }
+                      >
+                        Strike #{st.strikeNumber}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#c8bcb4]">
+                      {st.workOrderId} · {st.defectCause}
+                    </div>
+                    <div className="text-[10px] text-[#8f7e74]">{st.notes}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

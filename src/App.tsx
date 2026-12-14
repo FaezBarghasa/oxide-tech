@@ -36,6 +36,18 @@ import {
   Shield,
   ShoppingBag,
   Send,
+  CheckSquare,
+  Clock,
+  Warehouse,
+  FlaskConical,
+  Gauge,
+  Banknote,
+  Activity,
+  Scale,
+  History,
+  Globe,
+  Calculator,
+  ShoppingCart,
 } from 'lucide-react';
 import { t } from './lib/i18n';
 import { telemetry } from './lib/analytics';
@@ -59,9 +71,11 @@ function OxideAppShell() {
   const [lang, setLang] = useState<'fa' | 'en'>('fa');
   const [route, setRoute] = useState<AppRoute>(() => parseLocationRoute());
   const [activeTab, setActiveTab] = useState<string>('analytics');
+  const [timerRefreshSignal, setTimerRefreshSignal] = useState<number>(0);
   const [activeProductIndex, setActiveProductIndex] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const isRtl = lang === 'fa';
+  const bumpTimerSignal = useCallback(() => setTimerRefreshSignal((n) => n + 1), []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -99,17 +113,21 @@ function OxideAppShell() {
   const guardedRoute: AppRoute = (() => {
     if (route === 'index' || route === 'login') return route;
     if (!currentUser || !effectiveRole) return 'login';
-    if (!canAccessRoute(effectiveRole, route)) {
+    if (!canAccessRoute(effectiveRole, route, currentUser.customPermissions)) {
       return getRouteForRole(effectiveRole);
     }
     return route;
   })();
 
   useEffect(() => {
-    if (guardedRoute === 'ops' && effectiveRole && !hasPermission(effectiveRole, 'ops:inventory')) {
-      setActiveTab('finance');
+    if (
+      guardedRoute === 'ops' &&
+      effectiveRole &&
+      !hasPermission(effectiveRole, 'ops:inventory', currentUser?.customPermissions)
+    ) {
+      setActiveTab('accounting');
     }
-  }, [guardedRoute, effectiveRole]);
+  }, [guardedRoute, effectiveRole, currentUser?.customPermissions]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -158,15 +176,39 @@ function OxideAppShell() {
       return [
         {
           id: 'timer',
-          labelFa: 'تایمر کارگاه و QA',
-          labelEn: 'Workbench & Timers',
+          labelFa: 'کارگاه، تایمر و تریاژ ۳-اخطاره',
+          labelEn: 'Workbench & 3-Strike QC',
           icon: <Wrench className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'todos',
+          labelFa: 'کارهای امروز (To-Do)',
+          labelEn: 'Smart To-Do Hub',
+          icon: <CheckSquare className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'timesheet',
+          labelFa: 'تایم‌شیت و کارمزد',
+          labelEn: 'Timesheet & Wages',
+          icon: <Clock className="w-3.5 h-3.5" />,
         },
       ];
     }
     if (r === 'ops') {
-      const canOps = effectiveRole ? hasPermission(effectiveRole, 'ops:inventory') : false;
-      const items: WorkspaceTabItem[] = [];
+      const canOps = effectiveRole
+        ? hasPermission(effectiveRole, 'ops:inventory', currentUser?.customPermissions)
+        : false;
+      const canFinance = effectiveRole
+        ? hasPermission(effectiveRole, 'finance:view', currentUser?.customPermissions)
+        : false;
+      const items: WorkspaceTabItem[] = [
+        {
+          id: 'todos',
+          labelFa: 'کارها (To-Do)',
+          labelEn: 'To-Do Hub',
+          icon: <CheckSquare className="w-3.5 h-3.5" />,
+        },
+      ];
       if (canOps) {
         items.push(
           {
@@ -176,30 +218,76 @@ function OxideAppShell() {
             icon: <Cpu className="w-3.5 h-3.5" />,
           },
           {
+            id: 'wms',
+            labelFa: 'انبار ۷-گانه WMS',
+            labelEn: '7-Warehouse WMS',
+            icon: <Warehouse className="w-3.5 h-3.5" />,
+          },
+          {
             id: 'stores',
-            labelFa: 'انبار Stores و خرید ۱۰۰-۵۰۰',
-            labelEn: 'Stores & 100-500 POs',
+            labelFa: 'خرید بسته ۱۰۰–۵۰۰',
+            labelEn: '100-500 Pack POs',
             icon: <Package className="w-3.5 h-3.5" />,
           },
           {
-            id: 'altium',
-            labelFa: 'ایمپورتر Altium CSV',
-            labelEn: 'Altium CSV BOM',
-            icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
+            id: 'projects',
+            labelFa: 'پروژه R&D و Altium PLM',
+            labelEn: 'R&D & Altium PLM',
+            icon: <FlaskConical className="w-3.5 h-3.5" />,
           },
           {
-            id: 'rma',
-            labelFa: 'تعمیرات RMA',
-            labelEn: 'RMA Repairs',
-            icon: <Wrench className="w-3.5 h-3.5" />,
+            id: 'mrp',
+            labelFa: 'ظرفیت MRP و شبیه‌ساز',
+            labelEn: 'MRP & What-If',
+            icon: <Gauge className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'sales',
+            labelFa: 'SLA فروش VIP و RMA',
+            labelEn: 'VIP SLA & RMA',
+            icon: <Banknote className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'predictions',
+            labelFa: 'پیش‌بینی مصرف انبار',
+            labelEn: 'Burn-Rate Forecast',
+            icon: <Activity className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'crm',
+            labelFa: 'فروش OEM و CRM',
+            labelEn: 'OEM CRM Pipeline',
+            icon: <Users className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'cms',
+            labelFa: 'استودیو CMS و SEO',
+            labelEn: 'Bilingual CMS',
+            icon: <Globe className="w-3.5 h-3.5" />,
+          }
+        );
+      }
+      if (canFinance) {
+        items.push(
+          {
+            id: 'accounting',
+            labelFa: 'حسابداری دوبل و حقوق',
+            labelEn: 'GL Accounting & Payroll',
+            icon: <Scale className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'finance',
+            labelFa: 'فاکتورها',
+            labelEn: 'Invoices',
+            icon: <FileText className="w-3.5 h-3.5" />,
           }
         );
       }
       items.push({
-        id: 'finance',
-        labelFa: 'فاکتورها و مالی',
-        labelEn: 'Invoices Ledger',
-        icon: <FileText className="w-3.5 h-3.5" />,
+        id: 'timesheet',
+        labelFa: 'تایم‌شیت و حضور زنده',
+        labelEn: 'Timesheet & Presence',
+        icon: <Clock className="w-3.5 h-3.5" />,
       });
       return items;
     }
@@ -207,15 +295,51 @@ function OxideAppShell() {
       return [
         {
           id: 'analytics',
-          labelFa: 'داشبورد تحلیل‌های فاتح',
-          labelEn: 'Executive Analytics',
+          labelFa: 'هوش تجاری ۶-بُعدی فاتح',
+          labelEn: '6-View Executive BI',
           icon: <TrendingUp className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'pricing',
+          labelFa: 'موتور قیمت پویا (طلا/دلار)',
+          labelEn: 'Dynamic Macro Pricing',
+          icon: <Calculator className="w-3.5 h-3.5" />,
         },
         {
           id: 'crc',
           labelFa: 'قیمت‌گذاری CRC +۱۵٪',
-          labelEn: 'CRC +15% Pricing',
+          labelEn: 'CRC +15% Proposals',
           icon: <DollarSign className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'crm',
+          labelFa: 'فروش OEM و CRM',
+          labelEn: 'OEM CRM Pipeline',
+          icon: <Users className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'cms',
+          labelFa: 'استودیو CMS و SEO',
+          labelEn: 'Bilingual CMS',
+          icon: <Globe className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'accounting',
+          labelFa: 'حسابداری دوبل و حقوق',
+          labelEn: 'GL & Payroll Ledger',
+          icon: <Scale className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'predictions',
+          labelFa: 'پیش‌بینی انبار و تورم',
+          labelEn: 'Warehouse Forecasts',
+          icon: <Activity className="w-3.5 h-3.5" />,
+        },
+        {
+          id: 'todos',
+          labelFa: 'کارهای فاتح (To-Do)',
+          labelEn: 'To-Do Hub',
+          icon: <CheckSquare className="w-3.5 h-3.5" />,
         },
         {
           id: 'users',
@@ -229,20 +353,32 @@ function OxideAppShell() {
           labelEn: 'RBAC Matrix',
           icon: <Shield className="w-3.5 h-3.5" />,
         },
+        {
+          id: 'audit',
+          labelFa: 'ممیزی امنیت',
+          labelEn: 'Audit Trail',
+          icon: <History className="w-3.5 h-3.5" />,
+        },
       ];
     }
     if (r === 'vip-portal') {
       return [
         {
           id: 'catalog',
-          labelFa: 'کاتالوگ کیت‌های OEM',
-          labelEn: 'Custom Kit Catalog',
+          labelFa: 'کاتالوگ و پیکربندی OEM',
+          labelEn: 'OEM Variant Catalog',
           icon: <ShoppingBag className="w-3.5 h-3.5" />,
         },
         {
+          id: 'cart',
+          labelFa: 'سبد خرید B2B و تسویه',
+          labelEn: 'B2B Cart & Checkout',
+          icon: <ShoppingCart className="w-3.5 h-3.5" />,
+        },
+        {
           id: 'orders',
-          labelFa: 'سفارش‌های تولید من',
-          labelEn: 'My OEM Orders',
+          labelFa: 'سفارش‌ها و وضعیت SLA',
+          labelEn: 'My Orders & SLA',
           icon: <Package className="w-3.5 h-3.5" />,
         },
         {
@@ -287,16 +423,29 @@ function OxideAppShell() {
           setActiveTab={setActiveTab}
           onGoToIndex={() => navigate('index')}
           onNavigateRoute={navigate}
+          timerRefreshSignal={timerRefreshSignal}
         >
-          {guardedRoute === 'workbench' && <WorkbenchView lang={lang} />}
+          {guardedRoute === 'workbench' && (
+            <WorkbenchView
+              lang={lang}
+              activeTab={activeTab}
+              onTimerStarted={bumpTimerSignal}
+            />
+          )}
           {guardedRoute === 'ops' && (
-            <OperationsView lang={lang} activeTab={activeTab} setActiveTab={setActiveTab} />
+            <OperationsView
+              lang={lang}
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              onTimerStarted={bumpTimerSignal}
+            />
           )}
           {guardedRoute === 'executive' && (
             <ExecutiveView
               lang={lang}
               activeTab={activeTab}
               onNavigateRoute={navigate}
+              onTimerStarted={bumpTimerSignal}
             />
           )}
           {guardedRoute === 'vip-portal' && (

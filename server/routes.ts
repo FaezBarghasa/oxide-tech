@@ -12,15 +12,28 @@ import type {
 } from '@simplewebauthn/server';
 import { db, insertAuditLog, mapUserRow, runThresholdPurchaseWorker } from './db.ts';
 import type { UserRow } from './db.ts';
+import { mountErpRoutes } from './erpRoutes.ts';
+import { mountPricingRoutes } from './routes/pricing.routes.ts';
+import { mountCrmRoutes } from './routes/crm.routes.ts';
+import { mountCmsRoutes } from './routes/cms.routes.ts';
+import { mountCartRoutes } from './routes/cart.routes.ts';
 import {
   generateSessionToken,
+  generateSmsOtpCode,
+  hashOtpCode,
   hashPassword,
   hashSessionToken,
+  isValidPermission,
+  isValidPhoneNumber,
   isValidRole,
-  roleHasPermission,
+  normalizePhone,
+  normalizeUsername,
+  userHasPermission,
+  verifyOtpCode,
   verifyPasscodeConstantTime,
   verifyPassword,
 } from './security.ts';
+import { dispatchSmsOtp } from './sms.ts';
 import type { Permission, UserAccount, UserRole } from '../src/types/auth.ts';
 
 interface AuthContext {
@@ -107,9 +120,9 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const row = db
     .prepare(
       `SELECT s.token_hash, s.user_id, s.effective_role, s.impersonator_id, s.expires_at,
-              u.id, u.full_name_fa, u.full_name_en, u.email, u.password_hash, u.role,
-              u.department_fa, u.department_en, u.employee_code, u.phone, u.status,
-              u.created_at, u.last_login_at
+              u.id, u.username, u.full_name_fa, u.full_name_en, u.email, u.password_hash, u.role,
+              u.department_fa, u.department_en, u.employee_code, u.phone, u.phone_verified,
+              u.custom_permissions_json, u.status, u.created_at, u.last_login_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ?`
@@ -171,7 +184,7 @@ function requirePermission(permission: Permission) {
       res.status(401).json({ errorFa: 'احراز هویت الزامی است.', errorEn: 'Authentication required.' });
       return;
     }
-    if (!roleHasPermission(req.auth.effectiveRole, permission)) {
+    if (!userHasPermission(req.auth.effectiveRole, req.auth.user.customPermissions, permission)) {
       res.status(403).json({
         errorFa: 'شما مجوز لازم برای دسترسی به این بخش را ندارید.',
         errorEn: 'Insufficient role clearance for this protected resource.',
@@ -180,6 +193,34 @@ function requirePermission(permission: Permission) {
     }
     next();
   };
+}
+
+function findUserByIdentifier(rawIdentifier: string): UserRow | undefined {
+  const trimmed = rawIdentifier.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  const normalizedPhone = normalizePhone(trimmed);
+
+  const byDirect = db
+    .prepare(
+      `SELECT * FROM users
+       WHERE lower(username) = ?
+          OR lower(email) = ?
+          OR lower(employee_code) = ?
+          OR (? != '' AND replace(replace(replace(coalesce(phone,''), ' ', ''), '-', ''), '(', '') = ?)
+       LIMIT 1`
+    )
+    .get(lower, lower, lower, normalizedPhone, normalizedPhone) as unknown as UserRow | undefined;
+
+  if (byDirect) return byDirect;
+
+  if (normalizedPhone) {
+    const allWithPhone = db
+      .prepare('SELECT * FROM users WHERE phone IS NOT NULL')
+      .all() as unknown as UserRow[];
+    return allWithPhone.find((u) => normalizePhone(u.phone) === normalizedPhone);
+  }
+  return undefined;
 }
 
 function isValidEmail(email: string): boolean {
@@ -263,10 +304,16 @@ function scheduleHybridProductionOrder(params: {
         ? 'Final Kit Assembly Scheduled (Sub-Assembly Buffer)'
         : `Raw BOM Cascaded to Stores (+${clampedScrap}% Scrap Allowance)`;
 
+    const totalIrr = kit.approved_price_toman * 10 * params.qty;
+    const depositDueAt = new Date(Date.now() + 5 * 86400000).toISOString();
+    const deliveryDueAt = new Date(Date.now() + 12 * 86400000).toISOString();
+
     db.prepare(
       `INSERT INTO production_orders (
-        id, client_user_id, client_name, kit_id, qty, is_custom_board, mode, scrap_allowance_pct, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        id, client_user_id, client_name, kit_id, qty, is_custom_board, mode, scrap_allowance_pct,
+        variant_spec, total_irr, prepayment_pct, deposit_paid, balance_paid,
+        deposit_due_at, delivery_due_at, sla_state, store_credit_irr, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 50, 0, 0, ?, ?, 'AWAITING_DEPOSIT', 0, ?, ?)`
     ).run(
       orderId,
       params.clientUserId,
@@ -276,6 +323,10 @@ function scheduleHybridProductionOrder(params: {
       params.isCustomBoard ? 1 : 0,
       mode,
       mode === 'MTS_BUFFER' ? 0 : clampedScrap,
+      'Standard Option B Spec',
+      totalIrr,
+      depositDueAt,
+      deliveryDueAt,
       statusText,
       now
     );
@@ -333,10 +384,20 @@ export function createApiRouter() {
     }
 
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rawUsername = typeof req.body?.username === 'string' ? normalizeUsername(req.body.username) : '';
+    const rawPhone = typeof req.body?.phone === 'string' ? normalizePhone(req.body.phone) : '';
+
     if (password.length < 8) {
       res.status(400).json({
         errorFa: 'رمز عبور مدیر کل باید حداقل ۸ کاراکتر باشد.',
         errorEn: 'Super Admin password must be at least 8 characters.',
+      });
+      return;
+    }
+    if (rawPhone && !isValidPhoneNumber(rawPhone)) {
+      res.status(400).json({
+        errorFa: 'فرمت شماره موبایل معتبر نیست (مثال: 09123456789).',
+        errorEn: 'Invalid phone number format (e.g. +989123456789 or 09123456789).',
       });
       return;
     }
@@ -358,11 +419,12 @@ export function createApiRouter() {
 
       const now = new Date().toISOString();
       const hashed = hashPassword(password);
-      db.prepare('UPDATE users SET password_hash = ?, last_login_at = ? WHERE id = ?').run(
-        hashed,
-        now,
-        adminRow.id
-      );
+      const nextUsername = rawUsername.length >= 3 ? rawUsername : adminRow.username || 'fateh';
+      const nextPhone = rawPhone || adminRow.phone;
+
+      db.prepare(
+        'UPDATE users SET username = ?, phone = ?, password_hash = ?, last_login_at = ? WHERE id = ?'
+      ).run(nextUsername, nextPhone, hashed, now, adminRow.id);
       db.exec('COMMIT');
 
       const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(adminRow.id) as unknown as UserRow;
@@ -372,9 +434,9 @@ export function createApiRouter() {
       insertAuditLog({
         actorName: user.fullNameEn,
         actorRole: 'super_admin',
-        actionFa: 'تنظیم اولیه رمز عبور فاتح و قفل مسیر راه‌اندازی',
-        actionEn: 'Claimed Fateh Super Admin credentials and locked bootstrap route',
-        target: user.email,
+        actionFa: 'تنظیم اولیه رمز عبور مدیر کل و قفل مسیر راه‌اندازی',
+        actionEn: 'Claimed Super Admin credentials and locked bootstrap route',
+        target: user.username,
         severity: 'warning',
       });
 
@@ -398,26 +460,30 @@ export function createApiRouter() {
     }
   });
 
+  // Login using Username OR Phone Number (or Email) + Password
   router.post('/auth/login', (req, res) => {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const identifier =
+      typeof req.body?.identifier === 'string'
+        ? req.body.identifier.trim()
+        : typeof req.body?.email === 'string'
+        ? req.body.email.trim()
+        : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       res.status(400).json({
-        errorFa: 'ایمیل و رمز عبور الزامی هستند.',
-        errorEn: 'Email and password are required.',
+        errorFa: 'نام کاربری یا شماره موبایل و رمز عبور الزامی هستند.',
+        errorEn: 'Username or phone number and password are required.',
       });
       return;
     }
 
-    const row = db
-      .prepare('SELECT * FROM users WHERE lower(email) = ? LIMIT 1')
-      .get(email) as unknown as UserRow | undefined;
+    const row = findUserByIdentifier(identifier);
 
     if (!row) {
       res.status(401).json({
-        errorFa: 'ایمیل یا رمز عبور نامعتبر است.',
-        errorEn: 'Invalid email address or password.',
+        errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid username/phone number or password.',
       });
       return;
     }
@@ -441,20 +507,20 @@ export function createApiRouter() {
       res.status(401).json({
         errorFa:
           row.role === 'super_admin'
-            ? 'ابتدا گذرواژه فاتح را در بخش راه‌اندازی اولیه تنظیم کنید.'
-            : 'برای این حساب هنوز رمز عبور تنظیم نشده است. لطفاً پس از ورود ادمین رمز تعیین کنید.',
+            ? 'ابتدا گذرواژه مدیر کل را در بخش راه‌اندازی اولیه تنظیم کنید.'
+            : 'برای این حساب هنوز رمز عبور توسط مدیر کل تنظیم نشده است.',
         errorEn:
           row.role === 'super_admin'
             ? 'Claim initial Super Admin password first.'
-            : 'No password provisioned for this user yet. Set one in Executive User Directory.',
+            : 'No password has been provisioned by the System Admin for this account yet.',
       });
       return;
     }
 
     if (!authenticated) {
       res.status(401).json({
-        errorFa: 'ایمیل یا رمز عبور نامعتبر است.',
-        errorEn: 'Invalid email address or password.',
+        errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid username/phone number or password.',
       });
       return;
     }
@@ -468,9 +534,9 @@ export function createApiRouter() {
     insertAuditLog({
       actorName: user.fullNameEn,
       actorRole: user.role,
-      actionFa: `ورود موفق با رمز عبور (${user.role})`,
-      actionEn: `Signed in via password (${user.role})`,
-      target: user.email,
+      actionFa: `ورود موفق با نام کاربری/موبایل (${user.role})`,
+      actionEn: `Signed in via username/phone (${user.role})`,
+      target: user.username,
       severity: 'info',
     });
 
@@ -483,114 +549,197 @@ export function createApiRouter() {
     });
   });
 
-  // Public registration (strictly restricted to external vip_client / visitor)
-  router.post('/auth/register', (req, res) => {
-    const fullNameFa =
-      typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : '';
-    const fullNameEn =
-      typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const requestedRole = req.body?.role;
-    const role: UserRole = requestedRole === 'visitor' ? 'visitor' : 'vip_client';
-    const department =
-      typeof req.body?.department === 'string' ? req.body.department.trim() : '';
-
-    if (!fullNameFa && !fullNameEn) {
-      res.status(400).json({ errorFa: 'نام و نام خانوادگی الزامی است.', errorEn: 'Full name is required.' });
-      return;
-    }
-    if (!isValidEmail(email)) {
-      res.status(400).json({ errorFa: 'ایمیل معتبر نیست.', errorEn: 'Invalid email address.' });
-      return;
-    }
-    if (password.length < 6) {
-      res.status(400).json({
-        errorFa: 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
-        errorEn: 'Password must be at least 6 characters.',
-      });
-      return;
-    }
-
-    const existing = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
-    if (existing) {
-      res.status(409).json({
-        errorFa: 'کاربری با این ایمیل از قبل ثبت شده است.',
-        errorEn: 'An account with this email already exists.',
-      });
-      return;
-    }
-
-    const countRow = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
-    const codePrefix = role === 'visitor' ? 'GS' : 'VIP';
-    const employeeCode = `${codePrefix}-${String(countRow.count + 110)}`;
-    const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const now = new Date().toISOString();
-
-    db.prepare(
-      `INSERT INTO users (
-        id, full_name_fa, full_name_en, email, password_hash, role,
-        department_fa, department_en, employee_code, phone, status, created_at, last_login_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'active', ?, ?)`
-    ).run(
-      id,
-      fullNameFa || fullNameEn,
-      fullNameEn || fullNameFa,
-      email,
-      hashPassword(password),
-      role,
-      department || (role === 'vip_client' ? 'مشتری ویژه VIP OEM' : 'بازدیدکننده مهمان'),
-      department || (role === 'vip_client' ? 'VIP OEM Partner' : 'Public Guest'),
-      employeeCode,
-      now,
-      now
-    );
-
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
-    const user = mapUserRow(row);
-    const token = createSession(user.id, user.role, null);
-
-    insertAuditLog({
-      actorName: user.fullNameEn,
-      actorRole: user.role,
-      actionFa: `ثبت‌نام مشتری جدید (${user.role})`,
-      actionEn: `Registered new ${user.role} account`,
-      target: user.email,
-      severity: 'info',
-    });
-
-    res.status(201).json({
-      token,
-      user,
-      effectiveRole: user.role,
-      isAdminPreview: false,
-      redirectPath: getWorkspacePathForRole(user.role),
+  // Public self-registration & guest bypass are disabled: ONLY Super Admin can create users
+  router.post('/auth/register', (_req, res) => {
+    res.status(403).json({
+      errorFa: 'ثبت‌نام عمومی غیرفعال است. ساخت حساب کاربری فقط توسط مدیر کل (Admin) انجام می‌شود.',
+      errorEn: 'Public registration is disabled. Only the System Admin can create user accounts.',
     });
   });
 
   router.post('/auth/visitor', (_req, res) => {
-    const row = db
-      .prepare("SELECT * FROM users WHERE role = 'visitor' AND status = 'active' ORDER BY created_at ASC LIMIT 1")
-      .get() as unknown as UserRow | undefined;
+    res.status(403).json({
+      errorFa: 'ورود مهمان غیرفعال است. لطفاً با نام کاربری یا شماره موبایل و رمز عبور وارد شوید.',
+      errorEn: 'Guest bypass is disabled. Sign in with your Admin-provisioned username or phone number.',
+    });
+  });
 
-    if (!row) {
-      res.status(404).json({ errorFa: 'حساب مهمان یافت نشد.', errorEn: 'Visitor account not found.' });
+  // SMS Phone Number Verification — Send 6-Digit OTP
+  router.post('/auth/sms/send', requireAuth, async (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const requestedPhone =
+      typeof req.body?.phone === 'string' && req.body.phone.trim()
+        ? normalizePhone(req.body.phone)
+        : normalizePhone(auth.user.phone);
+    const lang: 'fa' | 'en' = req.body?.lang === 'en' ? 'en' : 'fa';
+
+    if (!requestedPhone || !isValidPhoneNumber(requestedPhone)) {
+      res.status(400).json({
+        errorFa: 'شماره موبایل معتبر وارد کنید (مثال: 09123456789 یا +989123456789).',
+        errorEn: 'Enter a valid mobile number (e.g. +989123456789 or 09123456789).',
+      });
+      return;
+    }
+
+    // Prevent stealing another user's verified phone number
+    const phoneConflict = db
+      .prepare('SELECT id FROM users WHERE phone = ? AND id != ?')
+      .get(requestedPhone, auth.user.id);
+    if (phoneConflict) {
+      res.status(409).json({
+        errorFa: 'این شماره موبایل برای حساب دیگری ثبت شده است.',
+        errorEn: 'This phone number is already associated with another account.',
+      });
+      return;
+    }
+
+    // Rate-limit: 30-second cooldown between SMS sends for the same user
+    const recent = db
+      .prepare(
+        `SELECT created_at FROM sms_verifications
+         WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`
+      )
+      .get(auth.user.id) as { created_at: string } | undefined;
+
+    if (recent && Date.now() - new Date(recent.created_at).getTime() < 30000) {
+      res.status(429).json({
+        errorFa: 'لطفاً ۳۰ ثانیه قبل از ارسال مجدد کد پیامکی صبر کنید.',
+        errorEn: 'Please wait 30 seconds before requesting another SMS code.',
+      });
+      return;
+    }
+
+    const otpCode = generateSmsOtpCode();
+    const codeHash = hashOtpCode(otpCode);
+    const now = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    const id = `sms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    db.prepare(
+      `INSERT INTO sms_verifications (id, user_id, phone, code_hash, purpose, attempts, expires_at, verified_at, created_at)
+       VALUES (?, ?, ?, ?, 'verify_phone', 0, ?, NULL, ?)`
+    ).run(id, auth.user.id, requestedPhone, codeHash, expiresAt, now);
+
+    const dispatch = await dispatchSmsOtp(requestedPhone, otpCode, lang);
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `ارسال کد پیامکی تایید شماره موبایل (${requestedPhone})`,
+      actionEn: `Dispatched SMS verification OTP to ${requestedPhone}`,
+      target: auth.user.username,
+      severity: 'info',
+    });
+
+    const showSandboxCode = dispatch.sandboxMode && process.env.NODE_ENV !== 'production';
+    res.json({
+      ok: true,
+      phone: requestedPhone,
+      expiresInSec: 300,
+      delivered: dispatch.delivered,
+      sandboxMode: dispatch.sandboxMode,
+      providerMessage: dispatch.providerMessage,
+      ...(showSandboxCode ? { devPreviewCode: otpCode } : {}),
+    });
+  });
+
+  // SMS Phone Number Verification — Verify 6-Digit OTP
+  router.post('/auth/sms/verify', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    // Normalize Persian/Arabic digits in OTP input too
+    const code = normalizePhone(rawCode).replace(/[^0-9]/g, '');
+
+    if (!/^\d{6}$/.test(code)) {
+      res.status(400).json({
+        errorFa: 'کد پیامکی باید دقیقاً ۶ رقم باشد.',
+        errorEn: 'Verification code must be exactly 6 digits.',
+      });
+      return;
+    }
+
+    const pending = db
+      .prepare(
+        `SELECT * FROM sms_verifications
+         WHERE user_id = ? AND verified_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`
+      )
+      .get(auth.user.id) as
+      | {
+          id: string;
+          phone: string;
+          code_hash: string;
+          attempts: number;
+          expires_at: string;
+        }
+      | undefined;
+
+    if (!pending) {
+      res.status(404).json({
+        errorFa: 'کد تایید فعالی یافت نشد. لطفاً دوباره کد پیامکی درخواست کنید.',
+        errorEn: 'No active SMS verification code found. Request a new code first.',
+      });
+      return;
+    }
+
+    if (new Date(pending.expires_at).getTime() <= Date.now()) {
+      res.status(400).json({
+        errorFa: 'کد پیامکی منقضی شده است. لطفاً کد جدید دریافت کنید.',
+        errorEn: 'SMS verification code has expired. Request a new code.',
+      });
+      return;
+    }
+
+    if (pending.attempts >= 5) {
+      res.status(429).json({
+        errorFa: 'تعداد تلاش‌های ناموفق به حد مجاز رسید. لطفاً کد جدید دریافت کنید.',
+        errorEn: 'Maximum verification attempts reached. Request a new code.',
+      });
+      return;
+    }
+
+    if (!verifyOtpCode(code, pending.code_hash)) {
+      db.prepare('UPDATE sms_verifications SET attempts = attempts + 1 WHERE id = ?').run(pending.id);
+      res.status(400).json({
+        errorFa: 'کد پیامکی واردشده صحیح نیست.',
+        errorEn: 'Incorrect SMS verification code.',
+      });
       return;
     }
 
     const now = new Date().toISOString();
-    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, row.id);
-    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(row.id) as unknown as UserRow;
-    const user = mapUserRow(updated);
-    const token = createSession(user.id, 'visitor', null);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE sms_verifications SET verified_at = ? WHERE id = ?').run(now, pending.id);
+      db.prepare('UPDATE users SET phone = ?, phone_verified = 1 WHERE id = ?').run(
+        pending.phone,
+        auth.user.id
+      );
+      db.exec('COMMIT');
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      res.status(500).json({
+        errorFa: 'خطا در ثبت تایید شماره موبایل.',
+        errorEn: 'Failed to finalize phone verification.',
+      });
+      return;
+    }
 
-    res.json({
-      token,
-      user,
-      effectiveRole: 'visitor' as UserRole,
-      isAdminPreview: false,
-      redirectPath: '/vip-portal',
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `تایید موفق شماره موبایل با پیامک (${pending.phone})`,
+      actionEn: `Verified phone number via SMS OTP (${pending.phone})`,
+      target: auth.user.username,
+      severity: 'info',
     });
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
+    res.json({ ok: true, user: mapUserRow(updated) });
   });
 
   // WebAuthn: Registration Options (Authenticated User)
@@ -742,20 +891,30 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  // WebAuthn: Authentication Options (Public - requires selected email)
+  // WebAuthn: Authentication Options (Public - requires typed username or phone number)
   router.post('/webauthn/authenticate/options', async (req, res) => {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!email) {
-      res.status(400).json({ errorFa: 'ابتدا کاربر را انتخاب کنید.', errorEn: 'Select a user first.' });
+    const identifier =
+      typeof req.body?.identifier === 'string'
+        ? req.body.identifier.trim()
+        : typeof req.body?.email === 'string'
+        ? req.body.email.trim()
+        : '';
+    if (!identifier) {
+      res.status(400).json({
+        errorFa: 'ابتدا نام کاربری یا شماره موبایل خود را وارد کنید.',
+        errorEn: 'Enter your username or phone number first.',
+      });
       return;
     }
 
-    const userRow = db
-      .prepare('SELECT * FROM users WHERE lower(email) = ? AND status = ?')
-      .get(email, 'active') as unknown as UserRow | undefined;
+    const matched = findUserByIdentifier(identifier);
+    const userRow = matched && matched.status === 'active' ? matched : undefined;
 
     if (!userRow) {
-      res.status(404).json({ errorFa: 'کاربر فعال یافت نشد.', errorEn: 'Active account not found.' });
+      res.status(404).json({
+        errorFa: 'کلید بیومتریک معتبری برای این مشخصات یافت نشد.',
+        errorEn: 'No active biometric passkey found for those credentials.',
+      });
       return;
     }
 
@@ -977,7 +1136,56 @@ export function createApiRouter() {
       )
       .get(auth.user.id) || { pieceworkUnits: 0, strikes: 0, lastQaNote: '' };
 
-    res.json({ workOrders, timerLogs, metric });
+    // Strictly non-financial workshop metadata for Karen's Post-Test Triage & 3-Strike QC
+    const kitsBasic = db
+      .prepare('SELECT id, code, name_fa AS nameFa, name_en AS nameEn FROM kits ORDER BY code ASC')
+      .all();
+
+    const spareParts = db
+      .prepare('SELECT part_code AS partCode, comment, stock_qty AS stockQty FROM stores_parts ORDER BY part_code ASC')
+      .all();
+
+    // Strict User Privacy: only Super Admin can list other operators or view other workers' strikes
+    const isSuperAdmin = auth.effectiveRole === 'super_admin';
+    const workshopOperators = isSuperAdmin
+      ? db
+          .prepare(
+            `SELECT id, full_name_fa AS fullNameFa, full_name_en AS fullNameEn, username
+             FROM users WHERE role = 'worker' ORDER BY employee_code ASC`
+          )
+          .all()
+      : [];
+
+    const recentStrikes = isSuperAdmin
+      ? db
+          .prepare(
+            `SELECT id, worker_id AS workerId, worker_name AS workerName, work_order_id AS workOrderId,
+                    defect_cause AS defectCause, strike_number AS strikeNumber, penalty_irr AS penaltyIrr,
+                    notes, created_at AS createdAt
+             FROM quality_strikes
+             ORDER BY created_at DESC LIMIT 12`
+          )
+          .all()
+      : db
+          .prepare(
+            `SELECT id, worker_id AS workerId, worker_name AS workerName, work_order_id AS workOrderId,
+                    defect_cause AS defectCause, strike_number AS strikeNumber, penalty_irr AS penaltyIrr,
+                    notes, created_at AS createdAt
+             FROM quality_strikes
+             WHERE worker_id = ?
+             ORDER BY created_at DESC LIMIT 12`
+          )
+          .all(auth.user.id);
+
+    res.json({
+      workOrders,
+      timerLogs,
+      metric,
+      kitsBasic,
+      spareParts,
+      workshopOperators,
+      recentStrikes,
+    });
   });
 
   // Background Sync / Direct sync endpoint for Workshop Timers
@@ -1112,8 +1320,8 @@ export function createApiRouter() {
   // ------------------------------------------------------------------
   router.get('/ops/overview', requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
-    const canOps = roleHasPermission(auth.effectiveRole, 'ops:inventory');
-    const canFinance = roleHasPermission(auth.effectiveRole, 'finance:view');
+    const canOps = userHasPermission(auth.effectiveRole, auth.user.customPermissions, 'ops:inventory');
+    const canFinance = userHasPermission(auth.effectiveRole, auth.user.customPermissions, 'finance:view');
 
     if (!canOps && !canFinance) {
       res.status(403).json({ errorFa: 'دسترسی غیرمجاز.', errorEn: 'Forbidden.' });
@@ -1206,10 +1414,15 @@ export function createApiRouter() {
             `SELECT o.id, o.client_name AS clientName, o.kit_id AS kitId,
                     k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
                     o.qty, o.is_custom_board AS isCustomBoard, o.mode,
-                    o.scrap_allowance_pct AS scrapAllowancePct, o.status, o.created_at AS createdAt
+                    o.scrap_allowance_pct AS scrapAllowancePct, o.variant_spec AS variantSpec,
+                    o.total_irr AS totalIrr, o.prepayment_pct AS prepaymentPct,
+                    o.deposit_paid AS depositPaid, o.balance_paid AS balancePaid,
+                    o.deposit_due_at AS depositDueAt, o.delivery_due_at AS deliveryDueAt,
+                    o.hold_expires_at AS holdExpiresAt, o.sla_state AS slaState,
+                    o.store_credit_irr AS storeCreditIrr, o.status, o.created_at AS createdAt
              FROM production_orders o
              JOIN kits k ON k.id = o.kit_id
-             ORDER BY o.created_at DESC LIMIT 20`
+             ORDER BY o.created_at DESC LIMIT 25`
           )
           .all()
       : [];
@@ -1237,15 +1450,17 @@ export function createApiRouter() {
           .all()
       : [];
 
-    const auditLogs = roleHasPermission(auth.effectiveRole, 'audit:view')
-      ? db
-          .prepare(
-            `SELECT id, timestamp, actor_name AS actorName, actor_role AS actorRole,
-                    action_fa AS actionFa, action_en AS actionEn, target, severity
-             FROM audit_logs ORDER BY timestamp DESC LIMIT 40`
-          )
-          .all()
-      : [];
+    const auditLogs =
+      auth.effectiveRole === 'super_admin' &&
+      userHasPermission(auth.effectiveRole, auth.user.customPermissions, 'audit:view')
+        ? db
+            .prepare(
+              `SELECT id, timestamp, actor_name AS actorName, actor_role AS actorRole,
+                      action_fa AS actionFa, action_en AS actionEn, target, severity
+               FROM audit_logs ORDER BY timestamp DESC LIMIT 40`
+            )
+            .all()
+        : [];
 
     res.json({
       kits,
@@ -1756,7 +1971,12 @@ export function createApiRouter() {
               `SELECT o.id, o.client_name AS clientName, o.kit_id AS kitId,
                       k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
                       o.qty, o.is_custom_board AS isCustomBoard, o.mode,
-                      o.scrap_allowance_pct AS scrapAllowancePct, o.status, o.created_at AS createdAt
+                      o.scrap_allowance_pct AS scrapAllowancePct, o.variant_spec AS variantSpec,
+                      o.total_irr AS totalIrr, o.prepayment_pct AS prepaymentPct,
+                      o.deposit_paid AS depositPaid, o.balance_paid AS balancePaid,
+                      o.deposit_due_at AS depositDueAt, o.delivery_due_at AS deliveryDueAt,
+                      o.hold_expires_at AS holdExpiresAt, o.sla_state AS slaState,
+                      o.store_credit_irr AS storeCreditIrr, o.status, o.created_at AS createdAt
                FROM production_orders o
                JOIN kits k ON k.id = o.kit_id
                WHERE o.client_user_id = ? OR ? = 'super_admin'
@@ -1781,6 +2001,10 @@ export function createApiRouter() {
     const kitId = typeof req.body?.kitId === 'string' ? req.body.kitId : '';
     const qty = Math.max(1, Math.min(200, Math.round(Number(req.body?.qty) || 1)));
     const isCustomBoard = Boolean(req.body?.isCustomBoard);
+    const variantSpec =
+      typeof req.body?.variantSpec === 'string' && req.body.variantSpec.trim()
+        ? req.body.variantSpec.trim().slice(0, 180)
+        : null;
 
     try {
       const result = scheduleHybridProductionOrder({
@@ -1793,6 +2017,21 @@ export function createApiRouter() {
         actorName: auth.user.fullNameEn,
         actorRole: auth.effectiveRole,
       });
+
+      const kitRow = db.prepare('SELECT approved_price_toman FROM kits WHERE id = ?').get(kitId) as
+        | { approved_price_toman: number }
+        | undefined;
+      const totalIrr = (kitRow?.approved_price_toman ?? 12500000) * 10 * qty;
+      const depositDue = new Date(Date.now() + 5 * 86400000).toISOString();
+      const deliveryDue = new Date(Date.now() + 14 * 86400000).toISOString();
+
+      db.prepare(
+        `UPDATE production_orders
+         SET variant_spec = ?, total_irr = ?, prepayment_pct = 50,
+             deposit_due_at = ?, delivery_due_at = ?, sla_state = 'AWAITING_DEPOSIT'
+         WHERE id = ?`
+      ).run(variantSpec, totalIrr, depositDue, deliveryDue, result.orderId);
+
       res.status(201).json(result);
     } catch {
       res.status(404).json({ errorFa: 'کیت یافت نشد.', errorEn: 'Kit not found.' });
@@ -1820,7 +2059,7 @@ export function createApiRouter() {
   });
 
   // ------------------------------------------------------------------
-  // 6. USER DIRECTORY, FINANCE LEDGER & PROFILE
+  // 6. ADMIN-ONLY USER DIRECTORY & GRANULAR ACCESS CONTROL
   // ------------------------------------------------------------------
   router.get('/users', requireAuth, requirePermission('users:view'), (_req, res) => {
     const rows = db.prepare('SELECT * FROM users ORDER BY created_at DESC').all() as unknown as UserRow[];
@@ -1831,20 +2070,55 @@ export function createApiRouter() {
     const auth = req.auth!;
     const fullNameFa = typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : '';
     const fullNameEn = typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const rawUsername = typeof req.body?.username === 'string' ? normalizeUsername(req.body.username) : '';
+    const rawPhone = typeof req.body?.phone === 'string' ? normalizePhone(req.body.phone) : '';
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const role = req.body?.role;
     const departmentFa = typeof req.body?.departmentFa === 'string' ? req.body.departmentFa.trim() : '';
     const departmentEn = typeof req.body?.departmentEn === 'string' ? req.body.departmentEn.trim() : '';
+    const rawCustomPerms = req.body?.customPermissions;
+    const customPermsJson = Array.isArray(rawCustomPerms)
+      ? JSON.stringify(rawCustomPerms.filter(isValidPermission))
+      : null;
 
-    if (!isValidRole(role) || (!fullNameFa && !fullNameEn) || !isValidEmail(email) || password.length < 6) {
-      res.status(400).json({ errorFa: 'مشخصات کاربر نامعتبر است.', errorEn: 'Invalid user payload.' });
+    if (!isValidRole(role) || (!fullNameFa && !fullNameEn) || password.length < 6) {
+      res.status(400).json({
+        errorFa: 'نام، نقش معتبر و رمز عبور حداقل ۶ کاراکتری الزامی است.',
+        errorEn: 'Name, valid role, and password (min 6 chars) are required.',
+      });
       return;
     }
 
-    const exists = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
-    if (exists) {
-      res.status(409).json({ errorFa: 'ایمیل تکراری است.', errorEn: 'Email already exists.' });
+    if (rawUsername.length < 3) {
+      res.status(400).json({
+        errorFa: 'نام کاربری باید حداقل ۳ کاراکتر انگلیسی/عددی باشد.',
+        errorEn: 'Username must be at least 3 alphanumeric characters.',
+      });
+      return;
+    }
+
+    if (rawPhone && !isValidPhoneNumber(rawPhone)) {
+      res.status(400).json({
+        errorFa: 'فرمت شماره موبایل معتبر نیست (مثال: 09123456789).',
+        errorEn: 'Invalid phone number format (e.g. 09123456789 or +989123456789).',
+      });
+      return;
+    }
+
+    const email = rawEmail && isValidEmail(rawEmail) ? rawEmail : `${rawUsername}@oxide-tech.local`;
+
+    const existingConflict = db
+      .prepare(
+        `SELECT id FROM users
+         WHERE lower(username) = ? OR lower(email) = ? OR (? != '' AND phone = ?)`
+      )
+      .get(rawUsername, email, rawPhone, rawPhone);
+    if (existingConflict) {
+      res.status(409).json({
+        errorFa: 'نام کاربری، شماره موبایل یا ایمیل تکراری است.',
+        errorEn: 'Username, phone number, or email already exists.',
+      });
       return;
     }
 
@@ -1854,11 +2128,13 @@ export function createApiRouter() {
 
     db.prepare(
       `INSERT INTO users (
-        id, full_name_fa, full_name_en, email, password_hash, role,
-        department_fa, department_en, employee_code, phone, status, created_at, last_login_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'active', ?, NULL)`
+        id, username, full_name_fa, full_name_en, email, password_hash, role,
+        department_fa, department_en, employee_code, phone, phone_verified, custom_permissions_json,
+        status, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?, NULL)`
     ).run(
       id,
+      rawUsername,
       fullNameFa || fullNameEn,
       fullNameEn || fullNameFa,
       email,
@@ -1867,8 +2143,20 @@ export function createApiRouter() {
       departmentFa || role,
       departmentEn || role,
       `OX-${countRow.count + 110}`,
+      rawPhone || null,
+      customPermsJson,
       now
     );
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `ایجاد کاربر جدید ${rawUsername} با نقش ${role}`,
+      actionEn: `Admin created user ${rawUsername} with role ${role}`,
+      target: `users/${rawUsername}`,
+      severity: 'warning',
+      ipAddress: req.ip,
+    });
 
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
     res.status(201).json({ user: mapUserRow(row) });
@@ -1882,8 +2170,60 @@ export function createApiRouter() {
       res.status(400).json({ errorFa: 'تغییر نقش مجاز نیست.', errorEn: 'Invalid role assignment.' });
       return;
     }
-    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(newRole, targetId);
+    db.prepare('UPDATE users SET role = ?, custom_permissions_json = NULL WHERE id = ?').run(newRole, targetId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `تغییر نقش کاربر ${targetId} به ${newRole}`,
+      actionEn: `Admin changed role of ${targetId} to ${newRole}`,
+      target: `users/${targetId}`,
+      severity: 'warning',
+      ipAddress: req.ip,
+    });
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
+    res.json({ user: updated ? mapUserRow(updated) : null });
+  });
+
+  // Admin-only Granular Access Control Override (custom permissions per user)
+  router.patch('/users/:id/access', requireAuth, requirePermission('roles:assign'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetId = String(req.params.id);
+    if (targetId === auth.user.id) {
+      res.status(400).json({ errorFa: 'دسترسی مدیر کل همواره کامل است.', errorEn: 'Admin always retains full access.' });
+      return;
+    }
+
+    const rawPerms = req.body?.customPermissions;
+    let serialized: string | null = null;
+    if (rawPerms === null) {
+      serialized = null; // Reset to role defaults
+    } else if (Array.isArray(rawPerms)) {
+      // Never allow granting users:view / users:manage / roles:assign to non-admin accounts
+      const sanitized = rawPerms.filter(
+        (p): p is Permission =>
+          isValidPermission(p) && p !== 'users:view' && p !== 'users:manage' && p !== 'roles:assign'
+      );
+      serialized = JSON.stringify(sanitized);
+    } else {
+      res.status(400).json({ errorFa: 'فرمت مجوزها نامعتبر است.', errorEn: 'Invalid permissions payload.' });
+      return;
+    }
+
+    db.prepare('UPDATE users SET custom_permissions_json = ? WHERE id = ?').run(serialized, targetId);
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `بروزرسانی دسترسی اختصاصی کاربر ${targetId}`,
+      actionEn: `Admin updated granular access controls for ${targetId}`,
+      target: `users/${targetId}`,
+      severity: 'warning',
+      ipAddress: req.ip,
+      diffJson: serialized,
+    });
+
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
     res.json({ user: updated ? mapUserRow(updated) : null });
   });
@@ -1948,6 +2288,15 @@ export function createApiRouter() {
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
     res.json({ user: mapUserRow(updated) });
   });
+
+  // Mount Phase 1-10 Oxide-OS ERP Pillars
+  mountErpRoutes(router, requireAuth, requirePermission);
+
+  // Mount Phase 7, 8, 9 & 11 Modular Domain Routers
+  mountPricingRoutes(router, requireAuth, requirePermission);
+  mountCrmRoutes(router, requireAuth, requirePermission);
+  mountCmsRoutes(router, requireAuth, requirePermission);
+  mountCartRoutes(router, requireAuth, requirePermission, scheduleHybridProductionOrder);
 
   return router;
 }

@@ -13,6 +13,16 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
 import { AltiumImporter } from './AltiumImporter';
+import { TodoHubView } from '../todos/TodoHubView';
+import { WmsView } from '../warehouse/WmsView';
+import { ProjectsPlmView } from '../projects/ProjectsPlmView';
+import { MrpPlannerView } from '../mrp/MrpPlannerView';
+import { SalesSlaView } from '../sales/SalesSlaView';
+import { PredictionsView } from '../predictions/PredictionsView';
+import { TimesheetView } from '../timetracker/TimesheetView';
+import { AccountingView } from '../accounting/AccountingView';
+import { CrmPipelineView } from '../crm/CrmPipelineView';
+import { CmsStudioView } from '../cms/CmsStudioView';
 import type {
   BomRevision,
   IndustrialKit,
@@ -27,6 +37,7 @@ interface OperationsViewProps {
   lang: 'fa' | 'en';
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  onTimerStarted?: () => void;
 }
 
 interface OpsOverviewResponse {
@@ -43,6 +54,7 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
   lang,
   activeTab,
   setActiveTab,
+  onTimerStarted,
 }) => {
   const isRtl = lang === 'fa';
   const { effectiveRole, apiRequest } = useAuth();
@@ -98,8 +110,8 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
   }, [loadOps]);
 
   useEffect(() => {
-    if (!canOps && activeTab !== 'finance') {
-      setActiveTab('finance');
+    if (!canOps && !['accounting', 'finance', 'todos', 'timesheet'].includes(activeTab)) {
+      setActiveTab('accounting');
     }
   }, [canOps, activeTab, setActiveTab]);
 
@@ -209,6 +221,33 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
           {loading ? 'SYNC...' : `${openAlerts.length} OPEN PACK ALERTS`}
         </span>
       </div>
+
+      {/* New Phase 1-8 Modular Views */}
+      {activeTab === 'todos' && <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />}
+      {activeTab === 'wms' && canOps && <WmsView lang={lang} />}
+      {activeTab === 'projects' && canOps && (
+        <ProjectsPlmView
+          lang={lang}
+          kits={data.kits}
+          storesParts={data.storesParts}
+          bomRevisions={data.bomRevisions}
+          onRefreshOps={loadOps}
+        />
+      )}
+      {activeTab === 'mrp' && canOps && <MrpPlannerView lang={lang} />}
+      {activeTab === 'sales' && canOps && (
+        <SalesSlaView
+          lang={lang}
+          productionOrders={data.productionOrders}
+          rmaRepairs={data.rmaRepairs}
+          onRefresh={loadOps}
+        />
+      )}
+      {activeTab === 'predictions' && canOps && <PredictionsView lang={lang} />}
+      {activeTab === 'crm' && canOps && <CrmPipelineView lang={lang} />}
+      {activeTab === 'cms' && canOps && <CmsStudioView lang={lang} />}
+      {activeTab === 'timesheet' && <TimesheetView lang={lang} />}
+      {activeTab === 'accounting' && <AccountingView lang={lang} />}
 
       {/* TAB 1: Hybrid MTS / MTO Production Engine */}
       {activeTab === 'buffer' && canOps && (
