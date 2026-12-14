@@ -8,107 +8,113 @@ import {
   Terminal,
   Layers,
   HardDrive,
-  Quote
+  Quote,
 } from 'lucide-react';
+import { SpotlightCard, SectionHeading, EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
 
 interface ManifestoProps {
   lang: 'fa' | 'en';
 }
 
 const Manifesto: React.FC<ManifestoProps> = ({ lang }) => {
+  const isRtl = lang === 'fa';
+
   const pillars = [
-    { icon: ShieldCheck, tag: "PILLAR_01", title: t("MAN_P1_TITLE", lang), sub: t("MAN_P1_SUB", lang), desc: t("MAN_P1_DESC", lang) },
-    { icon: Cpu,         tag: "PILLAR_02", title: t("MAN_P2_TITLE", lang), sub: t("MAN_P2_SUB", lang), desc: t("MAN_P2_DESC", lang) },
-    { icon: Network,     tag: "PILLAR_03", title: t("MAN_P3_TITLE", lang), sub: t("MAN_P3_SUB", lang), desc: t("MAN_P3_DESC", lang) },
-    { icon: Terminal,    tag: "PILLAR_04", title: t("MAN_P4_TITLE", lang), sub: t("MAN_P4_SUB", lang), desc: t("MAN_P4_DESC", lang) },
-    { icon: Layers,      tag: "PILLAR_05", title: t("MAN_P5_TITLE", lang), sub: t("MAN_P5_SUB", lang), desc: t("MAN_P5_DESC", lang) },
-    { icon: HardDrive,   tag: "PILLAR_06", title: t("MAN_P6_TITLE", lang), sub: t("MAN_P6_SUB", lang), desc: t("MAN_P6_DESC", lang) },
+    { icon: ShieldCheck, numFa: '۰۱', numEn: '01', title: t('MAN_P1_TITLE', lang), sub: t('MAN_P1_SUB', lang), desc: t('MAN_P1_DESC', lang) },
+    { icon: Cpu,         numFa: '۰۲', numEn: '02', title: t('MAN_P2_TITLE', lang), sub: t('MAN_P2_SUB', lang), desc: t('MAN_P2_DESC', lang) },
+    { icon: Network,     numFa: '۰۳', numEn: '03', title: t('MAN_P3_TITLE', lang), sub: t('MAN_P3_SUB', lang), desc: t('MAN_P3_DESC', lang) },
+    { icon: Terminal,    numFa: '۰۴', numEn: '04', title: t('MAN_P4_TITLE', lang), sub: t('MAN_P4_SUB', lang), desc: t('MAN_P4_DESC', lang) },
+    { icon: Layers,      numFa: '۰۵', numEn: '05', title: t('MAN_P5_TITLE', lang), sub: t('MAN_P5_SUB', lang), desc: t('MAN_P5_DESC', lang) },
+    { icon: HardDrive,   numFa: '۰۶', numEn: '06', title: t('MAN_P6_TITLE', lang), sub: t('MAN_P6_SUB', lang), desc: t('MAN_P6_DESC', lang) },
   ];
 
   return (
     <section id="manifesto" className="mb-32 relative scroll-mt-24">
-      {/* Section Header */}
-      <motion.div
-        className="mb-14 text-start"
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-80px" }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      >
-        <span className="font-display text-xs font-mono tracking-widest text-[#ff7f41] uppercase block mb-3 font-bold">
-          {t("MAN_SUB", lang)}
-        </span>
-        <h2 className="font-display text-3xl sm:text-4xl md:text-5xl text-[#fbfbfb] font-bold tracking-tight">
-          {t("MAN_TITLE", lang)}
-        </h2>
-        <div className="h-[2px] w-20 bg-gradient-to-r from-[#c1552c] to-[#ff7f41] mt-4 rounded-full" />
-      </motion.div>
+      <SectionHeading
+        kicker={t('MAN_SUB', lang)}
+        title={t('MAN_TITLE', lang)}
+        lang={lang}
+      />
 
-      {/* 3×2 Grid of Elevated Glass Cards */}
+      {/* 3x2 Grid of Copper-Spotlight Engineering Pillars */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
         {pillars.map((p, i) => {
           const Icon = p.icon;
           return (
-            <motion.div
+            <SpotlightCard
               key={i}
               className="surface-card p-8 group relative overflow-hidden text-start rounded-sm"
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 28 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-40px" }}
-              transition={{ duration: 0.5, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
-              whileHover={{ y: -5, transition: { type: 'spring', stiffness: 380, damping: 26 } }}
+              viewport={{ once: true, margin: '-40px' }}
+              transition={{ duration: 0.52, delay: i * 0.06, ease: EASE_EXPO }}
+              hoverLift={-5}
             >
-              {/* Top Accent Line — slides in on hover */}
+              {/* Top Accent Line */}
               <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-              {/* Corner ambient glow */}
-              <div className="absolute top-0 right-0 w-32 h-32 bg-[#c1552c]/5 blur-[60px] rounded-full group-hover:bg-[#ff7f41]/12 transition-colors duration-400 pointer-events-none" />
-
-              {/* Tag & Icon */}
+              {/* Editorial Index & Icon */}
               <div className="flex items-center justify-between mb-6">
-                <span className="text-[10px] font-mono tracking-wider text-[#85746a] group-hover:text-[#ff7f41] transition-colors uppercase">
-                  // {p.tag}
+                <span className="text-sm font-display font-bold text-[#8f7e74] group-hover:text-[#ff7f41] transition-colors tabular-nums">
+                  {isRtl ? p.numFa : p.numEn}.
                 </span>
                 <motion.div
-                  className="p-2.5 rounded-sm bg-[#c1552c]/10 border border-[#c1552c]/30 text-[#ff7f41] group-hover:bg-[#c1552c]/20"
-                  whileHover={{ scale: 1.18 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+                  className="p-2.5 rounded-sm bg-[#c1552c]/10 border border-[#c1552c]/25 text-[#ff7f41] group-hover:bg-[#c1552c]/20 transition-colors"
+                  whileHover={{ scale: 1.14, rotate: 4 }}
+                  transition={SPRING_SNAPPY}
                 >
                   <Icon className="w-5 h-5" strokeWidth={1.75} />
                 </motion.div>
               </div>
 
-              {/* Title & Subtitle */}
-              <h3 className="text-lg sm:text-xl text-[#fbfbfb] mb-1 font-bold tracking-tight group-hover:text-[#ff7f41] transition-colors duration-200">
+              {/* Title & Technical Subtitle */}
+              <h3
+                className={`font-display text-lg sm:text-xl text-[#fbfbfb] mb-1.5 font-bold group-hover:text-[#ff7f41] transition-colors duration-200 ${
+                  isRtl ? 'leading-[1.45]' : 'tracking-tight'
+                }`}
+              >
                 {p.title}
               </h3>
-              <div className="text-xs font-mono text-[#eab308] mb-3">{p.sub}</div>
+              <div className="text-xs font-mono text-[#eab308] mb-3.5 dir-ltr" dir="ltr">
+                {p.sub}
+              </div>
 
               {/* Description */}
-              <p className="text-xs sm:text-sm text-[#c2b5ad] leading-relaxed font-light">{p.desc}</p>
-            </motion.div>
+              <p
+                className={`text-xs sm:text-sm text-[#c8bcb4] font-normal ${
+                  isRtl ? 'leading-[1.95]' : 'leading-relaxed'
+                }`}
+              >
+                {p.desc}
+              </p>
+            </SpotlightCard>
           );
         })}
       </div>
 
-      {/* CTO Quote Callout — elevated with left accent bar */}
+      {/* CTO Quote Callout */}
       <motion.div
-        className="surface-elevated border-s-4 border-[#ff7f41] p-6 rounded-sm flex flex-col sm:flex-row items-center justify-between gap-4 max-w-4xl mx-auto text-center sm:text-start"
-        initial={{ opacity: 0, scale: 0.97 }}
-        whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="surface-elevated p-6 sm:p-7 rounded-sm flex flex-col sm:flex-row items-center justify-between gap-4 max-w-4xl mx-auto text-center sm:text-start"
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        viewport={{ once: true, margin: '-40px' }}
+        transition={{ duration: 0.55, ease: EASE_EXPO }}
+        whileHover={{ y: -2, transition: SPRING_SNAPPY }}
       >
         <div className="flex items-center gap-4">
-          <div className="p-3 rounded-full bg-[#c1552c]/15 text-[#ff7f41] flex-shrink-0">
+          <div className="p-3 rounded-sm bg-[#c1552c]/15 text-[#ff7f41] shrink-0 border border-[#c1552c]/25">
             <Quote className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-sm sm:text-base font-semibold text-[#fbfbfb] italic">
-              {t("MAN_QUOTE_CTO", lang)}
+            <div
+              className={`text-sm sm:text-base font-semibold text-[#fbfbfb] ${
+                isRtl ? 'leading-[1.85] not-italic' : 'italic'
+              }`}
+            >
+              {t('MAN_QUOTE_CTO', lang)}
             </div>
-            <div className="text-xs font-mono text-[#ff7f41] mt-1 font-medium">
-              — {t("MAN_QUOTE_CTO_AUTHOR", lang)}
+            <div className="text-xs text-[#ff7f41] mt-1.5 font-semibold">
+              — {t('MAN_QUOTE_CTO_AUTHOR', lang)}
             </div>
           </div>
         </div>

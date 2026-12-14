@@ -47,12 +47,20 @@ export default function PCBBackground() {
       progress: 0, // 0 to 1 scroll position
     };
 
+    let cssWidth = window.innerWidth;
+    let cssHeight = window.innerHeight;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     const compilePCBLayout = () => {
       staticTraces = [];
       const w = window.innerWidth;
       const h = window.innerHeight;
-      canvas.width = w;
-      canvas.height = h;
+      cssWidth = w;
+      cssHeight = h;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
       const adjustX = (xVal: number) => isRtl ? (w - xVal) : xVal;
@@ -360,23 +368,23 @@ export default function PCBBackground() {
     };
 
     const render = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
 
       // Smooth scroll interpolation (Lerp)
       scrollState.currentY += (scrollState.targetY - scrollState.currentY) * 0.08;
 
       // Apply dynamic CSS filter properties to the canvas based on scroll depth
       if (canvasRef.current) {
-        const hueShift = scrollState.progress * 25; // Shift colors slightly in copper/amber spectrum
-        const saturateBoost = 100 + scrollState.progress * 45; // Boost saturation lower down
-        const brightnessBoost = 100 + scrollState.progress * 10; // Moderately brighten the traces deep down
+        const hueShift = scrollState.progress * 25;
+        const saturateBoost = 100 + scrollState.progress * 45;
+        const brightnessBoost = 100 + scrollState.progress * 10;
         canvasRef.current.style.filter = `hue-rotate(${hueShift}deg) saturate(${saturateBoost}%) brightness(${brightnessBoost}%)`;
       }
 
       // 1. Draw Scroll-reactive Ambient Atmosphere radial backlight glow
       const pct = scrollState.progress;
-      const glowX = canvas.width * (0.3 + pct * 0.4);
-      const glowY = canvas.height * (0.2 + (1 - pct) * 0.6);
+      const glowX = cssWidth * (0.3 + pct * 0.4);
+      const glowY = cssHeight * (0.2 + (1 - pct) * 0.6);
       
       let glowR = 255;
       let glowG = 127;
@@ -758,7 +766,9 @@ export default function PCBBackground() {
         ctx.fillText(`SYS_COORD: [ ${mx.toFixed(0)}X , ${my.toFixed(0)}Y ]`, mx + 24, my + 4);
       }
 
-      animationFrameId = requestAnimationFrame(render);
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
     };
 
     compilePCBLayout();

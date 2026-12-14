@@ -2,41 +2,94 @@
 
 @theme {
   /* ── Core Palette ──────────────────────────────────────── */
-  --color-bg-primary:         #0b0908;
-  --color-bg-secondary:       #14110f;
-  --color-bg-tertiary:        #1b1714;
-  --color-bg-card:            rgba(22, 18, 16, 0.82);
-  --color-accent-orange:      #c1552c;
+  --color-bg-primary:           #0b0908;
+  --color-bg-secondary:         #14110f;
+  --color-bg-tertiary:          #1b1714;
+  --color-bg-card:              rgba(22, 18, 16, 0.84);
+  --color-accent-orange:        #c1552c;
   --color-accent-orange-bright: #ff7f41;
-  --color-accent-ember:       #d9531e;
-  --color-accent-gold:        #eab308;
-  --color-accent-emerald:     #10b981;
-  --color-text-primary:       #fbfbfb;
-  --color-text-secondary:     #c2b5ad;
-  --color-text-muted:         #85746a;
-  --color-border-subtle:      rgba(255, 127, 65, 0.12);
-  --color-border-accent:      rgba(193, 85, 44, 0.35);
+  --color-accent-ember:         #d9531e;
+  --color-accent-gold:          #eab308;
+  --color-accent-emerald:       #10b981;
+  --color-text-primary:         #fbfbfb;
+  --color-text-secondary:       #c8bcb4;
+  --color-text-muted:           #8f7e74;
+  --color-border-subtle:        rgba(255, 127, 65, 0.12);
+  --color-border-accent:        rgba(193, 85, 44, 0.35);
 
-  /* ── Typography ───────────────────────────────────────── */
-  --font-display: 'Space Grotesk', 'Vazirmatn', system-ui, sans-serif;
-  --font-sans:    'Vazirmatn', 'Yekan Bakh', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono:    'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* ── Typography (Farsi-First Precision Pairing) ───────── */
+  /* Non-Latin Vazirmatn handles all Persian glyphs & Persian digits,
+     seamlessly handing inline Latin technical terms to Outfit Variable */
+  --font-display: 'Vazirmatn FD NL', 'Outfit Variable', 'Outfit', 'Vazirmatn Variable', 'Vazirmatn', system-ui, sans-serif;
+  --font-sans:    'Vazirmatn RD FD NL', 'Outfit Variable', 'Outfit', 'Vazirmatn Variable', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono Variable', 'JetBrains Mono', 'Vazirmatn RD FD NL', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* ── Motion ───────────────────────────────────────────── */
-  --ease-spring:     cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-expo:   cubic-bezier(0.19, 1, 0.22, 1);
+  /* ── Motion Curves ────────────────────────────────────── */
+  --ease-spring:      cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-expo:    cubic-bezier(0.19, 1, 0.22, 1);
   --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* ── Language-Aware Typographic Calibration ──────────────── */
+html[lang="en"] {
+  --font-display: 'Outfit Variable', 'Outfit', 'Vazirmatn Variable', system-ui, sans-serif;
+  --font-sans:    'Outfit Variable', 'Outfit', 'Vazirmatn Variable', system-ui, -apple-system, sans-serif;
+}
+
+/* Farsi RTL Typography Craftsmanship:
+   - Never stretch or tighten cursive Persian glyphs with letter-spacing
+   - Give Persian ascenders/descenders and dots generous vertical rhythm
+   - Optical dark-mode legibility boost (crisp antialiased rendering) */
+html[dir="rtl"] body {
+  font-family: var(--font-sans);
+  line-height: 1.85;
+  word-spacing: 0.025em;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] h4 {
+  font-family: var(--font-display);
+  letter-spacing: 0 !important;
+  line-height: 1.38;
+  text-wrap: balance;
+}
+
+html[dir="rtl"] p,
+html[dir="rtl"] li,
+html[dir="rtl"] a,
+html[dir="rtl"] button,
+html[dir="rtl"] input {
+  letter-spacing: 0 !important;
+}
+
+/* Keep explicit Latin/code micro-labels & LTR readouts crisp */
+html[dir="rtl"] .tracking-latin {
+  letter-spacing: 0.08em !important;
+}
+
+html[lang="en"] h1,
+html[lang="en"] h2,
+html[lang="en"] h3 {
+  text-wrap: balance;
+}
+
+/* Tabular numerals for telemetry, metrics, wattage, and timestamps */
+.tabular-nums,
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Elevation Surfaces ──────────────────────────────────── */
-/* Base → Card → Elevated → Modal */
 .surface-base {
   background-color: rgba(11, 9, 8, 0.95);
   border: 1px solid rgba(255, 127, 65, 0.08);
 }
 
 .surface-card {
-  background-color: rgba(22, 18, 16, 0.82);
+  background-color: rgba(22, 18, 16, 0.84);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 127, 65, 0.14);
@@ -70,7 +123,87 @@
     0 0 80px rgba(193, 85, 44, 0.08);
 }
 
-/* ── Glass Panel (legacy, kept for compat) ───────────────── */
+/* ── Pointer-Tracking Copper Spotlight Card ─────────────── */
+.spotlight-card {
+  position: relative;
+  isolation: isolate;
+  transition: border-color 220ms var(--ease-spring), box-shadow 260ms var(--ease-spring);
+}
+
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms var(--ease-spring);
+  background: radial-gradient(
+    360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 127, 65, 0.14),
+    rgba(193, 85, 44, 0.04) 45%,
+    transparent 75%
+  );
+  z-index: 0;
+}
+
+.spotlight-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms var(--ease-spring);
+  background: radial-gradient(
+    260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 127, 65, 0.65),
+    rgba(234, 179, 8, 0.18) 38%,
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  z-index: 2;
+}
+
+.spotlight-card:hover::before,
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
+.spotlight-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Specular CTA Shimmer Sweep ─────────────────────────── */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%) skewX(-22deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 100%
+  );
+  transition: transform 650ms var(--ease-out-expo);
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  transform: translateX(120%) skewX(-22deg);
+}
+
+/* ── Glass Panel (compat) ───────────────────────────────── */
 .glass-panel {
   background-color: rgba(22, 18, 16, 0.75);
   backdrop-filter: blur(14px);
@@ -82,7 +215,7 @@
 /* ── Nav underline (zero layout shift) ──────────────────── */
 .nav-link {
   position: relative;
-  transition: color 200ms ease;
+  transition: color 180ms ease;
 }
 
 .nav-link::after {
@@ -107,7 +240,7 @@ html[dir="rtl"] .nav-link::after {
   transform: scaleX(1);
 }
 
-/* ── LTR enforcement (phones, emails) ───────────────────── */
+/* ── LTR enforcement (phones, emails, code identifiers) ─── */
 .dir-ltr,
 a[href^="tel:"],
 a[href^="mailto:"],
@@ -115,17 +248,6 @@ a[href^="mailto:"],
   direction: ltr !important;
   unicode-bidi: isolate !important;
   text-align: left;
-}
-
-/* ── Glass Panel Hover (legacy) ─────────────────────────── */
-.glass-panel-hover {
-  transition: all 0.3s var(--ease-spring);
-}
-
-.glass-panel-hover:hover {
-  border-color: rgba(193, 85, 44, 0.45);
-  box-shadow: 0 10px 30px -10px rgba(193, 85, 44, 0.25);
-  transform: translateY(-3px);
 }
 
 /* ── Scrollbars ──────────────────────────────────────────── */
@@ -148,6 +270,9 @@ a[href^="mailto:"],
     scroll-behavior: smooth;
     background-color: #0b0908;
     color: #fbfbfb;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
@@ -155,7 +280,7 @@ a[href^="mailto:"],
     color: #fbfbfb;
     overflow-x: hidden;
     font-family: var(--font-sans);
-    line-height: 1.6;
+    line-height: 1.65;
   }
 
   .font-display {
@@ -173,51 +298,45 @@ a[href^="mailto:"],
     z-index: 1;
   }
 
+  /* Compositor-only GPU scanline (uses transform instead of top!) */
   .scanline {
     width: 100%;
-    height: 120px;
+    height: 140px;
     z-index: 99;
     background: linear-gradient(
       0deg,
       rgba(193, 85, 44, 0) 0%,
-      rgba(193, 85, 44, 0.04) 50%,
+      rgba(193, 85, 44, 0.035) 50%,
       rgba(193, 85, 44, 0) 100%
     );
     position: fixed;
-    top: -120px;
-    animation: scanline 9s linear infinite;
+    top: 0;
+    left: 0;
+    transform: translateY(-140px);
+    animation: scanline-gpu 10s linear infinite;
     pointer-events: none;
+    will-change: transform;
   }
 
-  @keyframes scanline {
-    0%   { top: -120px; }
-    100% { top: 100%; }
-  }
-
-  .blinking-cursor::after {
-    content: "|";
-    animation: blink 1s step-end infinite;
-    color: #ff7f41;
-  }
-
-  @keyframes blink {
-    from, to { opacity: 1; }
-    50%       { opacity: 0; }
+  @keyframes scanline-gpu {
+    0%   { transform: translateY(-140px); }
+    100% { transform: translateY(100vh); }
   }
 }
 
-/* ── Animations ──────────────────────────────────────────── */
+/* ── Animations (Compositor-Only GPU Keyframes) ──────────── */
 
-/* Infinite scroll ticker — two copies side by side */
+/* Seamless infinite scroll ticker — always rendered inside a dir="ltr" wrapper */
 @keyframes ticker-scroll {
-  0%   { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+  0%   { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
 }
 
 .ticker-track {
   display: flex;
   width: max-content;
-  animation: ticker-scroll 30s linear infinite;
+  direction: ltr;
+  animation: ticker-scroll 34s linear infinite;
   will-change: transform;
 }
 
@@ -225,10 +344,17 @@ a[href^="mailto:"],
   animation-play-state: paused;
 }
 
-/* GPU-promoted hologram canvas */
-@keyframes hologram-float {
-  0%, 100% { transform: translateY(0px) rotateY(0deg); }
-  50%       { transform: translateY(-12px) rotateY(4deg); }
+/* Traveling copper signal pulse along TechStack architecture bus */
+@keyframes bus-pulse-x {
+  0%   { transform: translateX(-100%); opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { transform: translateX(400%); opacity: 0; }
+}
+
+.animate-bus-pulse {
+  animation: bus-pulse-x 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
 }
 
 @keyframes spin-slow {
@@ -236,37 +362,43 @@ a[href^="mailto:"],
   100% { transform: rotate(360deg); }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.4;
-    filter: drop-shadow(0 0 15px rgba(193, 85, 44, 0.35));
-  }
-  50% {
-    opacity: 0.8;
-    filter: drop-shadow(0 0 25px rgba(255, 127, 65, 0.65));
-  }
-}
-
-@keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.animate-hologram-float {
-  animation: hologram-float 8s ease-in-out infinite;
-}
-
 .animate-spin-slow {
-  animation: spin-slow 20s linear infinite;
+  animation: spin-slow 18s linear infinite;
 }
 
-.animate-pulse-glow {
-  animation: pulse-glow 3s ease-in-out infinite;
+/* Subtle kinetic text shimmer for Hero headline accent */
+@keyframes copper-sheen {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
-/* Focus ring system (Emil keyboard ergonomics) */
+.text-copper-kinetic {
+  background-image: linear-gradient(110deg, #ff7f41 0%, #ffb074 35%, #d9531e 65%, #eab308 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: copper-sheen 7s ease-in-out infinite;
+}
+
+/* Focus ring system */
 *:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px #ff7f41, 0 0 0 4px rgba(255, 127, 65, 0.25);
   border-radius: 2px;
+}
+
+/* Accessibility: respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .scanline,
+  .ticker-track,
+  .animate-spin-slow,
+  .animate-bus-pulse,
+  .text-copper-kinetic {
+    animation: none !important;
+  }
+  .btn-shimmer::after {
+    transition: none !important;
+  }
 }
