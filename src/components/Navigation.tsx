@@ -7,6 +7,7 @@ import { telemetry } from '../lib/analytics';
 import { EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
 import type { UserAccount } from '../types/auth';
 import { ROLES } from '../lib/rbac';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
 
 interface NavigationProps {
   lang: 'fa' | 'en';
@@ -190,6 +191,8 @@ const Navigation: React.FC<NavigationProps> = ({
             })}
           </div>
 
+          <PWAInstallButton lang={lang} compact />
+
           <a
             href="#contact"
             onClick={() => {
@@ -344,6 +347,9 @@ const Navigation: React.FC<NavigationProps> = ({
                 <PhoneCall className="w-4 h-4 text-[#ff7f41]" />
                 <span>{t('NAV_GET_LICENSE', lang)}</span>
               </a>
+            </div>
+            <div className="flex justify-center pt-1">
+              <PWAInstallButton lang={lang} />
             </div>
           </motion.div>
         )}

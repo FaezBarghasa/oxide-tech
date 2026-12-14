@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, UserPlus, Trash2, Ban, CheckCircle2, X, Shield } from 'lucide-react';
+import { Search, UserPlus, Trash2, Ban, CheckCircle2, X, Shield, KeyRound, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLES, ROLE_ORDER, hasPermission } from '../../lib/rbac';
 import { UserRole } from '../../types/auth';
@@ -15,9 +15,10 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
   const {
     currentUser,
     users,
-    registerAccount,
+    createManagedUser,
     updateUserRole,
     updateUserStatus,
+    setUserPassword,
     deleteUser,
   } = useAuth();
 
@@ -35,8 +36,18 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('worker');
   const [newDept, setNewDept] = useState('');
+
+  // Inline password reset target
+  const [pwdTargetId, setPwdTargetId] = useState<string | null>(null);
+  const [pwdValue, setPwdValue] = useState('');
+
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setFormSuccess(msg);
+    setTimeout(() => setFormSuccess(null), 3500);
+  };
 
   const filteredUsers = users.filter((u) => {
     if (roleFilter !== 'all' && u.role !== roleFilter) return false;
@@ -50,23 +61,20 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
     );
   });
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setFormSuccess(null);
 
-    const res = registerAccount(
-      {
-        fullNameFa: newNameFa || newNameEn,
-        fullNameEn: newNameEn || newNameFa,
-        email: newEmail,
-        password: newPassword,
-        role: newRole,
-        departmentFa: newDept || undefined,
-        departmentEn: newDept || undefined,
-      },
-      false
-    );
+    const res = await createManagedUser({
+      fullNameFa: newNameFa || newNameEn,
+      fullNameEn: newNameEn || newNameFa,
+      email: newEmail,
+      password: newPassword,
+      role: newRole,
+      departmentFa: newDept || undefined,
+      departmentEn: newDept || undefined,
+    });
 
     if (!res.ok) {
       setFormError(isRtl ? res.errorFa || 'خطا در ایجاد کاربر' : res.errorEn || 'Error creating user');
@@ -79,12 +87,28 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
     setNewPassword('');
     setNewDept('');
     setShowAddForm(false);
-    setFormSuccess(
+    showToast(
       isRtl
-        ? `کاربر جدید با نقش ${ROLES[newRole].shortFa} با موفقیت اضافه شد.`
-        : `Provisioned new ${ROLES[newRole].titleEn} account.`
+        ? `کاربر جدید با نقش ${ROLES[newRole].shortFa} در SQLite ذخیره شد.`
+        : `Provisioned new ${ROLES[newRole].titleEn} account in SQLite.`
     );
-    setTimeout(() => setFormSuccess(null), 3500);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent, userId: string) => {
+    e.preventDefault();
+    setFormError(null);
+    const res = await setUserPassword(userId, pwdValue);
+    if (!res.ok) {
+      setFormError(isRtl ? res.errorFa || 'خطا' : res.errorEn || 'Error');
+      return;
+    }
+    setPwdTargetId(null);
+    setPwdValue('');
+    showToast(
+      isRtl
+        ? 'رمز عبور کاربر با هش scrypt در پایگاه‌داده ذخیره شد.'
+        : 'Password hashed and updated in SQLite.'
+    );
   };
 
   return (
@@ -98,10 +122,10 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
           <p className="text-xs sm:text-sm text-[#8f7e74] mt-1">
             {isRtl
               ? canManage
-                ? 'ایجاد حساب جدید، تغییر لحظه‌ای نقش‌های شش‌گانه و کنترل وضعیت دسترسی کاربران.'
+                ? 'ایجاد حساب جدید، تغییر لحظه‌ای نقش‌های شش‌گانه، تنظیم رمز عبور و مدیریت وضعیت در SQLite.'
                 : 'مشاهده فهرست اعضای تیم و سطوح دسترسی (تغییر نقش مخصوص مدیر ارشد است).'
               : canManage
-              ? 'Provision accounts, modify 6-tier RBAC assignments, and manage account status.'
+              ? 'Provision accounts, update 6-tier RBAC roles, set passwords, and manage status in SQLite.'
               : 'Read-only personnel directory (role mutations require System Admin clearance).'}
           </p>
         </div>
@@ -128,7 +152,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
         )}
       </div>
 
-      {/* Feedback Banner */}
+      {/* Feedback Banners */}
       <AnimatePresence>
         {formSuccess && (
           <motion.div
@@ -139,6 +163,17 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{formSuccess}</span>
+          </motion.div>
+        )}
+        {formError && !showAddForm && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="p-3 rounded-sm bg-red-500/10 border border-red-500/35 text-red-300 text-xs flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{formError}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -156,7 +191,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
           >
             <div className="flex items-center gap-2 text-sm font-bold text-[#fbfbfb]">
               <Shield className="w-4 h-4 text-[#ff7f41]" />
-              <span>{isRtl ? 'تعریف حساب کاربری جدید در سامانه' : 'Provision New Workspace Account'}</span>
+              <span>{isRtl ? 'تعریف حساب کاربری جدید در SQLite' : 'Provision New Workspace Account'}</span>
             </div>
 
             {formError && (
@@ -354,113 +389,184 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
               {filteredUsers.map((u) => {
                 const roleDef = ROLES[u.role];
                 const isSelf = currentUser?.id === u.id;
+                const isEditingPwd = pwdTargetId === u.id;
 
                 return (
-                  <tr key={u.id} className="hover:bg-white/[0.025] transition-colors">
-                    <td className="py-3 px-4 font-mono text-[11px] text-[#8f7e74] whitespace-nowrap tabular-nums dir-ltr" dir="ltr">
-                      {u.employeeCode}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-[#fbfbfb] flex items-center gap-2">
-                        <span>{isRtl ? u.fullNameFa : u.fullNameEn}</span>
-                        {isSelf && (
-                          <span className="text-[10px] font-mono text-[#ff7f41]">
-                            ({isRtl ? 'شما' : 'You'})
+                  <React.Fragment key={u.id}>
+                    <tr className="hover:bg-white/[0.025] transition-colors">
+                      <td className="py-3 px-4 font-mono text-[11px] text-[#8f7e74] whitespace-nowrap tabular-nums dir-ltr" dir="ltr">
+                        {u.employeeCode}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-[#fbfbfb] flex items-center gap-2">
+                          <span>{isRtl ? u.fullNameFa : u.fullNameEn}</span>
+                          {isSelf && (
+                            <span className="text-[10px] font-mono text-[#ff7f41]">
+                              ({isRtl ? 'شما' : 'You'})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#8f7e74] mt-0.5">
+                          {isRtl ? u.departmentFa : u.departmentEn}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-[#c8bcb4] dir-ltr" dir="ltr">
+                        <div>{u.email}</div>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {u.role !== 'visitor' && !u.hasPassword && (
+                            <span className="text-[10px] text-amber-400">
+                              {isRtl ? 'بدون رمز عبور' : 'No password set'}
+                            </span>
+                          )}
+                          {(u.passkeyCount ?? 0) > 0 && (
+                            <span className="text-[10px] text-emerald-400">
+                              {isRtl ? `${u.passkeyCount} کلید بیومتریک` : `${u.passkeyCount} passkey(s)`}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {canAssignRoles && !isSelf ? (
+                          <select
+                            value={u.role}
+                            onChange={async (e) => {
+                              const res = await updateUserRole(u.id, e.target.value as UserRole);
+                              if (!res.ok) {
+                                setFormError(isRtl ? res.errorFa || 'خطا' : res.errorEn || 'Error');
+                              }
+                            }}
+                            className="bg-[#0b0908] border border-white/15 focus:border-[#ff7f41] rounded-xs px-2.5 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer"
+                            style={{ color: roleDef.accent }}
+                            aria-label={`Change role for ${u.fullNameEn}`}
+                          >
+                            {ROLE_ORDER.map((r) => (
+                              <option key={r} value={r} className="bg-[#14110f] text-[#fbfbfb]">
+                                {isRtl ? ROLES[r].shortFa : ROLES[r].shortEn} ({ROLES[r].code})
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="font-semibold" style={{ color: roleDef.accent }}>
+                            {isRtl ? roleDef.titleFa : roleDef.titleEn}
                           </span>
                         )}
-                      </div>
-                      <div className="text-[11px] text-[#8f7e74] mt-0.5">
-                        {isRtl ? u.departmentFa : u.departmentEn}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-[11px] text-[#c8bcb4] dir-ltr" dir="ltr">
-                      {u.email}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      {canAssignRoles && !isSelf ? (
-                        <select
-                          value={u.role}
-                          onChange={(e) => updateUserRole(u.id, e.target.value as UserRole)}
-                          className="bg-[#0b0908] border border-white/15 focus:border-[#ff7f41] rounded-xs px-2.5 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer"
-                          style={{ color: roleDef.accent }}
-                          aria-label={`Change role for ${u.fullNameEn}`}
-                        >
-                          {ROLE_ORDER.map((r) => (
-                            <option key={r} value={r} className="bg-[#14110f] text-[#fbfbfb]">
-                              {isRtl ? ROLES[r].shortFa : ROLES[r].shortEn} ({ROLES[r].code})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="font-semibold" style={{ color: roleDef.accent }}>
-                          {isRtl ? roleDef.titleFa : roleDef.titleEn}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold ${
-                          u.status === 'active'
-                            ? 'text-emerald-400'
-                            : u.status === 'pending'
-                            ? 'text-amber-400'
-                            : 'text-red-400'
-                        }`}
-                      >
-                        {u.status === 'active'
-                          ? isRtl
-                            ? 'فعال'
-                            : 'Active'
-                          : u.status === 'pending'
-                          ? isRtl
-                            ? 'در انتظار'
-                            : 'Pending'
-                          : isRtl
-                          ? 'مسدود'
-                          : 'Suspended'}
-                      </span>
-                    </td>
-                    {canManage && (
-                      <td className="py-3 px-4 text-end whitespace-nowrap">
-                        {!isSelf ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateUserStatus(u.id, u.status === 'active' ? 'suspended' : 'active')
-                              }
-                              className="p-1.5 rounded-xs border border-white/10 hover:border-[#ff7f41]/60 text-[#c8bcb4] hover:text-white cursor-pointer transition-colors"
-                              title={
-                                u.status === 'active'
-                                  ? isRtl
-                                    ? 'مسدود کردن حساب'
-                                    : 'Suspend account'
-                                  : isRtl
-                                  ? 'فعال‌سازی حساب'
-                                  : 'Activate account'
-                              }
-                            >
-                              {u.status === 'active' ? (
-                                <Ban className="w-3.5 h-3.5 text-amber-400" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteUser(u.id)}
-                              className="p-1.5 rounded-xs border border-white/10 hover:border-red-500/60 text-[#8f7e74] hover:text-red-400 cursor-pointer transition-colors"
-                              title={isRtl ? 'حذف حساب' : 'Delete account'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-[#8f7e74]">—</span>
-                        )}
                       </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-xs font-semibold ${
+                            u.status === 'active'
+                              ? 'text-emerald-400'
+                              : u.status === 'pending'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                          }`}
+                        >
+                          {u.status === 'active'
+                            ? isRtl
+                              ? 'فعال'
+                              : 'Active'
+                            : u.status === 'pending'
+                            ? isRtl
+                              ? 'در انتظار'
+                              : 'Pending'
+                            : isRtl
+                            ? 'مسدود'
+                            : 'Suspended'}
+                        </span>
+                      </td>
+                      {canManage && (
+                        <td className="py-3 px-4 text-end whitespace-nowrap">
+                          {!isSelf ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPwdTargetId(isEditingPwd ? null : u.id);
+                                  setPwdValue('');
+                                }}
+                                className="p-1.5 rounded-xs border border-white/10 hover:border-[#ff7f41]/60 text-[#c8bcb4] hover:text-[#ff7f41] cursor-pointer transition-colors"
+                                title={isRtl ? 'تنظیم / تغییر رمز عبور' : 'Set or reset password'}
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateUserStatus(u.id, u.status === 'active' ? 'suspended' : 'active')
+                                }
+                                className="p-1.5 rounded-xs border border-white/10 hover:border-[#ff7f41]/60 text-[#c8bcb4] hover:text-white cursor-pointer transition-colors"
+                                title={
+                                  u.status === 'active'
+                                    ? isRtl
+                                      ? 'مسدود کردن حساب'
+                                      : 'Suspend account'
+                                    : isRtl
+                                    ? 'فعال‌سازی حساب'
+                                    : 'Activate account'
+                                }
+                              >
+                                {u.status === 'active' ? (
+                                  <Ban className="w-3.5 h-3.5 text-amber-400" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteUser(u.id)}
+                                className="p-1.5 rounded-xs border border-white/10 hover:border-red-500/60 text-[#8f7e74] hover:text-red-400 cursor-pointer transition-colors"
+                                title={isRtl ? 'حذف حساب' : 'Delete account'}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[#8f7e74]">—</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+
+                    {isEditingPwd && canManage && (
+                      <tr className="bg-[#14110f]">
+                        <td colSpan={6} className="px-4 py-3">
+                          <form
+                            onSubmit={(e) => handleResetPasswordSubmit(e, u.id)}
+                            className="flex flex-wrap items-center gap-2.5"
+                          >
+                            <span className="text-[11px] text-[#c8bcb4]">
+                              {isRtl
+                                ? `تنظیم رمز عبور برای ${u.fullNameFa}:`
+                                : `Set password for ${u.fullNameEn}:`}
+                            </span>
+                            <input
+                              type="password"
+                              required
+                              minLength={6}
+                              value={pwdValue}
+                              onChange={(e) => setPwdValue(e.target.value)}
+                              dir="ltr"
+                              placeholder="min 6 chars"
+                              className="bg-[#0b0908] border border-white/15 focus:border-[#ff7f41] rounded-xs px-3 py-1.5 text-xs font-mono text-[#fbfbfb] focus:outline-none dir-ltr"
+                            />
+                            <button
+                              type="submit"
+                              className="px-3.5 py-1.5 text-xs font-semibold bg-[#c1552c] hover:bg-[#d9531e] text-white rounded-xs cursor-pointer"
+                            >
+                              {isRtl ? 'ذخیره رمز' : 'Save Password'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPwdTargetId(null)}
+                              className="px-3 py-1.5 text-xs text-[#8f7e74] hover:text-white cursor-pointer"
+                            >
+                              {isRtl ? 'انصراف' : 'Cancel'}
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
                     )}
-                  </tr>
+                  </React.Fragment>
                 );
               })}
 

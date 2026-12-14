@@ -1,0 +1,1953 @@
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+import type {
+  AuthenticationResponseJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import { db, insertAuditLog, mapUserRow, runThresholdPurchaseWorker } from './db.ts';
+import type { UserRow } from './db.ts';
+import {
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  isValidRole,
+  roleHasPermission,
+  verifyPasscodeConstantTime,
+  verifyPassword,
+} from './security.ts';
+import type { Permission, UserAccount, UserRole } from '../src/types/auth.ts';
+
+interface AuthContext {
+  tokenHash: string;
+  user: UserAccount;
+  effectiveRole: UserRole;
+  impersonatorId: string | null;
+  isAdminPreview: boolean;
+}
+
+interface AuthedRequest extends Request {
+  auth?: AuthContext;
+}
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const CHALLENGE_TTL_MS = 1000 * 60 * 5; // 5 minutes
+const RP_NAME = 'Oxide Tech Industrial OS';
+
+function getWorkspacePathForRole(role: UserRole): string {
+  switch (role) {
+    case 'super_admin':
+      return '/executive';
+    case 'operations':
+    case 'accountant':
+      return '/ops';
+    case 'worker':
+      return '/workbench';
+    case 'vip_client':
+    case 'visitor':
+      return '/vip-portal';
+  }
+}
+
+function getWebAuthnRpInfo(req: Request): { rpID: string; expectedOrigins: string[] } {
+  const hostHeader = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+  const hostname = hostHeader.split(':')[0].toLowerCase();
+  const rpID = /^[a-z0-9.-]+$/.test(hostname) ? hostname : 'localhost';
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const originHeader = req.get('origin');
+  const expectedOrigins = new Set<string>();
+  if (originHeader && /^https?:\/\//i.test(originHeader)) {
+    expectedOrigins.add(originHeader);
+  }
+  expectedOrigins.add(`${proto}://${hostHeader}`);
+  expectedOrigins.add(`https://${hostHeader}`);
+  expectedOrigins.add(`http://${hostHeader}`);
+  return { rpID, expectedOrigins: Array.from(expectedOrigins) };
+}
+
+function createSession(
+  userId: string,
+  effectiveRole: UserRole,
+  impersonatorId: string | null = null
+): string {
+  const token = generateSessionToken();
+  const tokenHash = hashSessionToken(token);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+
+  db.prepare(
+    `INSERT INTO sessions (token_hash, user_id, effective_role, impersonator_id, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(tokenHash, userId, effectiveRole, impersonatorId, now.toISOString(), expiresAt);
+
+  return token;
+}
+
+function getBearerToken(req: Request): string | null {
+  const header = req.header('authorization');
+  if (!header) return null;
+  const [scheme, token] = header.split(' ');
+  if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) return null;
+  return token.trim();
+}
+
+function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const token = getBearerToken(req);
+  if (!token) {
+    res.status(401).json({ errorFa: 'احراز هویت الزامی است.', errorEn: 'Authentication required.' });
+    return;
+  }
+
+  const tokenHash = hashSessionToken(token);
+  const row = db
+    .prepare(
+      `SELECT s.token_hash, s.user_id, s.effective_role, s.impersonator_id, s.expires_at,
+              u.id, u.full_name_fa, u.full_name_en, u.email, u.password_hash, u.role,
+              u.department_fa, u.department_en, u.employee_code, u.phone, u.status,
+              u.created_at, u.last_login_at
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`
+    )
+    .get(tokenHash) as
+    | (UserRow & {
+        token_hash: string;
+        user_id: string;
+        effective_role: UserRole;
+        impersonator_id: string | null;
+        expires_at: string;
+      })
+    | undefined;
+
+  if (!row) {
+    res.status(401).json({ errorFa: 'نشست کاربری نامعتبر یا منقضی شده است.', errorEn: 'Invalid or expired session.' });
+    return;
+  }
+
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    res.status(401).json({ errorFa: 'نشست شما منقضی شده است.', errorEn: 'Session expired.' });
+    return;
+  }
+
+  if (row.status === 'suspended') {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+    res.status(403).json({ errorFa: 'حساب کاربری مسدود شده است.', errorEn: 'Account is suspended.' });
+    return;
+  }
+
+  let effectiveRole = row.role;
+  let isAdminPreview = false;
+
+  if (row.impersonator_id) {
+    const adminRow = db
+      .prepare('SELECT id, role, status FROM users WHERE id = ?')
+      .get(row.impersonator_id) as { id: string; role: UserRole; status: string } | undefined;
+    if (adminRow && adminRow.role === 'super_admin' && adminRow.status === 'active') {
+      effectiveRole = row.effective_role;
+      isAdminPreview = effectiveRole !== 'super_admin';
+    }
+  }
+
+  req.auth = {
+    tokenHash: row.token_hash,
+    user: mapUserRow(row),
+    effectiveRole,
+    impersonatorId: row.impersonator_id,
+    isAdminPreview,
+  };
+
+  next();
+}
+
+function requirePermission(permission: Permission) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.auth) {
+      res.status(401).json({ errorFa: 'احراز هویت الزامی است.', errorEn: 'Authentication required.' });
+      return;
+    }
+    if (!roleHasPermission(req.auth.effectiveRole, permission)) {
+      res.status(403).json({
+        errorFa: 'شما مجوز لازم برای دسترسی به این بخش را ندارید.',
+        errorEn: 'Insufficient role clearance for this protected resource.',
+      });
+      return;
+    }
+    next();
+  };
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function scheduleHybridProductionOrder(params: {
+  clientUserId: string | null;
+  clientName: string;
+  kitId: string;
+  qty: number;
+  isCustomBoard: boolean;
+  scrapPct: number;
+  actorName: string;
+  actorRole: UserRole;
+}) {
+  const kit = db.prepare('SELECT * FROM kits WHERE id = ?').get(params.kitId) as
+    | {
+        id: string;
+        name_fa: string;
+        name_en: string;
+        sub_assembly_stock: number;
+        approved_price_toman: number;
+      }
+    | undefined;
+
+  if (!kit) {
+    throw new Error('KIT_NOT_FOUND');
+  }
+
+  const orderId = `ORD-${Date.now().toString().slice(-5)}`;
+  const now = new Date().toISOString();
+  const canFulfillFromBuffer = !params.isCustomBoard && kit.sub_assembly_stock >= params.qty;
+  const mode = canFulfillFromBuffer ? 'MTS_BUFFER' : 'MTO_CASCADE';
+  const clampedScrap = Math.min(5, Math.max(1, params.scrapPct || 2.5));
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (canFulfillFromBuffer) {
+      db.prepare('UPDATE kits SET sub_assembly_stock = sub_assembly_stock - ?, updated_at = ? WHERE id = ?').run(
+        params.qty,
+        now,
+        kit.id
+      );
+    } else {
+      const remainingToBuild = params.isCustomBoard
+        ? params.qty
+        : Math.max(0, params.qty - kit.sub_assembly_stock);
+      if (!params.isCustomBoard && kit.sub_assembly_stock > 0) {
+        db.prepare('UPDATE kits SET sub_assembly_stock = 0, updated_at = ? WHERE id = ?').run(
+          now,
+          kit.id
+        );
+      }
+
+      // Cascade raw BOM component demand to Stores inflated by 1%-5% scrap allowance
+      const activeBom = db
+        .prepare('SELECT id FROM bom_revisions WHERE kit_id = ? AND is_active = 1 LIMIT 1')
+        .get(kit.id) as { id: string } | undefined;
+
+      if (activeBom && remainingToBuild > 0) {
+        const bomItems = db
+          .prepare('SELECT matched_part_code, quantity FROM bom_items WHERE revision_id = ? AND matched_part_code IS NOT NULL')
+          .all(activeBom.id) as unknown as Array<{ matched_part_code: string; quantity: number }>;
+
+        for (const item of bomItems) {
+          const requiredQty = Math.ceil(
+            remainingToBuild * item.quantity * (1 + clampedScrap / 100)
+          );
+          db.prepare(
+            `UPDATE stores_parts
+             SET stock_qty = MAX(0, stock_qty - ?), updated_at = ?
+             WHERE part_code = ?`
+          ).run(requiredQty, now, item.matched_part_code);
+        }
+      }
+    }
+
+    const statusText =
+      mode === 'MTS_BUFFER'
+        ? 'Final Kit Assembly Scheduled (Sub-Assembly Buffer)'
+        : `Raw BOM Cascaded to Stores (+${clampedScrap}% Scrap Allowance)`;
+
+    db.prepare(
+      `INSERT INTO production_orders (
+        id, client_user_id, client_name, kit_id, qty, is_custom_board, mode, scrap_allowance_pct, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      orderId,
+      params.clientUserId,
+      params.clientName,
+      kit.id,
+      params.qty,
+      params.isCustomBoard ? 1 : 0,
+      mode,
+      mode === 'MTS_BUFFER' ? 0 : clampedScrap,
+      statusText,
+      now
+    );
+
+    const alertsCreated = runThresholdPurchaseWorker();
+    db.exec('COMMIT');
+
+    insertAuditLog({
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      actionFa: `ثبت سفارش ${params.qty} عددی ${kit.name_fa} (${mode})`,
+      actionEn: `Scheduled ${params.qty}x ${kit.name_en} via ${mode}${alertsCreated > 0 ? ` (${alertsCreated} pack alerts)` : ''}`,
+      target: `orders/${orderId}`,
+      severity: alertsCreated > 0 ? 'warning' : 'info',
+    });
+
+    return { orderId, mode, alertsCreated, statusText };
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+}
+
+export function createApiRouter() {
+  const router = express.Router();
+
+  router.get('/health', (_req, res) => {
+    res.json({ ok: true, engine: 'node:sqlite', timestamp: new Date().toISOString() });
+  });
+
+  // ------------------------------------------------------------------
+  // 1. AUTHENTICATION, FIRST-RUN ADMIN CLAIM & WEBAUTHN BIOMETRICS
+  // ------------------------------------------------------------------
+  router.get('/auth/bootstrap-status', (_req, res) => {
+    const passcodeConfigured = Boolean(process.env.OXIDE_ADMIN_PASSCODE?.trim());
+    const adminRow = db
+      .prepare("SELECT password_hash FROM users WHERE role = 'super_admin' ORDER BY created_at ASC LIMIT 1")
+      .get() as { password_hash: string | null } | undefined;
+
+    const adminClaimRequired = !passcodeConfigured && Boolean(adminRow && !adminRow.password_hash);
+    res.json({ adminClaimRequired, passcodeConfigured });
+  });
+
+  router.post('/auth/bootstrap-admin', (req, res) => {
+    if (process.env.OXIDE_ADMIN_PASSCODE?.trim()) {
+      res.status(409).json({
+        errorFa: 'گذرواژه مدیر کل از طریق متغیر محیطی سرور تنظیم شده است.',
+        errorEn: 'Super Admin passcode is already configured via server environment.',
+      });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) {
+      res.status(400).json({
+        errorFa: 'رمز عبور مدیر کل باید حداقل ۸ کاراکتر باشد.',
+        errorEn: 'Super Admin password must be at least 8 characters.',
+      });
+      return;
+    }
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const adminRow = db
+        .prepare("SELECT * FROM users WHERE role = 'super_admin' ORDER BY created_at ASC LIMIT 1")
+        .get() as unknown as UserRow | undefined;
+
+      if (!adminRow || adminRow.password_hash) {
+        db.exec('ROLLBACK');
+        res.status(409).json({
+          errorFa: 'حساب مدیر کل قبلاً فعال شده است.',
+          errorEn: 'Super Admin credentials have already been claimed.',
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const hashed = hashPassword(password);
+      db.prepare('UPDATE users SET password_hash = ?, last_login_at = ? WHERE id = ?').run(
+        hashed,
+        now,
+        adminRow.id
+      );
+      db.exec('COMMIT');
+
+      const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(adminRow.id) as unknown as UserRow;
+      const user = mapUserRow(updated);
+      const token = createSession(user.id, 'super_admin', null);
+
+      insertAuditLog({
+        actorName: user.fullNameEn,
+        actorRole: 'super_admin',
+        actionFa: 'تنظیم اولیه رمز عبور فاتح و قفل مسیر راه‌اندازی',
+        actionEn: 'Claimed Fateh Super Admin credentials and locked bootstrap route',
+        target: user.email,
+        severity: 'warning',
+      });
+
+      res.json({
+        token,
+        user,
+        effectiveRole: 'super_admin' as UserRole,
+        isAdminPreview: false,
+        redirectPath: getWorkspacePathForRole('super_admin'),
+      });
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      res.status(500).json({
+        errorFa: 'خطا در فعال‌سازی حساب مدیر کل.',
+        errorEn: 'Failed to claim Super Admin credentials.',
+      });
+    }
+  });
+
+  router.post('/auth/login', (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!email || !password) {
+      res.status(400).json({
+        errorFa: 'ایمیل و رمز عبور الزامی هستند.',
+        errorEn: 'Email and password are required.',
+      });
+      return;
+    }
+
+    const row = db
+      .prepare('SELECT * FROM users WHERE lower(email) = ? LIMIT 1')
+      .get(email) as unknown as UserRow | undefined;
+
+    if (!row) {
+      res.status(401).json({
+        errorFa: 'ایمیل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid email address or password.',
+      });
+      return;
+    }
+
+    if (row.status === 'suspended') {
+      res.status(403).json({
+        errorFa: 'این حساب کاربری مسدود شده است.',
+        errorEn: 'This account has been suspended.',
+      });
+      return;
+    }
+
+    const envPasscode = process.env.OXIDE_ADMIN_PASSCODE?.trim();
+    let authenticated = false;
+
+    if (row.role === 'super_admin' && envPasscode) {
+      authenticated = verifyPasscodeConstantTime(password, envPasscode);
+    } else if (row.password_hash) {
+      authenticated = verifyPassword(password, row.password_hash);
+    } else {
+      res.status(401).json({
+        errorFa:
+          row.role === 'super_admin'
+            ? 'ابتدا گذرواژه فاتح را در بخش راه‌اندازی اولیه تنظیم کنید.'
+            : 'برای این حساب هنوز رمز عبور تنظیم نشده است. لطفاً پس از ورود ادمین رمز تعیین کنید.',
+        errorEn:
+          row.role === 'super_admin'
+            ? 'Claim initial Super Admin password first.'
+            : 'No password provisioned for this user yet. Set one in Executive User Directory.',
+      });
+      return;
+    }
+
+    if (!authenticated) {
+      res.status(401).json({
+        errorFa: 'ایمیل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid email address or password.',
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, row.id);
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(row.id) as unknown as UserRow;
+    const user = mapUserRow(updated);
+    const token = createSession(user.id, user.role, null);
+
+    insertAuditLog({
+      actorName: user.fullNameEn,
+      actorRole: user.role,
+      actionFa: `ورود موفق با رمز عبور (${user.role})`,
+      actionEn: `Signed in via password (${user.role})`,
+      target: user.email,
+      severity: 'info',
+    });
+
+    res.json({
+      token,
+      user,
+      effectiveRole: user.role,
+      isAdminPreview: false,
+      redirectPath: getWorkspacePathForRole(user.role),
+    });
+  });
+
+  // Public registration (strictly restricted to external vip_client / visitor)
+  router.post('/auth/register', (req, res) => {
+    const fullNameFa =
+      typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : '';
+    const fullNameEn =
+      typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const requestedRole = req.body?.role;
+    const role: UserRole = requestedRole === 'visitor' ? 'visitor' : 'vip_client';
+    const department =
+      typeof req.body?.department === 'string' ? req.body.department.trim() : '';
+
+    if (!fullNameFa && !fullNameEn) {
+      res.status(400).json({ errorFa: 'نام و نام خانوادگی الزامی است.', errorEn: 'Full name is required.' });
+      return;
+    }
+    if (!isValidEmail(email)) {
+      res.status(400).json({ errorFa: 'ایمیل معتبر نیست.', errorEn: 'Invalid email address.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({
+        errorFa: 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
+        errorEn: 'Password must be at least 6 characters.',
+      });
+      return;
+    }
+
+    const existing = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
+    if (existing) {
+      res.status(409).json({
+        errorFa: 'کاربری با این ایمیل از قبل ثبت شده است.',
+        errorEn: 'An account with this email already exists.',
+      });
+      return;
+    }
+
+    const countRow = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
+    const codePrefix = role === 'visitor' ? 'GS' : 'VIP';
+    const employeeCode = `${codePrefix}-${String(countRow.count + 110)}`;
+    const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO users (
+        id, full_name_fa, full_name_en, email, password_hash, role,
+        department_fa, department_en, employee_code, phone, status, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'active', ?, ?)`
+    ).run(
+      id,
+      fullNameFa || fullNameEn,
+      fullNameEn || fullNameFa,
+      email,
+      hashPassword(password),
+      role,
+      department || (role === 'vip_client' ? 'مشتری ویژه VIP OEM' : 'بازدیدکننده مهمان'),
+      department || (role === 'vip_client' ? 'VIP OEM Partner' : 'Public Guest'),
+      employeeCode,
+      now,
+      now
+    );
+
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
+    const user = mapUserRow(row);
+    const token = createSession(user.id, user.role, null);
+
+    insertAuditLog({
+      actorName: user.fullNameEn,
+      actorRole: user.role,
+      actionFa: `ثبت‌نام مشتری جدید (${user.role})`,
+      actionEn: `Registered new ${user.role} account`,
+      target: user.email,
+      severity: 'info',
+    });
+
+    res.status(201).json({
+      token,
+      user,
+      effectiveRole: user.role,
+      isAdminPreview: false,
+      redirectPath: getWorkspacePathForRole(user.role),
+    });
+  });
+
+  router.post('/auth/visitor', (_req, res) => {
+    const row = db
+      .prepare("SELECT * FROM users WHERE role = 'visitor' AND status = 'active' ORDER BY created_at ASC LIMIT 1")
+      .get() as unknown as UserRow | undefined;
+
+    if (!row) {
+      res.status(404).json({ errorFa: 'حساب مهمان یافت نشد.', errorEn: 'Visitor account not found.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, row.id);
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(row.id) as unknown as UserRow;
+    const user = mapUserRow(updated);
+    const token = createSession(user.id, 'visitor', null);
+
+    res.json({
+      token,
+      user,
+      effectiveRole: 'visitor' as UserRole,
+      isAdminPreview: false,
+      redirectPath: '/vip-portal',
+    });
+  });
+
+  // WebAuthn: Registration Options (Authenticated User)
+  router.post('/webauthn/register/options', requireAuth, async (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const { rpID } = getWebAuthnRpInfo(req);
+
+    const existingCreds = db
+      .prepare('SELECT id, transports FROM webauthn_credentials WHERE user_id = ?')
+      .all(auth.user.id) as unknown as Array<{ id: string; transports: string | null }>;
+
+    const options = await generateRegistrationOptions({
+      rpName: RP_NAME,
+      rpID,
+      userName: auth.user.email,
+      userDisplayName: auth.user.fullNameEn,
+      userID: Buffer.from(auth.user.id, 'utf8'),
+      attestationType: 'none',
+      excludeCredentials: existingCreds.map((c) => ({
+        id: c.id,
+        transports: c.transports ? (JSON.parse(c.transports) as string[]) : undefined,
+      })),
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform',
+        residentKey: 'preferred',
+        userVerification: 'required',
+      },
+    });
+
+    const challengeId = `ch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString();
+    db.prepare(
+      `INSERT INTO webauthn_challenges (id, user_id, challenge, flow, expires_at)
+       VALUES (?, ?, ?, 'register', ?)`
+    ).run(challengeId, auth.user.id, options.challenge, expiresAt);
+
+    res.json({ challengeId, options });
+  });
+
+  // WebAuthn: Verify Passkey Registration (Authenticated User)
+  router.post('/webauthn/register/verify', requireAuth, async (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    const label = typeof req.body?.label === 'string' && req.body.label.trim()
+      ? req.body.label.trim().slice(0, 60)
+      : 'Phone Biometric (Fingerprint / FaceID)';
+    const response = req.body?.response as RegistrationResponseJSON | undefined;
+
+    if (!challengeId || !response) {
+      res.status(400).json({ errorFa: 'داده بیومتریک ناقص است.', errorEn: 'Missing WebAuthn registration payload.' });
+      return;
+    }
+
+    const chRow = db
+      .prepare("SELECT * FROM webauthn_challenges WHERE id = ? AND user_id = ? AND flow = 'register'")
+      .get(challengeId, auth.user.id) as
+      | { id: string; challenge: string; expires_at: string }
+      | undefined;
+
+    if (!chRow || new Date(chRow.expires_at).getTime() <= Date.now()) {
+      res.status(400).json({ errorFa: 'چالش بیومتریک منقضی شده است.', errorEn: 'WebAuthn challenge expired.' });
+      return;
+    }
+
+    db.prepare('DELETE FROM webauthn_challenges WHERE id = ?').run(challengeId);
+
+    try {
+      const { rpID, expectedOrigins } = getWebAuthnRpInfo(req);
+      const verification = await verifyRegistrationResponse({
+        response,
+        expectedChallenge: chRow.challenge,
+        expectedOrigin: expectedOrigins,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+      });
+
+      if (!verification.verified || !verification.registrationInfo) {
+        res.status(400).json({ errorFa: 'تایید بیومتریک ناموفق بود.', errorEn: 'Biometric verification failed.' });
+        return;
+      }
+
+      const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+      const publicKeyB64 = Buffer.from(credential.publicKey).toString('base64url');
+      const transportsJson = JSON.stringify(response.response?.transports ?? ['internal']);
+
+      db.prepare(
+        `INSERT OR REPLACE INTO webauthn_credentials (
+          id, user_id, public_key, counter, transports, device_type, backed_up, label, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        credential.id,
+        auth.user.id,
+        publicKeyB64,
+        credential.counter,
+        transportsJson,
+        credentialDeviceType,
+        credentialBackedUp ? 1 : 0,
+        label,
+        new Date().toISOString()
+      );
+
+      insertAuditLog({
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+        actionFa: `ثبت اثر انگشت / FaceID روی دستگاه (${label})`,
+        actionEn: `Enrolled biometric passkey (${label})`,
+        target: auth.user.email,
+        severity: 'info',
+      });
+
+      const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
+      res.json({ verified: true, user: mapUserRow(updatedUser) });
+    } catch (err) {
+      res.status(400).json({
+        errorFa: 'خطا در تایید سنسور بیومتریک دستگاه.',
+        errorEn: err instanceof Error ? err.message : 'WebAuthn registration error',
+      });
+    }
+  });
+
+  // WebAuthn: List & delete own enrolled credentials
+  router.get('/webauthn/credentials', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const creds = db
+      .prepare(
+        `SELECT id, label, device_type AS deviceType, backed_up AS backedUp, created_at AS createdAt
+         FROM webauthn_credentials WHERE user_id = ? ORDER BY created_at DESC`
+      )
+      .all(auth.user.id) as unknown as Array<{
+      id: string;
+      label: string;
+      deviceType: string;
+      backedUp: number;
+      createdAt: string;
+    }>;
+
+    res.json({
+      credentials: creds.map((c) => ({ ...c, backedUp: Boolean(c.backedUp) })),
+    });
+  });
+
+  router.delete('/webauthn/credentials/:id', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const credId = String(req.params.id);
+    db.prepare('DELETE FROM webauthn_credentials WHERE id = ? AND user_id = ?').run(
+      credId,
+      auth.user.id
+    );
+    res.json({ ok: true });
+  });
+
+  // WebAuthn: Authentication Options (Public - requires selected email)
+  router.post('/webauthn/authenticate/options', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email) {
+      res.status(400).json({ errorFa: 'ابتدا کاربر را انتخاب کنید.', errorEn: 'Select a user first.' });
+      return;
+    }
+
+    const userRow = db
+      .prepare('SELECT * FROM users WHERE lower(email) = ? AND status = ?')
+      .get(email, 'active') as unknown as UserRow | undefined;
+
+    if (!userRow) {
+      res.status(404).json({ errorFa: 'کاربر فعال یافت نشد.', errorEn: 'Active account not found.' });
+      return;
+    }
+
+    const creds = db
+      .prepare('SELECT id, transports FROM webauthn_credentials WHERE user_id = ?')
+      .all(userRow.id) as unknown as Array<{ id: string; transports: string | null }>;
+
+    if (creds.length === 0) {
+      res.status(404).json({
+        noPasskey: true,
+        errorFa: 'هنوز اثر انگشت / FaceID برای این حساب ثبت نشده است. با رمز عبور وارد شده و در پنل کاربری بیومتریک را فعال کنید.',
+        errorEn: 'No biometric passkey enrolled for this account yet. Sign in with password first and enroll Fingerprint / FaceID in one tap.',
+      });
+      return;
+    }
+
+    const { rpID } = getWebAuthnRpInfo(req);
+    const options = await generateAuthenticationOptions({
+      rpID,
+      userVerification: 'required',
+      allowCredentials: creds.map((c) => ({
+        id: c.id,
+        transports: c.transports ? (JSON.parse(c.transports) as string[]) : undefined,
+      })),
+    });
+
+    const challengeId = `ch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString();
+    db.prepare(
+      `INSERT INTO webauthn_challenges (id, user_id, challenge, flow, expires_at)
+       VALUES (?, ?, ?, 'authenticate', ?)`
+    ).run(challengeId, userRow.id, options.challenge, expiresAt);
+
+    res.json({ challengeId, options });
+  });
+
+  // WebAuthn: Verify Authentication Assertion
+  router.post('/webauthn/authenticate/verify', async (req, res) => {
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    const response = req.body?.response as AuthenticationResponseJSON | undefined;
+
+    if (!challengeId || !response) {
+      res.status(400).json({ errorFa: 'پاسخ بیومتریک نامعتبر است.', errorEn: 'Invalid assertion payload.' });
+      return;
+    }
+
+    const chRow = db
+      .prepare("SELECT * FROM webauthn_challenges WHERE id = ? AND flow = 'authenticate'")
+      .get(challengeId) as
+      | { id: string; user_id: string; challenge: string; expires_at: string }
+      | undefined;
+
+    if (!chRow || new Date(chRow.expires_at).getTime() <= Date.now()) {
+      res.status(400).json({ errorFa: 'چالش ورود بیومتریک منقضی شده است.', errorEn: 'Biometric login challenge expired.' });
+      return;
+    }
+
+    db.prepare('DELETE FROM webauthn_challenges WHERE id = ?').run(challengeId);
+
+    const credRow = db
+      .prepare('SELECT * FROM webauthn_credentials WHERE id = ? AND user_id = ?')
+      .get(response.id, chRow.user_id) as
+      | {
+          id: string;
+          user_id: string;
+          public_key: string;
+          counter: number;
+          transports: string | null;
+        }
+      | undefined;
+
+    if (!credRow) {
+      res.status(401).json({ errorFa: 'کلید بیومتریک با این حساب همخوانی ندارد.', errorEn: 'Credential does not match account.' });
+      return;
+    }
+
+    const userRow = db
+      .prepare("SELECT * FROM users WHERE id = ? AND status = 'active'")
+      .get(chRow.user_id) as unknown as UserRow | undefined;
+
+    if (!userRow) {
+      res.status(403).json({ errorFa: 'حساب فعال نیست.', errorEn: 'Account inactive or suspended.' });
+      return;
+    }
+
+    try {
+      const { rpID, expectedOrigins } = getWebAuthnRpInfo(req);
+      const verification = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: chRow.challenge,
+        expectedOrigin: expectedOrigins,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+        credential: {
+          id: credRow.id,
+          publicKey: new Uint8Array(Buffer.from(credRow.public_key, 'base64url')),
+          counter: credRow.counter,
+          transports: credRow.transports ? JSON.parse(credRow.transports) : undefined,
+        },
+      });
+
+      if (!verification.verified) {
+        res.status(401).json({ errorFa: 'تایید اثر انگشت ناموفق بود.', errorEn: 'Biometric verification failed.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      db.prepare('UPDATE webauthn_credentials SET counter = ? WHERE id = ?').run(
+        verification.authenticationInfo.newCounter,
+        credRow.id
+      );
+      db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, userRow.id);
+
+      const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(userRow.id) as unknown as UserRow;
+      const user = mapUserRow(updated);
+      const token = createSession(user.id, user.role, null);
+
+      insertAuditLog({
+        actorName: user.fullNameEn,
+        actorRole: user.role,
+        actionFa: 'ورود بیومتریک موفق با اثر انگشت / FaceID',
+        actionEn: 'Authenticated via WebAuthn Biometric Passkey',
+        target: user.email,
+        severity: 'info',
+      });
+
+      res.json({
+        token,
+        user,
+        effectiveRole: user.role,
+        isAdminPreview: false,
+        redirectPath: getWorkspacePathForRole(user.role),
+      });
+    } catch (err) {
+      res.status(401).json({
+        errorFa: 'تایید بیومتریک ناموفق بود.',
+        errorEn: err instanceof Error ? err.message : 'WebAuthn authentication error',
+      });
+    }
+  });
+
+  // Super Admin Role Preview Switcher
+  router.post('/auth/preview-role', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetRole = req.body?.role;
+    if (!isValidRole(targetRole)) {
+      res.status(400).json({ errorFa: 'نقش نامعتبر است.', errorEn: 'Invalid role.' });
+      return;
+    }
+
+    const realAdminId =
+      auth.impersonatorId || (auth.user.role === 'super_admin' ? auth.user.id : null);
+
+    if (!realAdminId) {
+      res.status(403).json({
+        errorFa: 'تغییر نمای نقش فقط برای مدیر ارشد کل (فاتح) مجاز است.',
+        errorEn: 'Only Fateh (SUPER_ADMIN) can preview other workspace roles.',
+      });
+      return;
+    }
+
+    const adminRow = db.prepare('SELECT * FROM users WHERE id = ?').get(realAdminId) as unknown as UserRow | undefined;
+    if (!adminRow || adminRow.role !== 'super_admin' || adminRow.status !== 'active') {
+      res.status(403).json({ errorFa: 'دسترسی غیرمجاز.', errorEn: 'Unauthorized.' });
+      return;
+    }
+
+    const repRow =
+      (db
+        .prepare("SELECT * FROM users WHERE role = ? AND status = 'active' ORDER BY created_at ASC LIMIT 1")
+        .get(targetRole) as unknown as UserRow | undefined) || adminRow;
+
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(auth.tokenHash);
+    const token = createSession(repRow.id, targetRole, realAdminId);
+
+    res.json({
+      token,
+      user: mapUserRow(repRow),
+      effectiveRole: targetRole,
+      isAdminPreview: targetRole !== 'super_admin',
+      redirectPath: getWorkspacePathForRole(targetRole),
+    });
+  });
+
+  router.post('/auth/logout', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(auth.tokenHash);
+    res.json({ ok: true });
+  });
+
+  // ------------------------------------------------------------------
+  // 2. WORKBENCH (/workbench) — WORKER + OPERATIONS + SUPER_ADMIN
+  //    Strictly locked out of pricing, customer lists, and financials!
+  // ------------------------------------------------------------------
+  router.get('/workbench/data', requireAuth, requirePermission('workorders:execute'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const workOrders = db
+      .prepare(
+        `SELECT id, board_fa AS boardFa, board_en AS boardEn, assignee_fa AS assigneeFa,
+                assignee_en AS assigneeEn, stage, batch, updated_at AS updatedAt
+         FROM work_orders ORDER BY id DESC`
+      )
+      .all();
+
+    const timerLogs = db
+      .prepare(
+        `SELECT id, worker_id AS workerId, worker_name AS workerName, work_order_id AS workOrderId,
+                action, duration_sec AS durationSec, units_completed AS unitsCompleted, notes, synced_at AS syncedAt
+         FROM workshop_timers
+         WHERE worker_id = ?
+         ORDER BY synced_at DESC LIMIT 30`
+      )
+      .all(auth.user.id);
+
+    const metric = db
+      .prepare(
+        `SELECT piecework_units AS pieceworkUnits, strikes, last_qa_note AS lastQaNote
+         FROM worker_metrics WHERE worker_id = ?`
+      )
+      .get(auth.user.id) || { pieceworkUnits: 0, strikes: 0, lastQaNote: '' };
+
+    res.json({ workOrders, timerLogs, metric });
+  });
+
+  // Background Sync / Direct sync endpoint for Workshop Timers
+  router.post('/workshop/timers/sync', requireAuth, requirePermission('workorders:execute'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const rawEvents = Array.isArray(req.body?.events) ? req.body.events : [req.body];
+    const syncedIds: string[] = [];
+    const now = new Date().toISOString();
+
+    for (const ev of rawEvents) {
+      if (!ev || typeof ev.workOrderId !== 'string') continue;
+      const action =
+        ev.action === 'start' || ev.action === 'pause' || ev.action === 'complete' || ev.action === 'scrap'
+          ? ev.action
+          : 'complete';
+      const durationSec = Math.max(0, Math.round(Number(ev.durationSec) || 0));
+      const unitsCompleted = Math.max(0, Math.round(Number(ev.unitsCompleted) || 0));
+      const clientEventId =
+        typeof ev.clientEventId === 'string' && ev.clientEventId.trim()
+          ? ev.clientEventId.trim()
+          : `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const notes = typeof ev.notes === 'string' ? ev.notes.slice(0, 240) : null;
+
+      const existing = db
+        .prepare('SELECT id FROM workshop_timers WHERE client_event_id = ?')
+        .get(clientEventId);
+
+      if (!existing) {
+        const id = `tm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        db.prepare(
+          `INSERT INTO workshop_timers (
+            id, worker_id, worker_name, work_order_id, action, duration_sec, units_completed, notes, client_event_id, synced_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          id,
+          auth.user.id,
+          auth.user.fullNameEn,
+          ev.workOrderId,
+          action,
+          durationSec,
+          unitsCompleted,
+          notes,
+          clientEventId,
+          now
+        );
+
+        if (action === 'complete' && unitsCompleted > 0) {
+          db.prepare(
+            `INSERT INTO worker_metrics (worker_id, piecework_units, piecework_earned_toman, open_advance_toman, strikes, last_qa_note)
+             VALUES (?, ?, ?, 0, 0, ?)
+             ON CONFLICT(worker_id) DO UPDATE SET
+               piecework_units = piecework_units + ?,
+               piecework_earned_toman = piecework_earned_toman + ?,
+               last_qa_note = ?`
+          ).run(
+            auth.user.id,
+            unitsCompleted,
+            unitsCompleted * 200000,
+            `Completed ${unitsCompleted} units on ${ev.workOrderId}`,
+            unitsCompleted,
+            unitsCompleted * 200000,
+            `Completed ${unitsCompleted} units on ${ev.workOrderId}`
+          );
+        }
+
+        if (action === 'scrap') {
+          db.prepare(
+            `INSERT INTO worker_metrics (worker_id, piecework_units, piecework_earned_toman, open_advance_toman, strikes, last_qa_note)
+             VALUES (?, 0, 0, 0, 1, ?)
+             ON CONFLICT(worker_id) DO UPDATE SET
+               strikes = MIN(3, strikes + 1),
+               last_qa_note = ?`
+          ).run(auth.user.id, notes || `Scrap logged on ${ev.workOrderId}`, notes || `Scrap logged on ${ev.workOrderId}`);
+        }
+      }
+
+      syncedIds.push(clientEventId);
+    }
+
+    res.json({ ok: true, syncedIds });
+  });
+
+  router.patch('/workorders/:id/advance', requireAuth, requirePermission('workorders:execute'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const id = String(req.params.id);
+    const wo = db.prepare('SELECT id, stage FROM work_orders WHERE id = ?').get(id) as
+      | { id: string; stage: 'queued' | 'in_progress' | 'qa_passed' }
+      | undefined;
+
+    if (!wo) {
+      res.status(404).json({ errorFa: 'دستور کار یافت نشد.', errorEn: 'Work order not found.' });
+      return;
+    }
+
+    const nextStage =
+      wo.stage === 'queued'
+        ? 'in_progress'
+        : wo.stage === 'in_progress'
+        ? 'qa_passed'
+        : 'queued';
+
+    db.prepare('UPDATE work_orders SET stage = ?, updated_at = ? WHERE id = ?').run(
+      nextStage,
+      new Date().toISOString(),
+      id
+    );
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `به‌روزرسانی وضعیت ${id} به ${nextStage}`,
+      actionEn: `Advanced work order ${id} to ${nextStage}`,
+      target: `workorders/${id}`,
+      severity: 'info',
+    });
+
+    const updated = db
+      .prepare(
+        `SELECT id, board_fa AS boardFa, board_en AS boardEn, assignee_fa AS assigneeFa,
+                assignee_en AS assigneeEn, stage, batch, updated_at AS updatedAt
+         FROM work_orders WHERE id = ?`
+      )
+      .get(id);
+
+    res.json({ workOrder: updated });
+  });
+
+  // ------------------------------------------------------------------
+  // 3. OPERATIONS (/ops) — FAEZ & MONIB + SUPER_ADMIN
+  //    Phase 3: Hybrid MTS/MTO, 1-Click Altium CSV Importer,
+  //    100-500 Pack Alerts & Substitutes, RMA Repairs
+  // ------------------------------------------------------------------
+  router.get('/ops/overview', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const canOps = roleHasPermission(auth.effectiveRole, 'ops:inventory');
+    const canFinance = roleHasPermission(auth.effectiveRole, 'finance:view');
+
+    if (!canOps && !canFinance) {
+      res.status(403).json({ errorFa: 'دسترسی غیرمجاز.', errorEn: 'Forbidden.' });
+      return;
+    }
+
+    const kits = canOps
+      ? db
+          .prepare(
+            `SELECT id, code, name_fa AS nameFa, name_en AS nameEn, category,
+                    sub_assembly_stock AS subAssemblyStock, monthly_buffer_target AS monthlyBufferTarget,
+                    bom_revision AS bomRevision, approved_price_toman AS approvedPriceToman,
+                    updated_at AS updatedAt
+             FROM kits ORDER BY code ASC`
+          )
+          .all()
+      : [];
+
+    const storesParts = canOps
+      ? db
+          .prepare(
+            `SELECT p.part_code AS partCode, p.comment, p.footprint, p.stock_qty AS stockQty,
+                    p.safety_threshold AS safetyThreshold, p.recommended_pack_qty AS recommendedPackQty,
+                    p.unit_price_toman AS unitPriceToman, p.scrap_pct AS scrapPct,
+                    p.substitute_part_code AS substitutePartCode,
+                    sub.stock_qty AS substituteStockQty,
+                    p.updated_at AS updatedAt
+             FROM stores_parts p
+             LEFT JOIN stores_parts sub ON sub.part_code = p.substitute_part_code
+             ORDER BY (p.stock_qty < p.safety_threshold) DESC, p.part_code ASC`
+          )
+          .all()
+      : [];
+
+    const rawRevs = canOps
+      ? (db
+          .prepare(
+            `SELECT r.id, r.kit_id AS kitId, k.name_en AS kitNameEn, r.revision,
+                    r.firmware_notes AS firmwareNotes, r.is_active AS isActive,
+                    r.imported_by AS importedBy, r.created_at AS createdAt
+             FROM bom_revisions r
+             JOIN kits k ON k.id = r.kit_id
+             ORDER BY r.is_active DESC, r.created_at DESC LIMIT 12`
+          )
+          .all() as unknown as Array<{
+          id: string;
+          kitId: string;
+          kitNameEn: string;
+          revision: string;
+          firmwareNotes: string;
+          isActive: number;
+          importedBy: string;
+          createdAt: string;
+        }>)
+      : [];
+
+    const bomRevisions = rawRevs.map((r) => {
+      const items = db
+        .prepare(
+          `SELECT b.id, b.comment, b.designator, b.footprint, b.quantity,
+                  b.matched_part_code AS matchedPartCode, s.stock_qty AS storesStock
+           FROM bom_items b
+           LEFT JOIN stores_parts s ON s.part_code = b.matched_part_code
+           WHERE b.revision_id = ?`
+        )
+        .all(r.id);
+      return { ...r, isActive: Boolean(r.isActive), items };
+    });
+
+    const purchaseAlerts = canOps
+      ? db
+          .prepare(
+            `SELECT a.id, a.part_code AS partCode, p.comment AS partComment,
+                    p.stock_qty AS currentStock, a.threshold, a.order_pack_qty AS orderPackQty,
+                    a.estimated_cost_toman AS estimatedCostToman,
+                    a.substitute_part_code AS substitutePartCode,
+                    sub.stock_qty AS substituteStock,
+                    a.status, a.created_at AS createdAt
+             FROM purchase_alerts a
+             JOIN stores_parts p ON p.part_code = a.part_code
+             LEFT JOIN stores_parts sub ON sub.part_code = a.substitute_part_code
+             ORDER BY (a.status = 'open') DESC, a.created_at DESC`
+          )
+          .all()
+      : [];
+
+    const productionOrders = canOps
+      ? db
+          .prepare(
+            `SELECT o.id, o.client_name AS clientName, o.kit_id AS kitId,
+                    k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
+                    o.qty, o.is_custom_board AS isCustomBoard, o.mode,
+                    o.scrap_allowance_pct AS scrapAllowancePct, o.status, o.created_at AS createdAt
+             FROM production_orders o
+             JOIN kits k ON k.id = o.kit_id
+             ORDER BY o.created_at DESC LIMIT 20`
+          )
+          .all()
+      : [];
+
+    const rmaRepairs = canOps
+      ? db
+          .prepare(
+            `SELECT id, kit_name_fa AS kitNameFa, kit_name_en AS kitNameEn,
+                    client_name AS clientName, is_warranty AS isWarranty,
+                    revenue_toman AS revenueToman, rework_cost_toman AS reworkCostToman,
+                    status, created_at AS createdAt
+             FROM rma_repairs ORDER BY created_at DESC`
+          )
+          .all()
+      : [];
+
+    const invoices = canFinance
+      ? db
+          .prepare(
+            `SELECT id, client_user_id AS clientUserId, client_fa AS clientFa, client_en AS clientEn,
+                    project_fa AS projectFa, project_en AS projectEn,
+                    amount_irr AS amountIrr, amount_usd AS amountUsd, status, date
+             FROM invoices ORDER BY date DESC`
+          )
+          .all()
+      : [];
+
+    const auditLogs = roleHasPermission(auth.effectiveRole, 'audit:view')
+      ? db
+          .prepare(
+            `SELECT id, timestamp, actor_name AS actorName, actor_role AS actorRole,
+                    action_fa AS actionFa, action_en AS actionEn, target, severity
+             FROM audit_logs ORDER BY timestamp DESC LIMIT 40`
+          )
+          .all()
+      : [];
+
+    res.json({
+      kits,
+      storesParts,
+      bomRevisions,
+      purchaseAlerts,
+      productionOrders,
+      rmaRepairs,
+      invoices,
+      auditLogs,
+    });
+  });
+
+  // Hybrid MTS / MTO Order Scheduler
+  router.post('/ops/orders/schedule', requireAuth, requirePermission('ops:inventory'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const kitId = typeof req.body?.kitId === 'string' ? req.body.kitId : '';
+    const clientName =
+      typeof req.body?.clientName === 'string' && req.body.clientName.trim()
+        ? req.body.clientName.trim()
+        : 'Internal Production Batch';
+    const qty = Math.max(1, Math.min(500, Math.round(Number(req.body?.qty) || 1)));
+    const isCustomBoard = Boolean(req.body?.isCustomBoard);
+    const scrapPct = Math.min(5, Math.max(1, Number(req.body?.scrapPct) || 2.5));
+
+    try {
+      const result = scheduleHybridProductionOrder({
+        clientUserId: null,
+        clientName,
+        kitId,
+        qty,
+        isCustomBoard,
+        scrapPct,
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+      });
+      res.status(201).json(result);
+    } catch {
+      res.status(404).json({ errorFa: 'کیت مورد نظر یافت نشد.', errorEn: 'Target kit not found.' });
+    }
+  });
+
+  // 1-Click Altium Designer CSV BOM Importer
+  router.post('/ops/bom/import', requireAuth, requirePermission('ops:bom'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const kitId = typeof req.body?.kitId === 'string' ? req.body.kitId : '';
+    const revision = typeof req.body?.revision === 'string' ? req.body.revision.trim() : '';
+    const firmwareNotes =
+      typeof req.body?.firmwareNotes === 'string' ? req.body.firmwareNotes.trim() : '';
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+
+    if (!kitId || !revision || rawItems.length === 0) {
+      res.status(400).json({
+        errorFa: 'شناسه کیت، نسخه جدید BOM و حداقل یک سطر قطعه الزامی است.',
+        errorEn: 'Kit ID, revision label, and at least one BOM row are required.',
+      });
+      return;
+    }
+
+    const kit = db.prepare('SELECT id, name_fa, name_en FROM kits WHERE id = ?').get(kitId) as
+      | { id: string; name_fa: string; name_en: string }
+      | undefined;
+
+    if (!kit) {
+      res.status(404).json({ errorFa: 'کیت یافت نشد.', errorEn: 'Kit not found.' });
+      return;
+    }
+
+    const storesParts = db
+      .prepare('SELECT part_code, comment, footprint FROM stores_parts')
+      .all() as unknown as Array<{ part_code: string; comment: string; footprint: string }>;
+
+    const revId = `bom-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const now = new Date().toISOString();
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Archive previous active PCB BOM revision as read-only historical document
+      db.prepare('UPDATE bom_revisions SET is_active = 0 WHERE kit_id = ?').run(kitId);
+      db.prepare(
+        `INSERT INTO bom_revisions (id, kit_id, revision, firmware_notes, is_active, imported_by, created_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`
+      ).run(revId, kitId, revision, firmwareNotes || 'Standard Rust no_std firmware build', auth.user.fullNameEn, now);
+
+      const insertItem = db.prepare(
+        `INSERT INTO bom_items (id, revision_id, comment, designator, footprint, quantity, matched_part_code)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      let matchedCount = 0;
+      rawItems.forEach((raw: Record<string, unknown>, idx: number) => {
+        const comment = typeof raw.comment === 'string' ? raw.comment.trim() : '';
+        const designator = typeof raw.designator === 'string' ? raw.designator.trim() : `U${idx + 1}`;
+        const footprint = typeof raw.footprint === 'string' ? raw.footprint.trim() : 'SMD';
+        const quantity = Math.max(1, Math.round(Number(raw.quantity) || 1));
+        if (!comment) return;
+
+        const norm = comment.toUpperCase();
+        const found = storesParts.find(
+          (p) =>
+            p.part_code.toUpperCase() === norm ||
+            norm.includes(p.part_code.toUpperCase()) ||
+            p.part_code.toUpperCase().includes(norm)
+        );
+        if (found) matchedCount++;
+
+        insertItem.run(
+          `bi-${Date.now()}-${idx}`,
+          revId,
+          comment,
+          designator,
+          footprint,
+          quantity,
+          found ? found.part_code : null
+        );
+      });
+
+      db.prepare('UPDATE kits SET bom_revision = ?, updated_at = ? WHERE id = ?').run(
+        revision,
+        now,
+        kitId
+      );
+      db.exec('COMMIT');
+
+      insertAuditLog({
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+        actionFa: `ایمپورت فایل BOM آلتیوم (${revision}) برای ${kit.name_fa} (${matchedCount} قطعه منطبق)`,
+        actionEn: `Imported Altium BOM ${revision} for ${kit.name_en} (${matchedCount}/${rawItems.length} matched in Stores)`,
+        target: `bom/${kitId}`,
+        severity: 'info',
+      });
+
+      res.status(201).json({ ok: true, revisionId: revId, matchedCount });
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      res.status(500).json({ errorFa: 'خطا در ثبت BOM جدید.', errorEn: 'Failed to import BOM.' });
+    }
+  });
+
+  // Record 100-500 Pack Purchase -> Restock Stores + Trigger Fateh's CRC +15% Proposal if price rose!
+  router.post('/ops/purchases/record', requireAuth, requirePermission('ops:inventory'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const partCode = typeof req.body?.partCode === 'string' ? req.body.partCode.trim() : '';
+    const packQty = Math.max(100, Math.min(500, Math.round(Number(req.body?.packQty) || 100)));
+    const newUnitPriceToman = Math.max(100, Math.round(Number(req.body?.unitPriceToman) || 0));
+
+    const part = db.prepare('SELECT * FROM stores_parts WHERE part_code = ?').get(partCode) as
+      | { part_code: string; comment: string; stock_qty: number; unit_price_toman: number }
+      | undefined;
+
+    if (!part) {
+      res.status(404).json({ errorFa: 'قطعه در انبار یافت نشد.', errorEn: 'Component not found in Stores.' });
+      return;
+    }
+
+    const oldUnitPrice = part.unit_price_toman;
+    const effectivePrice = newUnitPriceToman > 0 ? newUnitPriceToman : oldUnitPrice;
+    const now = new Date().toISOString();
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(
+        `UPDATE stores_parts
+         SET stock_qty = stock_qty + ?, unit_price_toman = ?, updated_at = ?
+         WHERE part_code = ?`
+      ).run(packQty, effectivePrice, now, partCode);
+
+      db.prepare(
+        `UPDATE purchase_alerts SET status = 'ordered' WHERE part_code = ? AND status = 'open'`
+      ).run(partCode);
+
+      // Phase 5 Trigger: Whenever supplier price rises, recalculate affected kits with CRC +15% Inflation Buffer!
+      let proposalsCreated = 0;
+      if (effectivePrice > oldUnitPrice) {
+        const deltaPerUnit = effectivePrice - oldUnitPrice;
+        const affectedKits = db
+          .prepare(
+            `SELECT DISTINCT k.id, k.name_en, k.base_cost_toman, k.crc_margin_pct, bi.quantity
+             FROM bom_items bi
+             JOIN bom_revisions br ON br.id = bi.revision_id AND br.is_active = 1
+             JOIN kits k ON k.id = br.kit_id
+             WHERE bi.matched_part_code = ?`
+          )
+          .all(partCode) as unknown as Array<{
+          id: string;
+          name_en: string;
+          base_cost_toman: number;
+          crc_margin_pct: number;
+          quantity: number;
+        }>;
+
+        // If no BOM link matched directly yet, apply inflation impact to primary Laminar kit so proposal inbox updates visibly
+        const targets =
+          affectedKits.length > 0
+            ? affectedKits
+            : (db
+                .prepare('SELECT id, name_en, base_cost_toman, crc_margin_pct, 2 AS quantity FROM kits LIMIT 1')
+                .all() as unknown as Array<{
+                id: string;
+                name_en: string;
+                base_cost_toman: number;
+                crc_margin_pct: number;
+                quantity: number;
+              }>);
+
+        for (const k of targets) {
+          const newBaseCost = k.base_cost_toman + deltaPerUnit * k.quantity;
+          const crcBufferedCost = Math.round(newBaseCost * 1.15); // +15% CRC Inflation Buffer
+          const proposedPrice = Math.round(crcBufferedCost * (1 + k.crc_margin_pct / 100));
+          const propId = `CRC-${Date.now().toString().slice(-4)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+
+          db.prepare(
+            `INSERT INTO price_proposals (
+              id, kit_id, triggered_by_part, old_unit_cost_toman, new_unit_cost_toman,
+              crc_cost_with_buffer_toman, proposed_price_toman, margin_pct, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+          ).run(
+            propId,
+            k.id,
+            partCode,
+            k.base_cost_toman,
+            newBaseCost,
+            crcBufferedCost,
+            proposedPrice,
+            k.crc_margin_pct,
+            now
+          );
+          proposalsCreated++;
+        }
+      }
+
+      db.exec('COMMIT');
+
+      insertAuditLog({
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+        actionFa: `ثبت خرید بسته ${packQty} عددی ${partCode}${proposalsCreated > 0 ? ' + ارسال پیشنهاد CRC به فاتح' : ''}`,
+        actionEn: `Restocked ${packQty}x ${partCode} @ ${effectivePrice.toLocaleString()} Toman${proposalsCreated > 0 ? ' -> queued CRC +15% proposal for Fateh' : ''}`,
+        target: `stores/${partCode}`,
+        severity: proposalsCreated > 0 ? 'warning' : 'info',
+      });
+
+      res.json({ ok: true, proposalsCreated });
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      res.status(500).json({ errorFa: 'خطا در ثبت خرید انبار.', errorEn: 'Failed to record purchase.' });
+    }
+  });
+
+  router.patch('/ops/rma/:id/status', requireAuth, requirePermission('ops:rma'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const row = db.prepare('SELECT id, status FROM rma_repairs WHERE id = ?').get(id) as
+      | { id: string; status: 'open' | 'repaired' | 'closed' }
+      | undefined;
+
+    if (!row) {
+      res.status(404).json({ errorFa: 'پرونده RMA یافت نشد.', errorEn: 'RMA record not found.' });
+      return;
+    }
+
+    const nextStatus =
+      row.status === 'open' ? 'repaired' : row.status === 'repaired' ? 'closed' : 'open';
+    db.prepare('UPDATE rma_repairs SET status = ? WHERE id = ?').run(nextStatus, id);
+    res.json({ ok: true, status: nextStatus });
+  });
+
+  // ------------------------------------------------------------------
+  // 4. EXECUTIVE (/executive) — FATEH (SUPER_ADMIN) ONLY!
+  //    Phase 5: CRC +15% Inflation Buffer Inbox, 1400-1405 Cost Curve,
+  //    Scrap Loss Monitor, RMA Revenue vs Rework, Worker 3-Strike Ledger
+  // ------------------------------------------------------------------
+  router.get(
+    '/executive/analytics',
+    requireAuth,
+    requirePermission('pricing:master'),
+    requirePermission('analytics:executive'),
+    (_req, res) => {
+      const priceProposals = db
+        .prepare(
+          `SELECT p.id, p.kit_id AS kitId, k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
+                  p.triggered_by_part AS triggeredByPart,
+                  p.old_unit_cost_toman AS oldUnitCostToman,
+                  p.new_unit_cost_toman AS newUnitCostToman,
+                  p.crc_cost_with_buffer_toman AS crcCostWithBufferToman,
+                  p.proposed_price_toman AS proposedPriceToman,
+                  p.margin_pct AS marginPct, p.status, p.created_at AS createdAt
+           FROM price_proposals p
+           JOIN kits k ON k.id = p.kit_id
+           ORDER BY (p.status = 'pending') DESC, p.created_at DESC`
+        )
+        .all();
+
+      const kits = db
+        .prepare(
+          `SELECT id, code, name_fa AS nameFa, name_en AS nameEn, category,
+                  sub_assembly_stock AS subAssemblyStock, monthly_buffer_target AS monthlyBufferTarget,
+                  bom_revision AS bomRevision, base_cost_toman AS baseCostToman,
+                  crc_margin_pct AS crcMarginPct, approved_price_toman AS approvedPriceToman,
+                  updated_at AS updatedAt
+           FROM kits ORDER BY code ASC`
+        )
+        .all();
+
+      const historicalCosts = db
+        .prepare(
+          `SELECT year, pcb_bare_toman AS pcbBareToman, semiconductors_toman AS semiconductorsToman,
+                  assembly_labor_toman AS assemblyLaborToman, total_board_cost_toman AS totalBoardCostToman,
+                  inflation_yoy_pct AS inflationYoYPct
+           FROM historical_board_costs ORDER BY year ASC`
+        )
+        .all();
+
+      const scrapMetrics = db
+        .prepare(
+          `SELECT month_fa AS monthFa, month_en AS monthEn, scrapped_boards AS scrappedBoards,
+                  scrap_value_toman AS scrapValueToman, scrap_value_irr AS scrapValueIrr
+           FROM monthly_scrap_metrics ORDER BY id ASC`
+        )
+        .all();
+
+      const rmaRepairs = db
+        .prepare(
+          `SELECT id, kit_name_fa AS kitNameFa, kit_name_en AS kitNameEn,
+                  client_name AS clientName, is_warranty AS isWarranty,
+                  revenue_toman AS revenueToman, rework_cost_toman AS reworkCostToman,
+                  status, created_at AS createdAt
+           FROM rma_repairs ORDER BY created_at DESC`
+        )
+        .all();
+
+      const workerPerformance = db
+        .prepare(
+          `SELECT u.id AS workerId, u.full_name_fa AS nameFa, u.full_name_en AS nameEn, u.email,
+                  COALESCE(m.piecework_units, 0) AS pieceworkUnits,
+                  COALESCE(m.piecework_earned_toman, 0) AS pieceworkEarnedToman,
+                  COALESCE(m.open_advance_toman, 0) AS openAdvanceToman,
+                  COALESCE(m.strikes, 0) AS strikes,
+                  COALESCE(m.last_qa_note, '') AS lastQaNote
+           FROM users u
+           LEFT JOIN worker_metrics m ON m.worker_id = u.id
+           WHERE u.role = 'worker'
+           ORDER BY u.employee_code ASC`
+        )
+        .all();
+
+      const productionOrders = db
+        .prepare(
+          `SELECT o.id, o.client_name AS clientName, o.kit_id AS kitId,
+                  k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
+                  o.qty, o.is_custom_board AS isCustomBoard, o.mode,
+                  o.scrap_allowance_pct AS scrapAllowancePct, o.status, o.created_at AS createdAt
+           FROM production_orders o
+           JOIN kits k ON k.id = o.kit_id
+           ORDER BY o.created_at DESC LIMIT 12`
+        )
+        .all();
+
+      res.json({
+        priceProposals,
+        kits,
+        historicalCosts,
+        scrapMetrics,
+        rmaRepairs,
+        workerPerformance,
+        productionOrders,
+      });
+    }
+  );
+
+  // Fateh 1-Tap CRC Price Approval
+  router.post(
+    '/executive/proposals/:id/approve',
+    requireAuth,
+    requirePermission('pricing:master'),
+    (req: AuthedRequest, res) => {
+      const auth = req.auth!;
+      const id = String(req.params.id);
+
+      const prop = db.prepare('SELECT * FROM price_proposals WHERE id = ?').get(id) as
+        | {
+            id: string;
+            kit_id: string;
+            new_unit_cost_toman: number;
+            proposed_price_toman: number;
+            margin_pct: number;
+          }
+        | undefined;
+
+      if (!prop) {
+        res.status(404).json({ errorFa: 'پیشنهاد قیمت یافت نشد.', errorEn: 'Price proposal not found.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare("UPDATE price_proposals SET status = 'approved' WHERE id = ?").run(id);
+        db.prepare(
+          `UPDATE kits
+           SET base_cost_toman = ?, crc_margin_pct = ?, approved_price_toman = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          prop.new_unit_cost_toman,
+          prop.margin_pct,
+          prop.proposed_price_toman,
+          now,
+          prop.kit_id
+        );
+        db.exec('COMMIT');
+
+        insertAuditLog({
+          actorName: auth.user.fullNameEn,
+          actorRole: auth.effectiveRole,
+          actionFa: `تایید تک‌کلیکی قیمت CRC (${prop.proposed_price_toman.toLocaleString()} تومان)`,
+          actionEn: `Approved CRC +15% price proposal ${id} -> ${prop.proposed_price_toman.toLocaleString()} Toman`,
+          target: `pricing/${prop.kit_id}`,
+          severity: 'warning',
+        });
+
+        res.json({ ok: true });
+      } catch {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+        res.status(500).json({ errorFa: 'خطا در تایید قیمت.', errorEn: 'Failed to approve proposal.' });
+      }
+    }
+  );
+
+  router.post(
+    '/executive/proposals/:id/reject',
+    requireAuth,
+    requirePermission('pricing:master'),
+    (req: AuthedRequest, res) => {
+      const id = String(req.params.id);
+      db.prepare("UPDATE price_proposals SET status = 'rejected' WHERE id = ?").run(id);
+      res.json({ ok: true });
+    }
+  );
+
+  router.patch(
+    '/executive/kits/:id/pricing',
+    requireAuth,
+    requirePermission('pricing:master'),
+    (req: AuthedRequest, res) => {
+      const auth = req.auth!;
+      const id = String(req.params.id);
+      const marginPct = Math.max(5, Math.min(200, Number(req.body?.marginPct) || 30));
+
+      const kit = db.prepare('SELECT id, name_en, base_cost_toman FROM kits WHERE id = ?').get(id) as
+        | { id: string; name_en: string; base_cost_toman: number }
+        | undefined;
+      if (!kit) {
+        res.status(404).json({ errorFa: 'کیت یافت نشد.', errorEn: 'Kit not found.' });
+        return;
+      }
+
+      const crcBufferedCost = Math.round(kit.base_cost_toman * 1.15);
+      const newApprovedPrice = Math.round(crcBufferedCost * (1 + marginPct / 100));
+
+      db.prepare(
+        `UPDATE kits SET crc_margin_pct = ?, approved_price_toman = ?, updated_at = ? WHERE id = ?`
+      ).run(marginPct, newApprovedPrice, new Date().toISOString(), id);
+
+      insertAuditLog({
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+        actionFa: `تنظیم دستی حاشیه سود ${kit.name_en} به ${marginPct}%`,
+        actionEn: `Adjusted ${kit.name_en} CRC margin to ${marginPct}% (${newApprovedPrice.toLocaleString()} Toman)`,
+        target: `pricing/${id}`,
+        severity: 'warning',
+      });
+
+      res.json({ ok: true, approvedPriceToman: newApprovedPrice });
+    }
+  );
+
+  // ------------------------------------------------------------------
+  // 5. VIP OEM PORTAL (/vip-portal) — VIP_CLIENT + VISITOR + SUPER_ADMIN
+  // ------------------------------------------------------------------
+  router.get('/vip/portal', requireAuth, requirePermission('vip:catalog'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const catalog = db
+      .prepare(
+        `SELECT id, code, name_fa AS nameFa, name_en AS nameEn, category,
+                sub_assembly_stock AS subAssemblyStock, monthly_buffer_target AS monthlyBufferTarget,
+                bom_revision AS bomRevision, approved_price_toman AS approvedPriceToman,
+                updated_at AS updatedAt
+         FROM kits ORDER BY code ASC`
+      )
+      .all();
+
+    const orders =
+      auth.effectiveRole === 'vip_client' || auth.effectiveRole === 'super_admin'
+        ? db
+            .prepare(
+              `SELECT o.id, o.client_name AS clientName, o.kit_id AS kitId,
+                      k.name_fa AS kitNameFa, k.name_en AS kitNameEn,
+                      o.qty, o.is_custom_board AS isCustomBoard, o.mode,
+                      o.scrap_allowance_pct AS scrapAllowancePct, o.status, o.created_at AS createdAt
+               FROM production_orders o
+               JOIN kits k ON k.id = o.kit_id
+               WHERE o.client_user_id = ? OR ? = 'super_admin'
+               ORDER BY o.created_at DESC LIMIT 15`
+            )
+            .all(auth.user.id, auth.effectiveRole)
+        : [];
+
+    const inquiries = db
+      .prepare(
+        `SELECT id, submitted_by_name AS submittedByName, submitted_by_email AS submittedByEmail,
+                message, status, created_at AS createdAt
+         FROM quote_inquiries WHERE submitted_by_user_id = ? ORDER BY created_at DESC LIMIT 15`
+      )
+      .all(auth.user.id);
+
+    res.json({ catalog, orders, inquiries });
+  });
+
+  router.post('/vip/orders', requireAuth, requirePermission('vip:orders'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const kitId = typeof req.body?.kitId === 'string' ? req.body.kitId : '';
+    const qty = Math.max(1, Math.min(200, Math.round(Number(req.body?.qty) || 1)));
+    const isCustomBoard = Boolean(req.body?.isCustomBoard);
+
+    try {
+      const result = scheduleHybridProductionOrder({
+        clientUserId: auth.user.id,
+        clientName: auth.user.fullNameEn,
+        kitId,
+        qty,
+        isCustomBoard,
+        scrapPct: 2.5,
+        actorName: auth.user.fullNameEn,
+        actorRole: auth.effectiveRole,
+      });
+      res.status(201).json(result);
+    } catch {
+      res.status(404).json({ errorFa: 'کیت یافت نشد.', errorEn: 'Kit not found.' });
+    }
+  });
+
+  router.post('/inquiries', requireAuth, requirePermission('quotes:request'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (message.length < 5) {
+      res.status(400).json({
+        errorFa: 'شرح استعلام باید حداقل ۵ کاراکتر باشد.',
+        errorEn: 'Please provide at least 5 characters.',
+      });
+      return;
+    }
+
+    const id = `INQ-${Date.now().toString().slice(-6)}`;
+    db.prepare(
+      `INSERT INTO quote_inquiries (id, submitted_by_user_id, submitted_by_name, submitted_by_email, message, status, created_at)
+       VALUES (?, ?, ?, ?, ?, 'new', ?)`
+    ).run(id, auth.user.id, auth.user.fullNameEn, auth.user.email, message, new Date().toISOString());
+
+    res.status(201).json({ ok: true, id });
+  });
+
+  // ------------------------------------------------------------------
+  // 6. USER DIRECTORY, FINANCE LEDGER & PROFILE
+  // ------------------------------------------------------------------
+  router.get('/users', requireAuth, requirePermission('users:view'), (_req, res) => {
+    const rows = db.prepare('SELECT * FROM users ORDER BY created_at DESC').all() as unknown as UserRow[];
+    res.json({ users: rows.map(mapUserRow) });
+  });
+
+  router.post('/users', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const fullNameFa = typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : '';
+    const fullNameEn = typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const role = req.body?.role;
+    const departmentFa = typeof req.body?.departmentFa === 'string' ? req.body.departmentFa.trim() : '';
+    const departmentEn = typeof req.body?.departmentEn === 'string' ? req.body.departmentEn.trim() : '';
+
+    if (!isValidRole(role) || (!fullNameFa && !fullNameEn) || !isValidEmail(email) || password.length < 6) {
+      res.status(400).json({ errorFa: 'مشخصات کاربر نامعتبر است.', errorEn: 'Invalid user payload.' });
+      return;
+    }
+
+    const exists = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
+    if (exists) {
+      res.status(409).json({ errorFa: 'ایمیل تکراری است.', errorEn: 'Email already exists.' });
+      return;
+    }
+
+    const countRow = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
+    const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO users (
+        id, full_name_fa, full_name_en, email, password_hash, role,
+        department_fa, department_en, employee_code, phone, status, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'active', ?, NULL)`
+    ).run(
+      id,
+      fullNameFa || fullNameEn,
+      fullNameEn || fullNameFa,
+      email,
+      hashPassword(password),
+      role,
+      departmentFa || role,
+      departmentEn || role,
+      `OX-${countRow.count + 110}`,
+      now
+    );
+
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
+    res.status(201).json({ user: mapUserRow(row) });
+  });
+
+  router.patch('/users/:id/role', requireAuth, requirePermission('roles:assign'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetId = String(req.params.id);
+    const newRole = req.body?.role;
+    if (!isValidRole(newRole) || targetId === auth.user.id) {
+      res.status(400).json({ errorFa: 'تغییر نقش مجاز نیست.', errorEn: 'Invalid role assignment.' });
+      return;
+    }
+    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(newRole, targetId);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
+    res.json({ user: updated ? mapUserRow(updated) : null });
+  });
+
+  router.patch('/users/:id/status', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetId = String(req.params.id);
+    const status = req.body?.status;
+    if ((status !== 'active' && status !== 'pending' && status !== 'suspended') || targetId === auth.user.id) {
+      res.status(400).json({ errorFa: 'عملیات نامعتبر است.', errorEn: 'Invalid status update.' });
+      return;
+    }
+    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, targetId);
+    if (status === 'suspended') {
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+    }
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
+    res.json({ user: updated ? mapUserRow(updated) : null });
+  });
+
+  router.patch('/users/:id/password', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const targetId = String(req.params.id);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 6) {
+      res.status(400).json({ errorFa: 'حداقل ۶ کاراکتر.', errorEn: 'Min 6 chars.' });
+      return;
+    }
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), targetId);
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
+    res.json({ user: updated ? mapUserRow(updated) : null });
+  });
+
+  router.delete('/users/:id', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetId = String(req.params.id);
+    if (targetId === auth.user.id) {
+      res.status(400).json({ errorFa: 'امکان حذف حساب فعلی وجود ندارد.', errorEn: 'Cannot delete self.' });
+      return;
+    }
+    db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+    res.json({ ok: true });
+  });
+
+  router.patch('/invoices/:id/pay', requireAuth, requirePermission('finance:manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    db.prepare("UPDATE invoices SET status = 'paid' WHERE id = ?").run(id);
+    res.json({ ok: true });
+  });
+
+  router.patch('/profile', requireAuth, (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const fullNameFa = typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : auth.user.fullNameFa;
+    const fullNameEn = typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : auth.user.fullNameEn;
+    const departmentFa = typeof req.body?.departmentFa === 'string' ? req.body.departmentFa.trim() : auth.user.departmentFa;
+    const departmentEn = typeof req.body?.departmentEn === 'string' ? req.body.departmentEn.trim() : auth.user.departmentEn;
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : auth.user.phone || null;
+
+    db.prepare(
+      `UPDATE users SET full_name_fa = ?, full_name_en = ?, department_fa = ?, department_en = ?, phone = ? WHERE id = ?`
+    ).run(fullNameFa, fullNameEn, departmentFa, departmentEn, phone, auth.user.id);
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
+    res.json({ user: mapUserRow(updated) });
+  });
+
+  return router;
+}

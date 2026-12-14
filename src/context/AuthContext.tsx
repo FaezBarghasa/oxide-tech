@@ -1,12 +1,35 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { UserAccount, UserRole, AuditLogEntry, AccountStatus } from '../types/auth';
-import { SEED_USERS, ROLES } from '../lib/rbac';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+} from '@simplewebauthn/browser';
+import type {
+  AccountStatus,
+  AppRoute,
+  UserAccount,
+  UserRole,
+  WebAuthnCredentialSummary,
+} from '../types/auth';
+import { ROLES, getRouteForRole, hasPermission } from '../lib/rbac';
+import {
+  clearSyncedTimerEvents,
+  enqueueTimerEvent,
+  getQueuedTimerEvents,
+  type QueuedTimerEvent,
+} from '../lib/timerSyncQueue';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
-const USERS_STORAGE_KEY = 'oxide_tech_users_v1';
-const SESSION_STORAGE_KEY = 'oxide_tech_session_v1';
-const AUDIT_STORAGE_KEY = 'oxide_tech_audit_v1';
+interface PublicRegisterPayload {
+  fullNameFa: string;
+  fullNameEn: string;
+  email: string;
+  password: string;
+  role: 'vip_client' | 'visitor';
+  department?: string;
+}
 
-interface RegisterPayload {
+interface AdminCreateUserPayload {
   fullNameFa: string;
   fullNameEn: string;
   email: string;
@@ -14,374 +37,663 @@ interface RegisterPayload {
   role: UserRole;
   departmentFa?: string;
   departmentEn?: string;
-  phone?: string;
 }
 
-interface AuthResult {
+export interface AuthResult {
   ok: boolean;
+  noPasskey?: boolean;
   errorFa?: string;
   errorEn?: string;
   user?: UserAccount;
+  redirectRoute?: AppRoute;
+}
+
+interface BootstrapStatus {
+  adminClaimRequired: boolean;
+  passcodeConfigured: boolean;
+  loading: boolean;
+}
+
+export interface ApiResponse<T> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  noPasskey?: boolean;
+  errorFa?: string;
+  errorEn?: string;
 }
 
 interface AuthContextValue {
   currentUser: UserAccount | null;
+  effectiveRole: UserRole | null;
+  isAdminPreview: boolean;
+  canSwitchPreviewRole: boolean;
   users: UserAccount[];
-  auditLogs: AuditLogEntry[];
-  loginWithCredentials: (email: string, password: string) => AuthResult;
-  loginAsRole: (role: UserRole) => AuthResult;
-  loginAsVisitor: () => AuthResult;
-  registerAccount: (payload: RegisterPayload, autoSignIn?: boolean) => AuthResult;
-  logout: () => void;
-  updateUserRole: (userId: string, newRole: UserRole) => void;
-  updateUserStatus: (userId: string, status: AccountStatus) => void;
-  deleteUser: (userId: string) => void;
-  updateCurrentProfile: (updates: Partial<Pick<UserAccount, 'fullNameFa' | 'fullNameEn' | 'departmentFa' | 'departmentEn' | 'phone' | 'password'>>) => void;
+  webAuthnSupported: boolean;
+  webAuthnCredentials: WebAuthnCredentialSummary[];
+  bootstrapStatus: BootstrapStatus;
+  authLoading: boolean;
+  isOnline: boolean;
+  pendingTimerCount: number;
+  apiRequest: <T>(url: string, options?: RequestInit) => Promise<ApiResponse<T>>;
+  refreshBootstrapStatus: () => Promise<void>;
+  refreshUsers: () => Promise<void>;
+  refreshWebAuthnCredentials: () => Promise<void>;
+  claimAdminPassword: (password: string) => Promise<AuthResult>;
+  loginWithCredentials: (email: string, password: string) => Promise<AuthResult>;
+  loginWithPasskey: (email: string) => Promise<AuthResult>;
+  registerPasskey: (label?: string) => Promise<AuthResult>;
+  deleteWebAuthnCredential: (id: string) => Promise<void>;
+  loginAsVisitor: () => Promise<AuthResult>;
+  switchAdminPreviewRole: (role: UserRole) => Promise<AuthResult>;
+  registerAccount: (payload: PublicRegisterPayload) => Promise<AuthResult>;
+  createManagedUser: (payload: AdminCreateUserPayload) => Promise<AuthResult>;
+  logout: () => Promise<void>;
+  updateUserRole: (userId: string, newRole: UserRole) => Promise<AuthResult>;
+  updateUserStatus: (userId: string, status: AccountStatus) => Promise<AuthResult>;
+  setUserPassword: (userId: string, password: string) => Promise<AuthResult>;
+  deleteUser: (userId: string) => Promise<AuthResult>;
+  updateCurrentProfile: (
+    updates: Partial<
+      Pick<UserAccount, 'fullNameFa' | 'fullNameEn' | 'departmentFa' | 'departmentEn' | 'phone'>
+    >
+  ) => Promise<AuthResult>;
+  queueAndSyncTimerEvent: (
+    event: Omit<QueuedTimerEvent, 'clientEventId' | 'queuedAt'>
+  ) => Promise<{ synced: boolean; queuedOffline: boolean }>;
+  syncPendingTimers: () => Promise<number>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const INITIAL_AUDIT: AuditLogEntry[] = [
-  {
-    id: 'aud-01',
-    timestamp: '2026-12-14T08:30:00Z',
-    actorName: 'Faez Barghasa',
-    actorRole: 'admin',
-    actionFa: 'تنظیم ماتریس دسترسی ۶ نقشه RBAC',
-    actionEn: 'Initialized 6-role RBAC permission matrix',
-    target: 'system/rbac-core',
-    severity: 'info',
-  },
-  {
-    id: 'aud-02',
-    timestamp: '2026-12-14T07:45:00Z',
-    actorName: 'Monib Mokhtari',
-    actorRole: 'manager',
-    actionFa: 'تایید دستور کار مونتاژ برد هود لامینار #WO-408',
-    actionEn: 'Approved Laminar Hood PCB batch #WO-408',
-    target: 'workorders/WO-408',
-    severity: 'info',
-  },
-  {
-    id: 'aud-03',
-    timestamp: '2026-12-13T16:20:00Z',
-    actorName: 'Maryam Kazemi',
-    actorRole: 'accountant',
-    actionFa: 'ثبت پیش‌فاکتور قرارداد پارس‌مد #INV-2026-094',
-    actionEn: 'Issued OEM invoice #INV-2026-094 for ParsMed',
-    target: 'finance/INV-2026-094',
-    severity: 'info',
-  },
-];
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+interface ServerAuthPayload {
+  token: string;
+  user: UserAccount;
+  effectiveRole: UserRole;
+  isAdminPreview: boolean;
+  redirectPath?: string;
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [users, setUsers] = useState<UserAccount[]>(() => {
-    const stored = loadFromStorage<UserAccount[]>(USERS_STORAGE_KEY, SEED_USERS);
-    return Array.isArray(stored) && stored.length > 0 ? stored : SEED_USERS;
+  // Bearer session token stays strictly in React memory (never written to browser storage)
+  const tokenRef = useRef<string | null>(null);
+  const isOnline = useOnlineStatus();
+  const webAuthnSupported = typeof window !== 'undefined' && browserSupportsWebAuthn();
+
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [effectiveRole, setEffectiveRole] = useState<UserRole | null>(null);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
+
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [webAuthnCredentials, setWebAuthnCredentials] = useState<WebAuthnCredentialSummary[]>([]);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [pendingTimerCount, setPendingTimerCount] = useState<number>(
+    () => getQueuedTimerEvents().length
+  );
+
+  const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatus>({
+    adminClaimRequired: false,
+    passcodeConfigured: false,
+    loading: true,
   });
 
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
-    return loadFromStorage<string | null>(SESSION_STORAGE_KEY, null);
-  });
+  const apiRequestWithToken = useCallback(
+    async <T,>(
+      url: string,
+      options: RequestInit = {},
+      overrideToken?: string | null
+    ): Promise<ApiResponse<T>> => {
+      const headers = new Headers(options.headers);
+      if (!headers.has('Content-Type') && options.body) {
+        headers.set('Content-Type', 'application/json');
+      }
+      const token = overrideToken ?? tokenRef.current;
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
 
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
-    return loadFromStorage<AuditLogEntry[]>(AUDIT_STORAGE_KEY, INITIAL_AUDIT);
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch {
-      // ignore quota errors
-    }
-  }, [users]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(currentUserId));
-    } catch {
-      // ignore quota errors
-    }
-  }, [currentUserId]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(auditLogs.slice(0, 60)));
-    } catch {
-      // ignore quota errors
-    }
-  }, [auditLogs]);
-
-  const currentUser = users.find((u) => u.id === currentUserId) || null;
-
-  const appendAudit = useCallback(
-    (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
-      const next: AuditLogEntry = {
-        ...entry,
-        id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: new Date().toISOString(),
-      };
-      setAuditLogs((prev) => [next, ...prev].slice(0, 60));
+      try {
+        const res = await fetch(url, { ...options, headers });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            ok: false,
+            status: res.status,
+            noPasskey: Boolean(json.noPasskey),
+            errorFa: json.errorFa || 'خطا در ارتباط با سرور',
+            errorEn: json.errorEn || 'Server request failed',
+          };
+        }
+        return { ok: true, status: res.status, data: json as T };
+      } catch {
+        return {
+          ok: false,
+          status: 0,
+          errorFa: 'عدم دسترسی به سرور SQLite یا شبکه قطع است.',
+          errorEn: 'Network offline or backend server unreachable.',
+        };
+      }
     },
     []
   );
 
+  const apiRequest = useCallback(
+    <T,>(url: string, options: RequestInit = {}) => apiRequestWithToken<T>(url, options),
+    [apiRequestWithToken]
+  );
+
+  const refreshBootstrapStatus = useCallback(async () => {
+    const res = await apiRequestWithToken<{
+      adminClaimRequired: boolean;
+      passcodeConfigured: boolean;
+    }>('/api/auth/bootstrap-status', { method: 'GET' });
+    if (res.ok && res.data) {
+      setBootstrapStatus({
+        adminClaimRequired: res.data.adminClaimRequired,
+        passcodeConfigured: res.data.passcodeConfigured,
+        loading: false,
+      });
+    } else {
+      setBootstrapStatus((prev) => ({ ...prev, loading: false }));
+    }
+  }, [apiRequestWithToken]);
+
+  const refreshUsers = useCallback(
+    async (roleOverride?: UserRole | null, tokenOverride?: string | null) => {
+      const activeRole = roleOverride ?? effectiveRole;
+      if (!activeRole || !hasPermission(activeRole, 'users:view')) {
+        setUsers([]);
+        return;
+      }
+      const res = await apiRequestWithToken<{ users: UserAccount[] }>(
+        '/api/users',
+        { method: 'GET' },
+        tokenOverride
+      );
+      if (res.ok && res.data) {
+        setUsers(res.data.users);
+      }
+    },
+    [apiRequestWithToken, effectiveRole]
+  );
+
+  const refreshWebAuthnCredentials = useCallback(
+    async (tokenOverride?: string | null) => {
+      if (!(tokenOverride ?? tokenRef.current)) {
+        setWebAuthnCredentials([]);
+        return;
+      }
+      const res = await apiRequestWithToken<{ credentials: WebAuthnCredentialSummary[] }>(
+        '/api/webauthn/credentials',
+        { method: 'GET' },
+        tokenOverride
+      );
+      if (res.ok && res.data) {
+        setWebAuthnCredentials(res.data.credentials);
+      }
+    },
+    [apiRequestWithToken]
+  );
+
+  const syncPendingTimers = useCallback(async (): Promise<number> => {
+    const queued = getQueuedTimerEvents();
+    setPendingTimerCount(queued.length);
+    if (!queued.length || !tokenRef.current) return 0;
+
+    const res = await apiRequestWithToken<{ ok: boolean; syncedIds: string[] }>(
+      '/api/workshop/timers/sync',
+      {
+        method: 'POST',
+        body: JSON.stringify({ events: queued }),
+      }
+    );
+
+    if (res.ok && res.data?.syncedIds) {
+      const remaining = clearSyncedTimerEvents(res.data.syncedIds);
+      setPendingTimerCount(remaining.length);
+      return res.data.syncedIds.length;
+    }
+    return 0;
+  }, [apiRequestWithToken]);
+
+  const queueAndSyncTimerEvent = useCallback(
+    async (event: Omit<QueuedTimerEvent, 'clientEventId' | 'queuedAt'>) => {
+      const queuedEvent: QueuedTimerEvent = {
+        ...event,
+        clientEventId: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        queuedAt: new Date().toISOString(),
+      };
+      const updatedQueue = enqueueTimerEvent(queuedEvent);
+      setPendingTimerCount(updatedQueue.length);
+
+      if (!navigator.onLine || !tokenRef.current) {
+        return { synced: false, queuedOffline: true };
+      }
+
+      const syncedCount = await syncPendingTimers();
+      return {
+        synced: syncedCount > 0,
+        queuedOffline: syncedCount === 0,
+      };
+    },
+    [syncPendingTimers]
+  );
+
+  const applySession = useCallback(
+    async (payload: ServerAuthPayload): Promise<AppRoute> => {
+      tokenRef.current = payload.token;
+      setCurrentUser(payload.user);
+      setEffectiveRole(payload.effectiveRole);
+      setIsAdminPreview(payload.isAdminPreview);
+      await Promise.all([
+        refreshUsers(payload.effectiveRole, payload.token),
+        refreshWebAuthnCredentials(payload.token),
+      ]);
+      if (navigator.onLine) {
+        void syncPendingTimers();
+      }
+      return getRouteForRole(payload.effectiveRole);
+    },
+    [refreshUsers, refreshWebAuthnCredentials, syncPendingTimers]
+  );
+
+  useEffect(() => {
+    refreshBootstrapStatus();
+  }, [refreshBootstrapStatus]);
+
+  useEffect(() => {
+    if (isOnline && currentUser && pendingTimerCount > 0) {
+      void syncPendingTimers();
+    }
+  }, [isOnline, currentUser, pendingTimerCount, syncPendingTimers]);
+
+  const claimAdminPassword = useCallback(
+    async (password: string): Promise<AuthResult> => {
+      setAuthLoading(true);
+      try {
+        const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/bootstrap-admin', {
+          method: 'POST',
+          body: JSON.stringify({ password }),
+        });
+        if (!res.ok || !res.data) {
+          return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+        }
+        const redirectRoute = await applySession(res.data);
+        await refreshBootstrapStatus();
+        return { ok: true, user: res.data.user, redirectRoute };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [apiRequestWithToken, applySession, refreshBootstrapStatus]
+  );
+
   const loginWithCredentials = useCallback(
-    (email: string, password: string): AuthResult => {
-      const normalized = email.trim().toLowerCase();
-      const matched = users.find((u) => u.email.toLowerCase() === normalized);
-
-      if (!matched || matched.password !== password) {
-        return {
-          ok: false,
-          errorFa: 'ایمیل یا رمز عبور نامعتبر است.',
-          errorEn: 'Invalid email address or password.',
-        };
+    async (email: string, password: string): Promise<AuthResult> => {
+      setAuthLoading(true);
+      try {
+        const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        if (!res.ok || !res.data) {
+          return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+        }
+        const redirectRoute = await applySession(res.data);
+        return { ok: true, user: res.data.user, redirectRoute };
+      } finally {
+        setAuthLoading(false);
       }
-
-      if (matched.status === 'suspended') {
-        return {
-          ok: false,
-          errorFa: 'این حساب کاربری توسط مدیر سیستم مسدود شده است.',
-          errorEn: 'This account has been suspended by an administrator.',
-        };
-      }
-
-      const now = new Date().toISOString();
-      setUsers((prev) =>
-        prev.map((u) => (u.id === matched.id ? { ...u, lastLoginAt: now } : u))
-      );
-      setCurrentUserId(matched.id);
-      appendAudit({
-        actorName: matched.fullNameEn,
-        actorRole: matched.role,
-        actionFa: `ورود موفق با نقش ${ROLES[matched.role].shortFa}`,
-        actionEn: `Signed in as ${ROLES[matched.role].titleEn}`,
-        target: matched.email,
-        severity: 'info',
-      });
-      return { ok: true, user: matched };
     },
-    [users, appendAudit]
+    [apiRequestWithToken, applySession]
   );
 
-  const loginAsRole = useCallback(
-    (role: UserRole): AuthResult => {
-      const matched = users.find((u) => u.role === role && u.status === 'active');
-      if (!matched) {
+  const loginWithPasskey = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      if (!webAuthnSupported) {
         return {
           ok: false,
-          errorFa: 'حساب فعالی برای این نقش یافت نشد.',
-          errorEn: 'No active account found for this role.',
+          errorFa: 'مرورگر یا دستگاه فعلی از احراز هویت بیومتریک WebAuthn پشتیبانی نمی‌کند.',
+          errorEn: 'WebAuthn biometric authentication is not supported in this browser.',
         };
       }
-      const now = new Date().toISOString();
-      setUsers((prev) =>
-        prev.map((u) => (u.id === matched.id ? { ...u, lastLoginAt: now } : u))
-      );
-      setCurrentUserId(matched.id);
-      appendAudit({
-        actorName: matched.fullNameEn,
-        actorRole: matched.role,
-        actionFa: `ورود سریع به محیط نقش ${ROLES[matched.role].shortFa}`,
-        actionEn: `Quick access sign-in as ${ROLES[matched.role].titleEn}`,
-        target: matched.email,
-        severity: 'info',
-      });
-      return { ok: true, user: matched };
+      setAuthLoading(true);
+      try {
+        const optRes = await apiRequestWithToken<{
+          challengeId: string;
+          options: Parameters<typeof startAuthentication>[0]['optionsJSON'];
+        }>('/api/webauthn/authenticate/options', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+
+        if (!optRes.ok || !optRes.data) {
+          return {
+            ok: false,
+            noPasskey: optRes.noPasskey,
+            errorFa: optRes.errorFa,
+            errorEn: optRes.errorEn,
+          };
+        }
+
+        const assertion = await startAuthentication({ optionsJSON: optRes.data.options });
+
+        const verifyRes = await apiRequestWithToken<ServerAuthPayload>(
+          '/api/webauthn/authenticate/verify',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              challengeId: optRes.data.challengeId,
+              response: assertion,
+            }),
+          }
+        );
+
+        if (!verifyRes.ok || !verifyRes.data) {
+          return {
+            ok: false,
+            errorFa: verifyRes.errorFa,
+            errorEn: verifyRes.errorEn,
+          };
+        }
+
+        const redirectRoute = await applySession(verifyRes.data);
+        return { ok: true, user: verifyRes.data.user, redirectRoute };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Biometric prompt cancelled';
+        return {
+          ok: false,
+          errorFa: `فرآیند اثر انگشت / FaceID لغو شد یا با خطا مواجه گردید (${msg}).`,
+          errorEn: `Biometric verification cancelled or failed: ${msg}`,
+        };
+      } finally {
+        setAuthLoading(false);
+      }
     },
-    [users, appendAudit]
+    [apiRequestWithToken, applySession, webAuthnSupported]
   );
 
-  const loginAsVisitor = useCallback((): AuthResult => {
-    return loginAsRole('visitor');
-  }, [loginAsRole]);
+  const registerPasskey = useCallback(
+    async (label = 'Phone Biometric (Fingerprint / FaceID)'): Promise<AuthResult> => {
+      if (!webAuthnSupported) {
+        return {
+          ok: false,
+          errorFa: 'این مرورگر از ثبت کلید بیومتریک WebAuthn پشتیبانی نمی‌کند.',
+          errorEn: 'WebAuthn passkey enrollment is not supported on this device.',
+        };
+      }
+      setAuthLoading(true);
+      try {
+        const optRes = await apiRequestWithToken<{
+          challengeId: string;
+          options: Parameters<typeof startRegistration>[0]['optionsJSON'];
+        }>('/api/webauthn/register/options', {
+          method: 'POST',
+        });
+
+        if (!optRes.ok || !optRes.data) {
+          return { ok: false, errorFa: optRes.errorFa, errorEn: optRes.errorEn };
+        }
+
+        const attestation = await startRegistration({ optionsJSON: optRes.data.options });
+
+        const verifyRes = await apiRequestWithToken<{ verified: boolean; user: UserAccount }>(
+          '/api/webauthn/register/verify',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              challengeId: optRes.data.challengeId,
+              label,
+              response: attestation,
+            }),
+          }
+        );
+
+        if (!verifyRes.ok || !verifyRes.data) {
+          return { ok: false, errorFa: verifyRes.errorFa, errorEn: verifyRes.errorEn };
+        }
+
+        setCurrentUser(verifyRes.data.user);
+        await refreshWebAuthnCredentials();
+        return { ok: true, user: verifyRes.data.user };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Passkey registration cancelled';
+        return {
+          ok: false,
+          errorFa: `ثبت اثر انگشت / FaceID تکمیل نشد (${msg}).`,
+          errorEn: `Biometric enrollment failed: ${msg}`,
+        };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [apiRequestWithToken, refreshWebAuthnCredentials, webAuthnSupported]
+  );
+
+  const deleteWebAuthnCredential = useCallback(
+    async (id: string) => {
+      await apiRequestWithToken(`/api/webauthn/credentials/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshWebAuthnCredentials();
+    },
+    [apiRequestWithToken, refreshWebAuthnCredentials]
+  );
+
+  const loginAsVisitor = useCallback(async (): Promise<AuthResult> => {
+    setAuthLoading(true);
+    try {
+      const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/visitor', {
+        method: 'POST',
+      });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      const redirectRoute = await applySession(res.data);
+      return { ok: true, user: res.data.user, redirectRoute };
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [apiRequestWithToken, applySession]);
+
+  const switchAdminPreviewRole = useCallback(
+    async (role: UserRole): Promise<AuthResult> => {
+      setAuthLoading(true);
+      try {
+        const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/preview-role', {
+          method: 'POST',
+          body: JSON.stringify({ role }),
+        });
+        if (!res.ok || !res.data) {
+          return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+        }
+        const redirectRoute = await applySession(res.data);
+        return { ok: true, user: res.data.user, redirectRoute };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [apiRequestWithToken, applySession]
+  );
 
   const registerAccount = useCallback(
-    (payload: RegisterPayload, autoSignIn = true): AuthResult => {
-      const normalizedEmail = payload.email.trim().toLowerCase();
-      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-        return {
-          ok: false,
-          errorFa: 'لطفاً یک نشانی ایمیل معتبر وارد کنید.',
-          errorEn: 'Please enter a valid email address.',
-        };
+    async (payload: PublicRegisterPayload): Promise<AuthResult> => {
+      setAuthLoading(true);
+      try {
+        const res = await apiRequestWithToken<ServerAuthPayload>('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok || !res.data) {
+          return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+        }
+        const redirectRoute = await applySession(res.data);
+        return { ok: true, user: res.data.user, redirectRoute };
+      } finally {
+        setAuthLoading(false);
       }
-      if (payload.password.length < 6) {
-        return {
-          ok: false,
-          errorFa: 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
-          errorEn: 'Password must be at least 6 characters.',
-        };
-      }
-      if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-        return {
-          ok: false,
-          errorFa: 'کاربری با این ایمیل از قبل ثبت شده است.',
-          errorEn: 'An account with this email already exists.',
-        };
-      }
-
-      const roleDef = ROLES[payload.role];
-      const prefixMap: Record<UserRole, string> = {
-        admin: 'OX-ADM',
-        manager: 'OX-MGR',
-        accountant: 'OX-FIN',
-        worker: 'OX-LAB',
-        client: 'CL',
-        visitor: 'GS',
-      };
-
-      const newUser: UserAccount = {
-        id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        fullNameFa: payload.fullNameFa.trim() || payload.fullNameEn.trim(),
-        fullNameEn: payload.fullNameEn.trim() || payload.fullNameFa.trim(),
-        email: normalizedEmail,
-        password: payload.password,
-        role: payload.role,
-        departmentFa: payload.departmentFa?.trim() || roleDef.titleFa,
-        departmentEn: payload.departmentEn?.trim() || roleDef.titleEn,
-        employeeCode: `${prefixMap[payload.role]}-${String(users.length + 101).slice(-3)}`,
-        phone: payload.phone?.trim(),
-        status: 'active',
-        createdAt: new Date().toISOString(),
-        lastLoginAt: autoSignIn ? new Date().toISOString() : undefined,
-      };
-
-      setUsers((prev) => [newUser, ...prev]);
-      if (autoSignIn) {
-        setCurrentUserId(newUser.id);
-      }
-      appendAudit({
-        actorName: currentUser?.fullNameEn || newUser.fullNameEn,
-        actorRole: currentUser?.role || newUser.role,
-        actionFa: `ایجاد حساب جدید با نقش ${roleDef.shortFa}`,
-        actionEn: `Registered new ${roleDef.titleEn} account`,
-        target: newUser.email,
-        severity: newUser.role === 'admin' ? 'warning' : 'info',
-      });
-      return { ok: true, user: newUser };
     },
-    [users, currentUser, appendAudit]
+    [apiRequestWithToken, applySession]
   );
 
-  const logout = useCallback(() => {
-    if (currentUser) {
-      appendAudit({
-        actorName: currentUser.fullNameEn,
-        actorRole: currentUser.role,
-        actionFa: 'خروج امن از پرتال',
-        actionEn: 'Signed out of workspace session',
-        target: currentUser.email,
-        severity: 'info',
+  const createManagedUser = useCallback(
+    async (payload: AdminCreateUserPayload): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>('/api/users', {
+        method: 'POST',
+        body: JSON.stringify(payload),
       });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true, user: res.data.user };
+    },
+    [apiRequestWithToken, refreshUsers]
+  );
+
+  const logout = useCallback(async () => {
+    if (tokenRef.current) {
+      await apiRequestWithToken('/api/auth/logout', { method: 'POST' });
     }
-    setCurrentUserId(null);
-  }, [currentUser, appendAudit]);
+    tokenRef.current = null;
+    setCurrentUser(null);
+    setEffectiveRole(null);
+    setIsAdminPreview(false);
+    setUsers([]);
+    setWebAuthnCredentials([]);
+  }, [apiRequestWithToken]);
 
   const updateUserRole = useCallback(
-    (userId: string, newRole: UserRole) => {
-      const target = users.find((u) => u.id === userId);
-      if (!target || target.role === newRole) return;
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
-      appendAudit({
-        actorName: currentUser?.fullNameEn || 'System',
-        actorRole: currentUser?.role || 'admin',
-        actionFa: `تغییر نقش ${target.fullNameFa} به ${ROLES[newRole].shortFa}`,
-        actionEn: `Changed role of ${target.fullNameEn} to ${ROLES[newRole].titleEn}`,
-        target: target.email,
-        severity: newRole === 'admin' ? 'critical' : 'warning',
+    async (userId: string, newRole: UserRole): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>(`/api/users/${userId}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: newRole }),
       });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true, user: res.data.user };
     },
-    [users, currentUser, appendAudit]
+    [apiRequestWithToken, refreshUsers]
   );
 
   const updateUserStatus = useCallback(
-    (userId: string, status: AccountStatus) => {
-      const target = users.find((u) => u.id === userId);
-      if (!target) return;
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status } : u)));
-      appendAudit({
-        actorName: currentUser?.fullNameEn || 'System',
-        actorRole: currentUser?.role || 'admin',
-        actionFa: `تغییر وضعیت حساب ${target.fullNameFa} به ${status}`,
-        actionEn: `Updated account status of ${target.fullNameEn} to ${status}`,
-        target: target.email,
-        severity: status === 'suspended' ? 'warning' : 'info',
+    async (userId: string, status: AccountStatus): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>(`/api/users/${userId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
       });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true, user: res.data.user };
     },
-    [users, currentUser, appendAudit]
+    [apiRequestWithToken, refreshUsers]
+  );
+
+  const setUserPassword = useCallback(
+    async (userId: string, password: string): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>(
+        `/api/users/${userId}/password`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ password }),
+        }
+      );
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true, user: res.data.user };
+    },
+    [apiRequestWithToken, refreshUsers]
   );
 
   const deleteUser = useCallback(
-    (userId: string) => {
-      const target = users.find((u) => u.id === userId);
-      if (!target || target.id === currentUserId) return;
-      setUsers((prev) => prev.filter((u) => u.id !== userId));
-      appendAudit({
-        actorName: currentUser?.fullNameEn || 'System',
-        actorRole: currentUser?.role || 'admin',
-        actionFa: `حذف حساب کاربری ${target.fullNameFa}`,
-        actionEn: `Removed account ${target.fullNameEn}`,
-        target: target.email,
-        severity: 'critical',
+    async (userId: string): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ ok: boolean }>(`/api/users/${userId}`, {
+        method: 'DELETE',
       });
+      if (!res.ok) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
+      }
+      await refreshUsers();
+      return { ok: true };
     },
-    [users, currentUser, currentUserId, appendAudit]
+    [apiRequestWithToken, refreshUsers]
   );
 
   const updateCurrentProfile = useCallback(
-    (
+    async (
       updates: Partial<
-        Pick<
-          UserAccount,
-          'fullNameFa' | 'fullNameEn' | 'departmentFa' | 'departmentEn' | 'phone' | 'password'
-        >
+        Pick<UserAccount, 'fullNameFa' | 'fullNameEn' | 'departmentFa' | 'departmentEn' | 'phone'>
       >
-    ) => {
-      if (!currentUserId) return;
-      setUsers((prev) =>
-        prev.map((u) => (u.id === currentUserId ? { ...u, ...updates } : u))
-      );
-      if (currentUser) {
-        appendAudit({
-          actorName: currentUser.fullNameEn,
-          actorRole: currentUser.role,
-          actionFa: 'به‌روزرسانی مشخصات پروفایل کاربری',
-          actionEn: 'Updated account profile & credentials',
-          target: currentUser.email,
-          severity: 'info',
-        });
+    ): Promise<AuthResult> => {
+      const res = await apiRequestWithToken<{ user: UserAccount }>('/api/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      });
+      if (!res.ok || !res.data) {
+        return { ok: false, errorFa: res.errorFa, errorEn: res.errorEn };
       }
+      setCurrentUser(res.data.user);
+      return { ok: true, user: res.data.user };
     },
-    [currentUserId, currentUser, appendAudit]
+    [apiRequestWithToken]
   );
+
+  const canSwitchPreviewRole = Boolean(
+    currentUser && (effectiveRole === 'super_admin' || isAdminPreview)
+  );
+
+  const effectiveUser: UserAccount | null = currentUser
+    ? effectiveRole && effectiveRole !== currentUser.role
+      ? {
+          ...currentUser,
+          role: effectiveRole,
+          departmentFa: ROLES[effectiveRole].titleFa,
+          departmentEn: ROLES[effectiveRole].titleEn,
+        }
+      : currentUser
+    : null;
 
   return (
     <AuthContext.Provider
       value={{
-        currentUser,
+        currentUser: effectiveUser,
+        effectiveRole,
+        isAdminPreview,
+        canSwitchPreviewRole,
         users,
-        auditLogs,
+        webAuthnSupported,
+        webAuthnCredentials,
+        bootstrapStatus,
+        authLoading,
+        isOnline,
+        pendingTimerCount,
+        apiRequest,
+        refreshBootstrapStatus,
+        refreshUsers: () => refreshUsers(),
+        refreshWebAuthnCredentials: () => refreshWebAuthnCredentials(),
+        claimAdminPassword,
         loginWithCredentials,
-        loginAsRole,
+        loginWithPasskey,
+        registerPasskey,
+        deleteWebAuthnCredential,
         loginAsVisitor,
+        switchAdminPreviewRole,
         registerAccount,
+        createManagedUser,
         logout,
         updateUserRole,
         updateUserStatus,
+        setUserPassword,
         deleteUser,
         updateCurrentProfile,
+        queueAndSyncTimerEvent,
+        syncPendingTimers,
       }}
     >
       {children}

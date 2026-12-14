@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Check, Minus, ArrowRightLeft } from 'lucide-react';
+import { Check, Minus, ArrowRightLeft, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLES, ROLE_ORDER, ALL_PERMISSIONS, hasPermission } from '../../lib/rbac';
 import { UserRole } from '../../types/auth';
@@ -13,10 +13,10 @@ interface RoleMatrixViewProps {
 
 const RoleMatrixView: React.FC<RoleMatrixViewProps> = ({ lang, onRoleSwitched }) => {
   const isRtl = lang === 'fa';
-  const { currentUser, loginAsRole } = useAuth();
+  const { currentUser, canSwitchPreviewRole, switchAdminPreviewRole } = useAuth();
 
-  const handleSwitch = (role: UserRole) => {
-    const res = loginAsRole(role);
+  const handleSwitch = async (role: UserRole) => {
+    const res = await switchAdminPreviewRole(role);
     if (res.ok) {
       onRoleSwitched(role);
     }
@@ -30,12 +30,16 @@ const RoleMatrixView: React.FC<RoleMatrixViewProps> = ({ lang, onRoleSwitched })
         </h2>
         <p className="text-xs sm:text-sm text-[#8f7e74] mt-1 max-w-3xl">
           {isRtl
-            ? 'تفکیک کامل سطوح دسترسی برای شش نقش اصلی سامانه اکساید تک. برای تست سریع تجربه هر نقش می‌توانید مستقیماً به محیط همان نقش جابه‌جا شوید.'
-            : 'Complete authorization matrix across all six Oxide Tech roles. Switch active role context at any time to inspect each clearance tier.'}
+            ? canSwitchPreviewRole
+              ? 'تفکیک کامل سطوح دسترسی برای شش نقش اصلی سامانه اکساید تک. به عنوان مدیر ارشد می‌توانید نمای هر نقش را به‌صورت زنده بررسی کنید.'
+              : 'تفکیک کامل سطوح دسترسی شش نقش اصلی که به‌صورت متمرکز در هسته سرور کنترل می‌شوند.'
+            : canSwitchPreviewRole
+            ? 'Server-enforced authorization matrix across all six Oxide Tech roles. As System Admin, you can preview any role workspace context.'
+            : 'Server-enforced authorization matrix across all six Oxide Tech roles.'}
         </p>
       </div>
 
-      {/* 6 Role Summary Cards with Quick Role Context Switch */}
+      {/* 6 Role Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {ROLE_ORDER.map((roleKey) => {
           const def = ROLES[roleKey];
@@ -72,7 +76,7 @@ const RoleMatrixView: React.FC<RoleMatrixViewProps> = ({ lang, onRoleSwitched })
                   <span className="text-xs font-semibold text-[#ff7f41]">
                     {isRtl ? 'نقش فعال فعلی' : 'Active Role'}
                   </span>
-                ) : (
+                ) : canSwitchPreviewRole ? (
                   <motion.button
                     type="button"
                     onClick={() => handleSwitch(roleKey)}
@@ -81,8 +85,13 @@ const RoleMatrixView: React.FC<RoleMatrixViewProps> = ({ lang, onRoleSwitched })
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#c8bcb4] hover:text-[#ff7f41] cursor-pointer transition-colors"
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5" />
-                    <span>{isRtl ? 'جابه‌جایی به این نقش' : 'Switch to Role'}</span>
+                    <span>{isRtl ? 'پیش‌نمایش این نقش' : 'Preview Role'}</span>
                   </motion.button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#8f7e74]">
+                    <Lock className="w-3 h-3" />
+                    <span>{isRtl ? 'نیازمند دسترسی ادمین' : 'Admin Only'}</span>
+                  </span>
                 )}
               </div>
             </SpotlightCard>
