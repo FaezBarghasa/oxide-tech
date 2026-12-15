@@ -355,6 +355,12 @@ function OxideAppShell() {
           icon: <TrendingUp className="w-3.5 h-3.5" />,
         },
         {
+          id: 'telemetry',
+          labelFa: 'تله‌متری زنده توان و دما',
+          labelEn: 'Live Power & Thermal',
+          icon: <Activity className="w-3.5 h-3.5" />,
+        },
+        {
           id: 'mes',
           labelFa: 'مدیریت تولید پیشرفته (MES)',
           labelEn: 'Production MES & OEE',

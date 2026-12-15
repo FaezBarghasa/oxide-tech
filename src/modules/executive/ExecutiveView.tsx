@@ -252,6 +252,14 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
     return <ProductionMesView lang={lang} />;
   }
 
+  if (activeTab === 'telemetry') {
+    return (
+      <div className="space-y-6 pb-20">
+        <HardwareTelemetryPanel lang={lang} />
+      </div>
+    );
+  }
+
   const totalBufferStock = data.kits.reduce((acc, k) => acc + k.subAssemblyStock, 0);
   const totalBufferTarget = data.kits.reduce((acc, k) => acc + k.monthlyBufferTarget, 0) || 400;
   const totalVipDemand = data.productionOrders.reduce((acc, o) => acc + o.qty, 0);

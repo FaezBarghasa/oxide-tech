@@ -144,3 +144,35 @@ test('Schema v8 Production MES seeds 5-stage routing lots, Andon downtime alerts
   ).c;
   assert.ok(yieldCount >= 4, `Expected at least 4 First-Pass Yield logs, got ${yieldCount}`);
 });
+
+test('Real-time Hardware Power & Thermal Telemetry hydrates SQLite nodes and responds to load-step commands', async () => {
+  const { getHardwareTelemetrySnapshot, applyHardwareLoadStep, syncIotPingIntoTelemetry } =
+    await import('../../server/hardwareTelemetry.ts');
+
+  const snap = getHardwareTelemetrySnapshot();
+  assert.ok(snap.nodes.length >= 4, 'Expected at least 4 hardware telemetry controllers');
+  assert.ok(snap.history.length >= 20, 'Expected rolling history ring buffer to be pre-seeded');
+
+  const lastSeq = snap.history[snap.history.length - 1].seq;
+  const step = applyHardwareLoadStep({
+    nodeId: 'autoclave',
+    setpointTempC: 134.0,
+    pulseDutyBoostPct: 16,
+  });
+  assert.equal(step.ok, true);
+  assert.ok(step.frame && step.frame.seq > lastSeq, 'Load step must emit a newer monotonic seq frame');
+  assert.equal(step.frame?.nodes.autoclave.setpointTempC, 134.0);
+  assert.ok(step.frame!.totalPowerW > 0, 'Total aggregate bus power draw must be positive');
+
+  // Verify IoT ping exceeding thermal ceiling flags CRITICAL status
+  syncIotPingIntoTelemetry({
+    deviceUid: 'OX-FRN-40A-011',
+    chamberTempC: 181.2,
+    setpointTempC: 180.0,
+    heatsinkTempC: 74.5,
+  });
+  const afterPing = getHardwareTelemetrySnapshot();
+  const latestFurnace = afterPing.history[afterPing.history.length - 1].nodes.furnace;
+  assert.equal(latestFurnace.status, 'CRITICAL');
+});
+
