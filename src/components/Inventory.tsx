@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { t } from '../lib/i18n';
-import { LineChart, Line, ResponsiveContainer, YAxis, Tooltip, XAxis } from 'recharts';
-import { Box, Zap, Search, X } from 'lucide-react';
+import { Box, Search, X } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
 import { SpotlightCard, SectionHeading, EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
 
@@ -15,17 +14,6 @@ interface InventoryProps {
 
 type CategoryKey = 'all' | 'thermal' | 'edge' | 'control';
 
-const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { value: number }[] }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-[#161210] border border-[#c1552c]/45 px-2 py-1 rounded-sm font-mono text-[10px] text-[#fbfbfb] tabular-nums shadow-lg">
-        <span>{payload[0].value} W</span>
-      </div>
-    );
-  }
-  return null;
-};
-
 const Inventory: React.FC<InventoryProps> = ({
   lang,
   activeProductIndex,
@@ -35,32 +23,6 @@ const Inventory: React.FC<InventoryProps> = ({
   const isRtl = lang === 'fa';
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryKey>('all');
-
-  const [liveData, setLiveData] = useState<{ cycle: number; watt: number }[][]>(() =>
-    Array.from({ length: 9 }, (_, prodIdx) => {
-      const baseWatt = [3.2, 12.5, 45.0, 1.8, 85.0, 120.0, 8.4, 2.1, 15.0][prodIdx];
-      return Array.from({ length: 12 }, (_, i) => ({
-        cycle: i,
-        watt: Number((baseWatt + Math.sin(i + prodIdx) * (baseWatt * 0.15)).toFixed(1)),
-      }));
-    })
-  );
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setLiveData((prevData) =>
-        prevData.map((stream, pIdx) => {
-          const baseWatt = [3.2, 12.5, 45.0, 1.8, 85.0, 120.0, 8.4, 2.1, 15.0][pIdx];
-          const lastCycle = stream[stream.length - 1].cycle;
-          const noise = (Math.random() - 0.5) * (baseWatt * 0.2);
-          const nextWatt = Math.max(0.5, Number((baseWatt + noise).toFixed(1)));
-          return [...stream.slice(1), { cycle: lastCycle + 1, watt: nextWatt }];
-        })
-      );
-    }, 2200);
-
-    return () => clearInterval(interval);
-  }, []);
 
   const categories: { key: CategoryKey; labelFa: string; labelEn: string }[] = [
     { key: 'all', labelFa: 'همه ماژول‌ها', labelEn: 'All Modules' },
@@ -78,7 +40,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_01_SPECS', lang),
       stack: t('MOD_01_STACK', lang),
       tag: 'RTIC v2 · no_std',
-      color: '#c1552c',
+      nominalPower: '3.2 W',
     },
     {
       id: '02',
@@ -88,7 +50,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_02_SPECS', lang),
       stack: t('MOD_02_STACK', lang),
       tag: 'CAN-Bus · 60 FPS Slint',
-      color: '#ff7f41',
+      nominalPower: '12.5 W',
     },
     {
       id: '03',
@@ -98,7 +60,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_03_SPECS', lang),
       stack: t('MOD_03_STACK', lang),
       tag: 'State-Space MPC',
-      color: '#eab308',
+      nominalPower: '45.0 W',
     },
     {
       id: '04',
@@ -108,7 +70,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_04_SPECS', lang),
       stack: t('MOD_04_STACK', lang),
       tag: 'Dual PT1000 · PID',
-      color: '#ff7f41',
+      nominalPower: '1.8 W',
     },
     {
       id: '05',
@@ -118,7 +80,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_05_SPECS', lang),
       stack: t('MOD_05_STACK', lang),
       tag: 'Cascade Inverter FOC',
-      color: '#d9531e',
+      nominalPower: '85.0 W',
     },
     {
       id: '06',
@@ -128,7 +90,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_06_SPECS', lang),
       stack: t('MOD_06_STACK', lang),
       tag: 'Safety SIL-2 · ISO-13485',
-      color: '#c1552c',
+      nominalPower: '120.0 W',
     },
     {
       id: '07',
@@ -138,7 +100,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_07_SPECS', lang),
       stack: t('MOD_07_STACK', lang),
       tag: 'Edge Vision · 6 TOPS',
-      color: '#ff7f41',
+      nominalPower: '8.4 W',
     },
     {
       id: '08',
@@ -148,7 +110,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_08_SPECS', lang),
       stack: t('MOD_08_STACK', lang),
       tag: 'Embassy · Heap-Free MQTT',
-      color: '#eab308',
+      nominalPower: '2.1 W',
     },
     {
       id: '09',
@@ -158,7 +120,7 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_09_SPECS', lang),
       stack: t('MOD_09_STACK', lang),
       tag: 'On-Device SLM · 7B',
-      color: '#ff7f41',
+      nominalPower: '15.0 W',
     },
   ];
 
@@ -178,8 +140,8 @@ const Inventory: React.FC<InventoryProps> = ({
 
   return (
     <section id="products" className="mb-32 scroll-mt-24">
-      {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-8">
+      {/* Header & Search */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-7">
         <SectionHeading
           kicker={t('INV_SUB', lang)}
           title={t('INV_TITLE', lang)}
@@ -187,22 +149,21 @@ const Inventory: React.FC<InventoryProps> = ({
           className="mb-0"
         />
 
-        {/* Search Input */}
-        <div className="w-full lg:w-80 relative">
-          <Search className="w-4 h-4 text-[#8f7e74] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="w-full lg:w-76 relative">
+          <Search className="w-4 h-4 text-[#7e7b86] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('INV_SEARCH', lang)}
-            className="w-full bg-[#161210]/90 border border-[#c1552c]/30 ps-10 pe-9 py-2.5 rounded-sm text-xs sm:text-[13px] text-[#fbfbfb] placeholder-[#8f7e74] focus:border-[#ff7f41] focus:outline-none transition-colors"
+            className="w-full h-10 bg-[#111114] border border-white/10 ps-10 pe-9 rounded-sm text-xs sm:text-[13px] text-[#f8f8fa] placeholder-[#7e7b86] focus:border-[#ff7f41] focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[#8f7e74] hover:text-[#fbfbfb] p-1 cursor-pointer transition-colors"
+              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[#7e7b86] hover:text-[#f8f8fa] p-1 cursor-pointer transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -210,8 +171,8 @@ const Inventory: React.FC<InventoryProps> = ({
         </div>
       </div>
 
-      {/* Interactive Segmented Category Filter with Shared-Element Spring Pill */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#14110f] border border-[#c1552c]/20 rounded-sm mb-8 w-fit">
+      {/* Functional Segmented Filter Bar */}
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#111114] border border-white/8 rounded-sm mb-8 w-fit">
         {categories.map((cat) => {
           const isActive = activeCategory === cat.key;
           return (
@@ -222,15 +183,15 @@ const Inventory: React.FC<InventoryProps> = ({
                 setActiveCategory(cat.key);
                 telemetry.track(`filter_inventory_${cat.key}`, 'cta');
               }}
-              className={`relative px-4 py-2 text-xs font-semibold rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isActive ? 'text-[#fbfbfb]' : 'text-[#8f7e74] hover:text-[#c8bcb4]'
+              className={`relative px-3.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive ? 'text-[#f8f8fa]' : 'text-[#7e7b86] hover:text-[#d4d1da]'
               }`}
             >
               {isActive && (
                 <motion.span
                   layoutId="inventoryCategoryPill"
                   transition={SPRING_SNAPPY}
-                  className="absolute inset-0 bg-[#c1552c] rounded-xs shadow-[0_4px_16px_-4px_rgba(193,85,44,0.65)]"
+                  className="absolute inset-0 bg-[#1e1e24] border border-white/10 rounded-xs"
                 />
               )}
               <span className="relative z-10">{isRtl ? cat.labelFa : cat.labelEn}</span>
@@ -239,56 +200,48 @@ const Inventory: React.FC<InventoryProps> = ({
         })}
       </div>
 
-      {/* Fluid Layout-Animated Product Grid */}
-      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* Single-Elevation Hardware Catalog Grid (Zero Nested Boxes / Zero Fake Random Sparklines) */}
+      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <AnimatePresence mode="popLayout">
           {filteredProducts.map((prod, idx) => {
             const originalIdx = products.findIndex((p) => p.id === prod.id);
             const isSelected = activeProductIndex === originalIdx;
-            const chartData = liveData[originalIdx] || liveData[0];
 
             return (
               <SpotlightCard
                 key={prod.id}
                 layout
-                initial={{ opacity: 0, scale: 0.96, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94 }}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96 }}
                 transition={{
-                  layout: { type: 'spring', stiffness: 360, damping: 32 },
-                  duration: 0.4,
-                  delay: Math.min((idx % 3) * 0.05, 0.15),
+                  layout: { type: 'spring', stiffness: 380, damping: 34 },
+                  duration: 0.3,
+                  delay: Math.min((idx % 3) * 0.04, 0.12),
                   ease: EASE_EXPO,
                 }}
-                hoverLift={-4}
-                className={`p-6 rounded-sm flex flex-col justify-between relative overflow-hidden group text-start ${
+                hoverLift={-2}
+                className={`p-6 rounded-sm flex flex-col justify-between text-start ${
                   isSelected
-                    ? 'surface-elevated border-[#ff7f41] shadow-[0_0_32px_rgba(193,85,44,0.28)]'
+                    ? 'surface-elevated border-[#ff7f41]/65'
                     : 'surface-card'
                 }`}
               >
-                {/* Top Active / Hover Accent */}
-                <div
-                  className={`absolute top-0 left-0 w-full h-[2px] transition-opacity duration-300 bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-[#eab308]/70 ${
-                    isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                  }`}
-                />
-
                 <div>
-                  {/* Clean Unboxed Metadata Header */}
+                  {/* Clean Unboxed Metadata Row */}
                   <div className="flex items-center justify-between gap-2 mb-3 text-xs">
-                    <span className="font-mono font-bold text-[#ff7f41] tabular-nums">
+                    <span className="font-mono font-semibold text-[#ff7f41] tabular-nums">
                       {isRtl ? `ماژول ${prod.id}` : `Module ${prod.id}`}
                     </span>
-                    <span className="font-mono text-[11px] text-[#8f7e74] dir-ltr" dir="ltr">
+                    <span className="font-mono text-[11px] text-[#7e7b86] dir-ltr truncate" dir="ltr">
                       {prod.tag}
                     </span>
                   </div>
 
-                  {/* Product Name */}
+                  {/* Product Title */}
                   <h3
-                    className={`font-display text-base sm:text-lg font-bold text-[#fbfbfb] mb-3 group-hover:text-[#ff7f41] transition-colors ${
-                      isRtl ? 'leading-[1.45]' : 'leading-snug'
+                    className={`font-display text-base sm:text-lg font-bold text-[#f8f8fa] mb-2.5 ${
+                      isRtl ? 'leading-[1.45]' : 'tracking-tight leading-snug'
                     }`}
                   >
                     {prod.name}
@@ -296,66 +249,40 @@ const Inventory: React.FC<InventoryProps> = ({
 
                   {/* Description */}
                   <p
-                    className={`text-xs sm:text-[13px] text-[#c8bcb4] mb-4 font-normal ${
+                    className={`text-xs sm:text-[13px] text-[#b8b5be] mb-5 font-normal ${
                       isRtl ? 'leading-[1.9]' : 'leading-relaxed'
                     }`}
                   >
                     {prod.desc}
                   </p>
-
-                  {/* Specifications */}
-                  <div className="p-3 rounded-xs bg-[#0b0908]/85 border border-[#c1552c]/18 text-xs text-[#fbfbfb] mb-4">
-                    <span className="text-[#ff7f41] font-semibold block mb-1 text-[11px]">
-                      {t('INV_SPECS', lang)}
-                    </span>
-                    <span className={`text-[11px] text-[#c8bcb4] block ${isRtl ? 'leading-[1.8]' : 'font-mono leading-relaxed'}`}>
-                      {prod.specs}
-                    </span>
-                  </div>
                 </div>
 
-                <div>
-                  {/* Live Power Telemetry Chart */}
-                  <div className="mb-4 pt-3 border-t border-white/6">
-                    <div className="flex justify-between items-center text-[11px] font-mono text-[#8f7e74] mb-1.5">
-                      <span className="flex items-center gap-1.5">
-                        <Zap className="w-3 h-3 text-[#ff7f41]" />
-                        <span>{isRtl ? 'پروفیل توان مصرفی' : 'Power Profile'}</span>
-                      </span>
-                      <span className="text-[#eab308] font-bold tabular-nums dir-ltr" dir="ltr">
-                        {chartData[chartData.length - 1]?.watt} W
+                <div className="space-y-4">
+                  {/* Hairline-Separated Hardware Specifications (No Nested Box) */}
+                  <div className="pt-3.5 border-t border-white/8 space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                      <span className="text-[#7e7b86] font-medium">{t('INV_SPECS', lang)}</span>
+                      <span className="font-mono text-[#d4d1da] font-semibold tabular-nums dir-ltr" dir="ltr">
+                        {prod.nominalPower}
                       </span>
                     </div>
-
-                    <div className="h-16 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={chartData}>
-                          <XAxis dataKey="cycle" hide />
-                          <YAxis hide domain={['dataMin - 5', 'dataMax + 5']} />
-                          <Tooltip content={<CustomTooltip />} />
-                          <Line
-                            type="monotone"
-                            dataKey="watt"
-                            stroke={prod.color}
-                            strokeWidth={1.85}
-                            dot={false}
-                            isAnimationActive={false}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
+                    <p
+                      className={`text-[11px] text-[#9e9aa6] ${
+                        isRtl ? 'leading-[1.8]' : 'font-mono leading-relaxed'
+                      }`}
+                    >
+                      {prod.specs}
+                    </p>
                   </div>
 
-                  {/* Footer Actions */}
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/6">
-                    <span className="font-mono text-[10px] text-[#8f7e74] truncate max-w-[165px] dir-ltr" dir="ltr">
+                  {/* Footer Action Row */}
+                  <div className="pt-3.5 border-t border-white/8 flex items-center justify-between gap-3">
+                    <span className="font-mono text-[10px] text-[#7e7b86] truncate max-w-[160px] dir-ltr" dir="ltr">
                       {prod.stack}
                     </span>
 
-                    <motion.button
+                    <button
                       type="button"
-                      whileHover={{ scale: 1.03, transition: SPRING_SNAPPY }}
-                      whileTap={{ scale: 0.95 }}
                       onClick={() => {
                         setActiveProductIndex(originalIdx);
                         telemetry.track(`project_3d_MOD_${prod.id}`, '3d_interaction');
@@ -366,15 +293,15 @@ const Inventory: React.FC<InventoryProps> = ({
                           heroEl?.scrollIntoView({ behavior: 'smooth' });
                         }
                       }}
-                      className={`text-xs font-semibold px-3.5 py-2 rounded-sm transition-colors duration-200 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      className={`h-8 px-3 rounded-sm text-xs font-medium transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] ${
                         isSelected
-                          ? 'bg-[#c1552c] text-white shadow-[0_0_16px_rgba(193,85,44,0.55)]'
-                          : 'border border-[#c1552c]/45 hover:border-[#ff7f41] text-[#ff7f41] hover:bg-[#c1552c]/15'
+                          ? 'bg-[#c1552c] text-white'
+                          : 'border border-white/14 hover:border-[#ff7f41] text-[#d4d1da] hover:text-[#ff7f41]'
                       }`}
                     >
                       <Box className="w-3.5 h-3.5" />
                       <span>{t('INV_PROJECT_3D', lang)}</span>
-                    </motion.button>
+                    </button>
                   </div>
                 </div>
               </SpotlightCard>
@@ -385,12 +312,8 @@ const Inventory: React.FC<InventoryProps> = ({
 
       {/* Clean Empty State */}
       {filteredProducts.length === 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="surface-card p-10 rounded-sm text-center mt-4"
-        >
-          <p className="text-sm text-[#c8bcb4] mb-4">
+        <div className="surface-card p-10 rounded-sm text-center mt-4">
+          <p className="text-sm text-[#b8b5be] mb-4">
             {isRtl
               ? 'ماژولی مطابق با عبارت جستجو شده پیدا نشد.'
               : 'No hardware modules matched your search filter.'}
@@ -401,11 +324,11 @@ const Inventory: React.FC<InventoryProps> = ({
               setSearchQuery('');
               setActiveCategory('all');
             }}
-            className="px-5 py-2 text-xs font-semibold bg-[#c1552c] hover:bg-[#d9531e] text-white rounded-sm cursor-pointer transition-colors"
+            className="h-9 px-4 text-xs font-semibold bg-[#c1552c] hover:bg-[#d9531e] text-white rounded-sm cursor-pointer transition-colors"
           >
             {isRtl ? 'نمایش همه ماژول‌ها' : 'Reset Filters'}
           </button>
-        </motion.div>
+        </div>
       )}
     </section>
   );

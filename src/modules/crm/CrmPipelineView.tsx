@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
 import type { CrmLeadRecord, CrmStage } from '../../types/auth';
+import { CrmV2Panels } from './CrmV2Panels';
 
 interface CrmPipelineViewProps {
   lang: 'fa' | 'en';
@@ -537,6 +538,8 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({ lang }) => {
           </div>
         </div>
       )}
+
+      <CrmV2Panels lang={lang} />
     </div>
   );
 };

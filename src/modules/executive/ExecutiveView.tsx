@@ -47,6 +47,9 @@ import { CmsStudioView } from '../cms/CmsStudioView';
 import { CommsLogisticsView } from '../comms/CommsLogisticsView';
 import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
 import { CopilotIotView } from '../copilot/CopilotIotView';
+import { SystemControlCenterView } from '../settings/SystemControlCenterView';
+import { ProductionMesView } from '../production/ProductionMesView';
+import { HardwareTelemetryPanel } from './HardwareTelemetryPanel';
 import { getRouteForRole } from '../../lib/rbac';
 import { downloadCsvFile } from '../../lib/datasheet';
 import { formatMoney } from '../../../packages/shared/oxideMath';
@@ -139,7 +142,7 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
   });
   const [bi, setBi] = useState<ExecutiveBiResponse | null>(null);
   const [biSubView, setBiSubView] = useState<
-    'pulse' | 'inflation' | 'pareto' | 'oem' | 'team' | 'runway' | 'custom'
+    'pulse' | 'telemetry' | 'inflation' | 'pareto' | 'oem' | 'team' | 'runway' | 'custom'
   >('pulse');
   const [plotDataset, setPlotDataset] = useState<
     'costs' | 'scrap' | 'oem' | 'runway' | 'rma' | 'team' | 'users'
@@ -243,6 +246,10 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
 
   if (activeTab === 'predictions') {
     return <PredictionsView lang={lang} />;
+  }
+
+  if (activeTab === 'mes') {
+    return <ProductionMesView lang={lang} />;
   }
 
   const totalBufferStock = data.kits.reduce((acc, k) => acc + k.subAssemblyStock, 0);
@@ -362,17 +369,18 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
             </div>
           </div>
 
-          {/* 7 Interactive BI & Custom Plot Selector */}
+          {/* Interactive BI & Live Hardware Telemetry Selector */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {(
               [
-                { id: 'pulse', fa: '۱. نبض مالی و RMA', en: '1. Financial Pulse & RMA' },
-                { id: 'inflation', fa: '۲. آزمایشگاه تورم ۱۴۰۰–۱۴۰۵', en: '2. 1400–1405 Inflation Lab' },
-                { id: 'pareto', fa: '۳. پارتو ضایعات و کیفیت', en: '3. Scrap & Defect Pareto' },
-                { id: 'oem', fa: '۴. سودآوری مشتریان OEM', en: '4. OEM Profitability' },
-                { id: 'team', fa: '۵. کارگاه و ۳-اخطاره', en: '5. Workshop & 3-Strike' },
-                { id: 'runway', fa: '۶. نقشه حرارتی انبار', en: '6. Runway Heatmap' },
-                { id: 'custom', fa: '۷. استودیو نمودار و پلات دلخواه ادمین', en: '7. Admin Custom Plot Studio' },
+                { id: 'pulse', fa: '۱. نبض مالی، توان و دما', en: '1. Pulse & Live Telemetry' },
+                { id: 'telemetry', fa: '۲. مانیتورینگ زنده توان و حرارت', en: '2. Live Power & Thermal' },
+                { id: 'inflation', fa: '۳. آزمایشگاه تورم ۱۴۰۰–۱۴۰۵', en: '3. 1400–1405 Inflation Lab' },
+                { id: 'pareto', fa: '۴. پارتو ضایعات و کیفیت', en: '4. Scrap & Defect Pareto' },
+                { id: 'oem', fa: '۵. سودآوری مشتریان OEM', en: '5. OEM Profitability' },
+                { id: 'team', fa: '۶. کارگاه و ۳-اخطاره', en: '6. Workshop & 3-Strike' },
+                { id: 'runway', fa: '۷. نقشه حرارتی انبار', en: '7. Runway Heatmap' },
+                { id: 'custom', fa: '۸. استودیو نمودار و پلات دلخواه ادمین', en: '8. Admin Custom Plot Studio' },
               ] as const
             ).map((v) => (
               <button
@@ -390,9 +398,14 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
             ))}
           </div>
 
-          {/* BI View 1: Financial & RMA Margin Pulse */}
+          {/* Dedicated Focused Live Hardware Power & Thermal Telemetry View */}
+          {biSubView === 'telemetry' && <HardwareTelemetryPanel lang={lang} />}
+
+          {/* BI View 1: Live Hardware Power & Thermal + Financial & RMA Margin Pulse */}
           {biSubView === 'pulse' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-6">
+              <HardwareTelemetryPanel lang={lang} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="p-5 rounded-sm bg-[#0d0f16] border border-white/10 space-y-4">
                 <div className="flex items-center gap-2">
                   <Wrench className="w-4 h-4 text-emerald-400" />
@@ -437,6 +450,7 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
                   </ResponsiveContainer>
                 </div>
               </div>
+            </div>
             </div>
           )}
 
@@ -1030,10 +1044,11 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
         />
       )}
 
-      {/* Phase 15-17 Executive Command Views */}
+      {/* Phase 15-18 Executive Command Views */}
       {activeTab === 'copilot' && <CopilotIotView lang={lang} />}
       {activeTab === 'logistics' && <CommsLogisticsView lang={lang} />}
       {activeTab === 'vendor' && <VendorCalibAttendanceView lang={lang} />}
+      {activeTab === 'settings' && <SystemControlCenterView lang={lang} />}
 
       {/* TAB 5: Phase 10 Immutable Audit Trail */}
       {activeTab === 'audit' && (

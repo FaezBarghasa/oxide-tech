@@ -1,140 +1,18 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { EASE_EXPO } from './MotionPrimitives';
-
-export interface HoloVertex {
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface HoloModel {
-  vertices: HoloVertex[];
-  lines: number[][];
-}
-
-const MODELS: Record<string, HoloModel> = (() => {
-  const models: Record<string, HoloModel> = {};
-
-  const createCylinder = (cx: number, cy: number, cz: number, r: number, h: number, segments: number) => {
-    const vertices: HoloVertex[] = [];
-    const lines: number[][] = [];
-    for (let i = 0; i < segments; i++) {
-      const theta = (Math.PI * 2 * i) / segments;
-      const px = cx + Math.cos(theta) * r;
-      const pz = cz + Math.sin(theta) * r;
-      vertices.push({ x: px, y: cy, z: pz });
-      vertices.push({ x: px, y: cy + h, z: pz });
-
-      const next = (i + 1) % segments;
-      lines.push([i * 2, next * 2]);
-      lines.push([i * 2 + 1, next * 2 + 1]);
-      if (i % 2 === 0) lines.push([i * 2, i * 2 + 1]);
-    }
-    return { vertices, lines };
-  };
-
-  const createBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
-    const vertices: HoloVertex[] = [
-      { x: x - sx, y: y - sy, z: z - sz },
-      { x: x + sx, y: y - sy, z: z - sz },
-      { x: x + sx, y: y - sy, z: z + sz },
-      { x: x - sx, y: y - sy, z: z + sz },
-      { x: x - sx, y: y + sy, z: z - sz },
-      { x: x + sx, y: y + sy, z: z - sz },
-      { x: x + sx, y: y + sy, z: z + sz },
-      { x: x - sx, y: y + sy, z: z + sz },
-    ];
-    const lines: number[][] = [
-      [0, 1], [1, 2], [2, 3], [3, 0],
-      [4, 5], [5, 6], [6, 7], [7, 4],
-      [0, 4], [1, 5], [2, 6], [3, 7],
-    ];
-    return { vertices, lines };
-  };
-
-  // 1. BLUE-PILL (STM32 Board)
-  const bpVertices: HoloVertex[] = [];
-  const bpLines: number[][] = [];
-  const pcbW = 34;
-  const pcbL = 80;
-  bpVertices.push(
-    { x: -pcbW, y: -2, z: -pcbL }, { x: pcbW, y: -2, z: -pcbL },
-    { x: pcbW, y: -2, z: pcbL }, { x: -pcbW, y: -2, z: pcbL },
-    { x: -pcbW, y: 2, z: -pcbL }, { x: pcbW, y: 2, z: -pcbL },
-    { x: pcbW, y: 2, z: pcbL }, { x: -pcbW, y: 2, z: pcbL }
-  );
-  bpLines.push([0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]);
-
-  let vIdx = bpVertices.length;
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 18; i++) {
-      const z = -pcbL + 8 + i * 4.2;
-      const x = side * (pcbW - 3);
-      bpVertices.push({ x, y: 2, z }, { x, y: -9, z });
-      bpLines.push([vIdx, vIdx + 1]);
-      if (i > 0) bpLines.push([vIdx, vIdx - 2]);
-      vIdx += 2;
-    }
-  }
-
-  const mcuW = 14;
-  const mIdx = bpVertices.length;
-  bpVertices.push(
-    { x: 0, y: 2, z: -mcuW }, { x: mcuW, y: 2, z: 0 },
-    { x: 0, y: 2, z: mcuW }, { x: -mcuW, y: 2, z: 0 },
-    { x: 0, y: 6, z: -mcuW }, { x: mcuW, y: 6, z: 0 },
-    { x: 0, y: 6, z: mcuW }, { x: -mcuW, y: 6, z: 0 }
-  );
-  bpLines.push(
-    [mIdx, mIdx + 1], [mIdx + 1, mIdx + 2], [mIdx + 2, mIdx + 3], [mIdx + 3, mIdx],
-    [mIdx + 4, mIdx + 5], [mIdx + 5, mIdx + 6], [mIdx + 6, mIdx + 7], [mIdx + 7, mIdx + 4],
-    [mIdx, mIdx + 4], [mIdx + 1, mIdx + 5], [mIdx + 2, mIdx + 6], [mIdx + 3, mIdx + 7]
-  );
-  models['blue-pill'] = { vertices: bpVertices, lines: bpLines };
-
-  // 2. HIGH-RPM MIXER
-  const mx = createCylinder(0, -50, 0, 32, 12, 16);
-  const mxMotor = createCylinder(0, 15, 0, 22, 35, 12);
-  const offset = mx.vertices.length;
-  mx.vertices.push(...mxMotor.vertices);
-  mxMotor.lines.forEach(([a, b]) => mx.lines.push([a + offset, b + offset]));
-  models['mixer'] = mx;
-
-  // 3. BAIN-MARIE & PID CONTROLLER
-  const bm = createBox(0, -5, 0, 55, 25, 38);
-  const bmTub = createBox(0, 2, 0, 44, 18, 28);
-  const offsetBm = bm.vertices.length;
-  bm.vertices.push(...bmTub.vertices);
-  bmTub.lines.forEach(([a, b]) => bm.lines.push([a + offsetBm, b + offsetBm]));
-  models['bain-marie'] = bm;
-
-  // 4. EDGE-VISION (NPU Camera Module)
-  const evBox = createBox(0, 0, 0, 40, 40, 25);
-  const evLens = createCylinder(0, 0, 25, 18, 16, 16);
-  const offsetEv = evBox.vertices.length;
-  evBox.vertices.push(...evLens.vertices);
-  evLens.lines.forEach(([a, b]) => evBox.lines.push([a + offsetEv, b + offsetEv]));
-  models['edge-vision'] = evBox;
-
-  // 5. IOT-MESH (Antenna & S3 Module)
-  const iotBox = createBox(0, -10, 0, 35, 15, 30);
-  const iotAntenna = createCylinder(25, 5, -15, 3, 50, 8);
-  const offsetIot = iotBox.vertices.length;
-  iotBox.vertices.push(...iotAntenna.vertices);
-  iotAntenna.lines.forEach(([a, b]) => iotBox.lines.push([a + offsetIot, b + offsetIot]));
-  models['iot-mesh'] = iotBox;
-
-  // 6. COGNITIVE-CORE (Multi-core NPU Server Block)
-  const ccBox = createBox(0, 0, 0, 45, 30, 45);
-  const ccHeatsink = createBox(0, 32, 0, 38, 6, 38);
-  const offsetCc = ccBox.vertices.length;
-  ccBox.vertices.push(...ccHeatsink.vertices);
-  ccHeatsink.lines.forEach(([a, b]) => ccBox.lines.push([a + offsetCc, b + offsetCc]));
-  models['cognitive-core'] = ccBox;
-
-  return models;
-})();
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Layers, Grid3X3, RotateCcw, Orbit } from 'lucide-react';
+import {
+  createDeviceMaterials,
+  detectSoftwareGl,
+  DeviceMaterialLibrary,
+} from '../lib/three/deviceMaterials';
+import {
+  buildIndustrialDevice,
+  BuiltDevice,
+  DEVICE_CATALOG,
+} from '../lib/three/deviceBuilders';
 
 interface HologramViewerProps {
   activeProductIndex?: number;
@@ -149,398 +27,599 @@ interface HologramViewerProps {
   setAutoRot?: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-const productMetadata = [
-  {
-    modelKey: 'blue-pill',
-    nameEn: 'Laminar Hood Board',
-    nameFa: 'برد کنترل هود لامینار',
-    stats: { tl: 'FREQ: 168.0 MHz', tr: 'NODE: 0x4B12', bl: 'ISO: CLASS-5', br: 'LATENCY: 98μs' },
-  },
-  {
-    modelKey: 'mixer',
-    nameEn: 'Lab Mixer Rotator',
-    nameFa: 'میکسر روتاتور آزمایشگاهی',
-    stats: { tl: 'CAN-BUS: 1Mbps', tr: 'NODE: 0x82DC', bl: 'SLINT 60FPS', br: 'JITTER: ZERO' },
-  },
-  {
-    modelKey: 'bain-marie',
-    nameEn: 'State-Space MPC Thermal',
-    nameFa: 'کنترلر حرارتی MPC',
-    stats: { tl: 'MPC: STATE-SPACE', tr: 'NODE: 0x51E2', bl: 'KALMAN: ACTIVE', br: 'STABILITY: ±0.01°C' },
-  },
-  {
-    modelKey: 'bain-marie',
-    nameEn: 'Industrial Incubator Oven',
-    nameFa: 'آون انکوباتور صنعتی',
-    stats: { tl: 'TEMP: 250.0°C', tr: 'NODE: 0x9A44', bl: 'DUAL PT1000', br: 'STABILITY: ±0.1°C' },
-  },
-  {
-    modelKey: 'mixer',
-    nameEn: 'Refrigerated Incubator',
-    nameFa: 'انکوباتور یخچال‌دار',
-    stats: { tl: 'COOLING: CASCADE', tr: 'NODE: 0x3F18', bl: 'RANGE: -10..+60°C', br: 'VIBRATION: LOW' },
-  },
-  {
-    modelKey: 'blue-pill',
-    nameEn: 'Laboratory Autoclave',
-    nameFa: 'کنترلر اتوکلاو پزشکی',
-    stats: { tl: 'PRESSURE: 4.5 BAR', tr: 'NODE: 0x7E01', bl: 'SAFETY: SIL-2', br: 'CYCLE: 134°C' },
-  },
-  {
-    modelKey: 'edge-vision',
-    nameEn: 'Edge AI Vision Node',
-    nameFa: 'گره بینایی ماشین لبه',
-    stats: { tl: 'NPU: 6 TOPS', tr: 'NODE: 0x91A0', bl: 'YOLOv8: 12ms', br: 'IPC: ZERO-COPY' },
-  },
-  {
-    modelKey: 'iot-mesh',
-    nameEn: 'Wireless IoT Mesh Node',
-    nameFa: 'شبکه تله‌متری بی‌سیم',
-    stats: { tl: 'MQTT: HEAP-FREE', tr: 'NODE: 0x22EF', bl: 'EMBASSY-NET', br: 'LATENCY: <20ms' },
-  },
-  {
-    modelKey: 'cognitive-core',
-    nameEn: 'Cognitive SLM Core',
-    nameFa: 'هسته تحلیلگر محلی SLM',
-    stats: { tl: 'SLM: 7B QUANT', tr: 'NODE: 0xC099', bl: 'LLAMA-CPP RUST', br: 'STATUS: NOMINAL' },
-  },
-];
+const LEGACY_MODEL_KEY_MAP: Record<string, number> = {
+  'bain-marie': 2,
+  mixer: 1,
+  'blue-pill': 9,
+};
+
+function makeContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(128, 128, 16, 128, 128, 124);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const HologramViewer: React.FC<HologramViewerProps> = ({
-  activeProductIndex = 0,
+  activeProductIndex,
   isPaused = false,
-  lang = 'fa',
-  modelKey: modelKeyOverride,
+  lang = 'en',
+  modelKey,
+  autoRot,
 }) => {
-  const currentMetadata = productMetadata[activeProductIndex] || productMetadata[0];
-  const modelKey = modelKeyOverride || currentMetadata.modelKey;
   const isRtl = lang === 'fa';
+  const resolvedIndex = (() => {
+    if (typeof activeProductIndex === 'number') return activeProductIndex;
+    if (modelKey) {
+      if (modelKey in LEGACY_MODEL_KEY_MAP) return LEGACY_MODEL_KEY_MAP[modelKey];
+      const byCatalogKey = DEVICE_CATALOG.findIndex((d) => d.key === modelKey);
+      if (byCatalogKey >= 0) return byCatalogKey;
+    }
+    return 0;
+  })();
+  const effectivePaused = isPaused || autoRot === false;
+  const safeIndex =
+    ((resolvedIndex % DEVICE_CATALOG.length) + DEVICE_CATALOG.length) %
+    DEVICE_CATALOG.length;
+  const activeMeta = DEVICE_CATALOG[safeIndex];
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
+  const [isExploded, setIsExploded] = useState(false);
+  const [isWireframe, setIsWireframe] = useState(false);
+  const [autoOrbit, setAutoOrbit] = useState(true);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
 
-  // Ref-driven physics state — rock-solid 60fps with ZERO React re-renders per frame!
+  // Refs synced into the Three.js render loop without recreating the WebGL context
   const stateRef = useRef({
-    yaw: 0.78,
-    pitch: 0.36,
-    velYaw: 0,
-    velPitch: 0,
-    isDragging: false,
-    prevX: 0,
-    prevY: 0,
-    autoRot: true,
-    isPaused,
-    modelKey,
-    morphScale: 1,
-    scanProgress: 0,
-    time: 0,
+    activeIndex: safeIndex,
+    isPaused: effectivePaused,
+    isExploded: false,
+    isWireframe: false,
+    autoOrbit: true,
+    explodeFactor: 0,
+    resetRequested: false,
   });
 
-  const [autoRotUI, setAutoRotUI] = useState(true);
+  useEffect(() => {
+    stateRef.current.isPaused = effectivePaused;
+  }, [effectivePaused]);
 
   useEffect(() => {
-    stateRef.current.isPaused = isPaused;
-  }, [isPaused]);
-
-  // Trigger crisp scale-spring & scan-ring sweep whenever product changes
-  useEffect(() => {
-    stateRef.current.modelKey = modelKey;
-    stateRef.current.morphScale = 0.62;
-    stateRef.current.scanProgress = 0;
-    stateRef.current.velYaw = 0.045;
-  }, [modelKey, activeProductIndex]);
+    stateRef.current.isExploded = isExploded;
+  }, [isExploded]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    stateRef.current.isWireframe = isWireframe;
+  }, [isWireframe]);
 
-    let animId = 0;
-    let width = 0;
-    let height = 0;
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => {
+    stateRef.current.autoOrbit = autoOrbit;
+  }, [autoOrbit]);
 
-    const updateSize = (w: number, h: number) => {
-      width = w;
-      height = h;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.floor(w * dpr));
-      canvas.height = Math.max(1, Math.floor(h * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
+  const swapDeviceRef = useRef<((idx: number) => void) | null>(null);
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        updateSize(entry.contentRect.width, entry.contentRect.height);
-      }
-    });
+  useEffect(() => {
+    stateRef.current.activeIndex = safeIndex;
+    stateRef.current.explodeFactor = 0;
+    setIsExploded(false);
+    if (swapDeviceRef.current) {
+      swapDeviceRef.current(safeIndex);
+    }
+  }, [safeIndex]);
 
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-      const rect = containerRef.current.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) updateSize(rect.width, rect.height);
+  const handleResetView = useCallback(() => {
+    stateRef.current.resetRequested = true;
+    setIsExploded(false);
+    stateRef.current.isExploded = false;
+  }, []);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareGl();
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: isSoftwareGl ? 'default' : 'high-performance',
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return;
     }
 
-    const project = (x: number, y: number, z: number, yaw: number, pitch: number, modelScale: number) => {
-      const sx = x * modelScale;
-      const sy = y * modelScale;
-      const sz = z * modelScale;
+    const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    if (!isSoftwareGl) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
 
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const x1 = sx * cosY - sz * sinY;
-      const z1 = sz * cosY + sx * sinY;
+    const canvas = renderer.domElement;
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.outline = 'none';
+    container.appendChild(canvas);
 
-      const cosP = Math.cos(pitch);
-      const sinP = Math.sin(pitch);
-      const y2 = sy * cosP - z1 * sinP;
-      const z2 = z1 * cosP + sy * sinP;
+    const scene = new THREE.Scene();
 
-      const fov = 350;
-      const distance = 205;
-      const scale = fov / (fov + z2 + distance);
-      const projX = x1 * scale + width / 2;
-      const projY = -y2 * scale + height / 2;
+    // Studio RoomEnvironment IBL reflections
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.72;
+    roomEnv.dispose();
 
-      return { x: projX, y: projY, scale, z: z2 };
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40);
+    const initialMeta = DEVICE_CATALOG[stateRef.current.activeIndex];
+    camera.position.set(...initialMeta.cameraPos);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(...initialMeta.cameraTarget);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.07;
+    controls.enablePan = false;
+    controls.minDistance = 1.5;
+    controls.maxDistance = 6.4;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minPolarAngle = 0.18;
+    controls.autoRotate = false;
+    controls.update();
+
+    // Studio 3-point lighting (identical on GPU and software GL)
+    const hemi = new THREE.HemisphereLight(0xb8c9e0, 0x16161d, 0.68);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.25);
+    keyLight.position.set(4.2, 6.2, 4.4);
+    if (!isSoftwareGl) {
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 18;
+      const d = 2.8;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+    }
+    scene.add(keyLight);
+
+    // Signature Oxide-Tech warm copper rim light from rear-left
+    const rimLight = new THREE.DirectionalLight(0xff8442, 1.15);
+    rimLight.position.set(-4.5, 3.2, -3.8);
+    scene.add(rimLight);
+
+    // Subtle cool fill from front-left
+    const fillLight = new THREE.DirectionalLight(0x8bb6e8, 0.55);
+    fillLight.position.set(-3.4, 2.0, 3.5);
+    scene.add(fillLight);
+
+    // Grounded contact shadow disc + subtle architectural turntable ring at y = 0
+    const shadowTex = makeContactShadowTexture();
+    const contactMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const contactGeo = new THREE.PlaneGeometry(3.5, 3.5);
+    const contactDisc = new THREE.Mesh(contactGeo, contactMat);
+    contactDisc.rotation.x = -Math.PI / 2;
+    contactDisc.position.y = -0.002;
+    scene.add(contactDisc);
+
+    // Subtle shadow-receiving floor plane (only visible via real shadows on GPU)
+    const shadowFloorGeo = new THREE.PlaneGeometry(6, 6);
+    const shadowFloorMat = new THREE.ShadowMaterial({ opacity: 0.26 });
+    const shadowFloor = new THREE.Mesh(shadowFloorGeo, shadowFloorMat);
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.y = -0.001;
+    shadowFloor.receiveShadow = !isSoftwareGl;
+    scene.add(shadowFloor);
+
+    // Precision architectural turntable rings
+    const ringOuterGeo = new THREE.RingGeometry(1.42, 1.435, 72);
+    const ringInnerGeo = new THREE.RingGeometry(1.06, 1.07, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff7f41,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ringOuter = new THREE.Mesh(ringOuterGeo, ringMat);
+    ringOuter.rotation.x = -Math.PI / 2;
+    ringOuter.position.y = 0.001;
+    scene.add(ringOuter);
+
+    const ringInner = new THREE.Mesh(ringInnerGeo, ringMat);
+    ringInner.rotation.x = -Math.PI / 2;
+    ringInner.position.y = 0.001;
+    scene.add(ringInner);
+
+    // Shared PBR Material Library
+    const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+    const mats: DeviceMaterialLibrary = createDeviceMaterials(
+      isSoftwareGl,
+      maxAnisotropy
+    );
+
+    // Active device turntable container
+    const turntable = new THREE.Group();
+    scene.add(turntable);
+
+    let currentDevice: BuiltDevice | null = null;
+    let appliedWireframe = false;
+    let entryScale = 1;
+
+    const applyWireframeMode = (device: BuiltDevice, wire: boolean) => {
+      device.group.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.userData.origMat) {
+            mesh.userData.origMat = mesh.material;
+          }
+          mesh.material = wire ? mats.wireframeOverlay : mesh.userData.origMat;
+        }
+      });
+      appliedWireframe = wire;
     };
 
-    const render = () => {
-      if (width === 0 || height === 0) {
-        animId = requestAnimationFrame(render);
+    const disposeCurrentDevice = () => {
+      if (!currentDevice) return;
+      turntable.remove(currentDevice.group);
+      currentDevice.disposables.forEach((g) => g.dispose());
+      currentDevice = null;
+    };
+
+    const desiredCamPos = new THREE.Vector3(...initialMeta.cameraPos);
+    const desiredCamTarget = new THREE.Vector3(...initialMeta.cameraTarget);
+    let camLerpActive = false;
+
+    const loadDevice = (idx: number) => {
+      disposeCurrentDevice();
+      const built = buildIndustrialDevice(idx, mats);
+      currentDevice = built;
+      turntable.add(built.group);
+      turntable.rotation.y = -0.35;
+      entryScale = 0.9;
+      turntable.scale.setScalar(entryScale);
+      if (stateRef.current.isWireframe) {
+        applyWireframeMode(built, true);
+      } else {
+        appliedWireframe = false;
+      }
+
+      const meta = DEVICE_CATALOG[idx];
+      desiredCamPos.set(...meta.cameraPos);
+      desiredCamTarget.set(...meta.cameraTarget);
+      camLerpActive = true;
+    };
+
+    swapDeviceRef.current = loadDevice;
+    loadDevice(stateRef.current.activeIndex);
+
+    // Stop camera auto-transition as soon as the user drags or zooms
+    const onControlStart = () => {
+      camLerpActive = false;
+    };
+    controls.addEventListener('start', onControlStart);
+
+    // Context loss handling
+    let contextLost = false;
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost, false);
+    canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+
+    // rAF-guarded ResizeObserver (zero synchronous layout loop)
+    let lastW = 0;
+    let lastH = 0;
+    let resizeRaf = 0;
+
+    const applySize = () => {
+      resizeRaf = 0;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w < 4 || h < 4) return;
+      if (Math.abs(w - lastW) < 0.5 && Math.abs(h - lastH) < 0.5) return;
+      lastW = w;
+      lastH = h;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    };
+
+    applySize();
+
+    const ro = new ResizeObserver(() => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(applySize);
+    });
+    ro.observe(container);
+
+    // Software-GL GPU completion pacing helper
+    const gl = renderer.getContext();
+    let disposed = false;
+    let rafId = 0;
+    let timerId = 0;
+
+    const afterDraw = (next: () => void) => {
+      if (disposed) return;
+      if (!isSoftwareGl) {
+        rafId = requestAnimationFrame(next);
         return;
       }
-
-      const s = stateRef.current;
-      s.time += 0.016;
-
-      // Spring-ease morph scale to 1.0
-      s.morphScale += (1 - s.morphScale) * 0.11;
-      if (s.scanProgress < 1) {
-        s.scanProgress = Math.min(1, s.scanProgress + 0.022);
+      const gl2 = gl as WebGL2RenderingContext;
+      if (typeof gl2.fenceSync === 'function') {
+        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
+        const poll = () => {
+          if (disposed) {
+            if (sync) gl2.deleteSync(sync);
+            return;
+          }
+          if (
+            !sync ||
+            gl2.getSyncParameter(sync, gl2.SYNC_STATUS) === gl2.SIGNALED
+          ) {
+            if (sync) gl2.deleteSync(sync);
+            timerId = window.setTimeout(() => {
+              if (!disposed) rafId = requestAnimationFrame(next);
+            }, 80);
+          } else {
+            timerId = window.setTimeout(poll, 32);
+          }
+        };
+        timerId = window.setTimeout(poll, 32);
+      } else {
+        timerId = window.setTimeout(() => {
+          if (!disposed) rafId = requestAnimationFrame(next);
+        }, 90);
       }
-
-      // Apply inertial drag velocity + gentle breathing auto-rotation
-      if (!s.isDragging) {
-        s.yaw += s.velYaw;
-        s.pitch = Math.max(-Math.PI / 2 + 0.12, Math.min(Math.PI / 2 - 0.12, s.pitch + s.velPitch));
-        s.velYaw *= 0.93;
-        s.velPitch *= 0.9;
-
-        if (s.autoRot && !s.isPaused && !prefersReducedMotion) {
-          s.yaw += 0.0065;
-        }
-      }
-
-      ctx.clearRect(0, 0, width, height);
-
-      // Subtle holographic orbital base ring beneath the 3D hardware
-      const ringRadius = 92;
-      const ringSegments = 36;
-      const ringY = -66 + Math.sin(s.time * 1.4) * 2;
-      ctx.beginPath();
-      for (let i = 0; i <= ringSegments; i++) {
-        const angle = (Math.PI * 2 * i) / ringSegments;
-        const p = project(Math.cos(angle) * ringRadius, ringY, Math.sin(angle) * ringRadius, s.yaw * 0.4, s.pitch, 1);
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
-      }
-      ctx.strokeStyle = 'rgba(255, 127, 65, 0.16)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Ascending laser scan ring during model switch
-      if (s.scanProgress < 1) {
-        const scanY = -70 + s.scanProgress * 140;
-        const scanAlpha = Math.sin(s.scanProgress * Math.PI) * 0.75;
-        ctx.beginPath();
-        for (let i = 0; i <= 32; i++) {
-          const angle = (Math.PI * 2 * i) / 32;
-          const p = project(Math.cos(angle) * 78, scanY, Math.sin(angle) * 78, s.yaw, s.pitch, s.morphScale);
-          if (i === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        }
-        ctx.strokeStyle = `rgba(234, 179, 8, ${scanAlpha})`;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-
-      const activeModel = MODELS[s.modelKey] || MODELS['blue-pill'];
-      const floatOffset = prefersReducedMotion ? 0 : Math.sin(s.time * 1.6) * 4;
-
-      if (activeModel) {
-        // Project all vertices once per frame
-        const projected = activeModel.vertices.map((v) =>
-          project(v.x, v.y + floatOffset, v.z, s.yaw, s.pitch, s.morphScale)
-        );
-
-        // Depth-sort lines back-to-front for richer spatial legibility
-        const sortedLines = activeModel.lines
-          .map(([i1, i2]) => {
-            const p1 = projected[i1];
-            const p2 = projected[i2];
-            return { p1, p2, avgZ: p1 && p2 ? (p1.z + p2.z) * 0.5 : 0 };
-          })
-          .filter((item) => item.p1 && item.p2 && item.p1.scale > 0 && item.p2.scale > 0)
-          .sort((a, b) => b.avgZ - a.avgZ);
-
-        // Draw wireframe edges with depth-aware copper/amber radiance
-        for (const { p1, p2 } of sortedLines) {
-          const depthRatio = Math.min(1, Math.max(0, (p1.scale + p2.scale) * 0.5 - 0.35) * 1.45);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.strokeStyle =
-            depthRatio > 0.72
-              ? `rgba(255, 160, 96, ${0.45 + depthRatio * 0.5})`
-              : `rgba(255, 127, 65, ${0.22 + depthRatio * 0.65})`;
-          ctx.lineWidth = 1.0 + depthRatio * 0.85;
-          ctx.stroke();
-        }
-
-        // Draw luminous vertices
-        for (let i = 0; i < projected.length; i++) {
-          const p = projected[i];
-          if (p.scale <= 0) continue;
-          const pulse = i % 7 === 0 ? 0.55 + 0.45 * Math.sin(s.time * 3.5 + i) : 0.85;
-          ctx.fillStyle = i % 7 === 0 ? `rgba(234, 179, 8, ${pulse})` : 'rgba(255, 180, 120, 0.85)';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(1.1, 2.0 * p.scale), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      animId = requestAnimationFrame(render);
     };
 
-    animId = requestAnimationFrame(render);
+    // Reusable scratch vectors (zero per-frame GC)
+    const tmpVec = new THREE.Vector3();
+    let prevTime = performance.now();
+    let elapsed = 0;
+
+    const animate = () => {
+      if (disposed) return;
+      const now = performance.now();
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      prevTime = now;
+      elapsed += dt;
+
+      if (!contextLost && currentDevice) {
+        const st = stateRef.current;
+
+        // Wireframe material toggle
+        if (st.isWireframe !== appliedWireframe) {
+          applyWireframeMode(currentDevice, st.isWireframe);
+        }
+
+        // Reset camera request
+        if (st.resetRequested) {
+          st.resetRequested = false;
+          const meta = DEVICE_CATALOG[st.activeIndex];
+          desiredCamPos.set(...meta.cameraPos);
+          desiredCamTarget.set(...meta.cameraTarget);
+          camLerpActive = true;
+        }
+
+        // Smooth camera framing transition
+        if (camLerpActive) {
+          const factor = 1 - Math.exp(-6.5 * dt);
+          camera.position.lerp(desiredCamPos, factor);
+          controls.target.lerp(desiredCamTarget, factor);
+          if (
+            camera.position.distanceTo(desiredCamPos) < 0.015 &&
+            controls.target.distanceTo(desiredCamTarget) < 0.015
+          ) {
+            camera.position.copy(desiredCamPos);
+            controls.target.copy(desiredCamTarget);
+            camLerpActive = false;
+          }
+        }
+
+        // Smooth entry scale-in on model change
+        if (entryScale < 0.999) {
+          entryScale = THREE.MathUtils.damp(entryScale, 1, 9, dt);
+          turntable.scale.setScalar(entryScale);
+        }
+
+        // Smooth exploded assembly transition
+        const targetExplode = st.isExploded ? 1 : 0;
+        if (Math.abs(st.explodeFactor - targetExplode) > 0.0005) {
+          st.explodeFactor = THREE.MathUtils.damp(
+            st.explodeFactor,
+            targetExplode,
+            6.5,
+            dt
+          );
+          for (let i = 0; i < currentDevice.explodeParts.length; i++) {
+            const part = currentDevice.explodeParts[i];
+            tmpVec
+              .copy(part.explodeOffset)
+              .multiplyScalar(st.explodeFactor)
+              .add(part.basePos);
+            part.obj.position.copy(tmpVec);
+          }
+        }
+
+        // Continuous mechanical animations (fans, handwheel, orbital shaker deck)
+        for (let i = 0; i < currentDevice.animatedParts.length; i++) {
+          const anim = currentDevice.animatedParts[i];
+          if (anim.kind === 'spinZ') {
+            anim.obj.rotation.z += anim.speed * dt;
+          } else if (anim.kind === 'spinY') {
+            anim.obj.rotation.y += anim.speed * dt;
+          } else if (anim.kind === 'orbitPlatform' && anim.basePos) {
+            const r = anim.radius ?? 0.03;
+            const t = elapsed * anim.speed;
+            anim.obj.position.x = anim.basePos.x + Math.cos(t) * r;
+            anim.obj.position.z = anim.basePos.z + Math.sin(t) * r;
+          }
+        }
+
+        // Gentle studio turntable orbit when autoOrbit is active and not hovered
+        if (st.autoOrbit && !st.isPaused) {
+          turntable.rotation.y += 0.28 * dt;
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      afterDraw(animate);
+    };
+
+    rafId = requestAnimationFrame(animate);
 
     return () => {
-      cancelAnimationFrame(animId);
-      resizeObserver.disconnect();
+      disposed = true;
+      swapDeviceRef.current = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      ro.disconnect();
+      controls.removeEventListener('start', onControlStart);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+
+      disposeCurrentDevice();
+      mats.dispose();
+      contactGeo.dispose();
+      contactMat.dispose();
+      shadowTex.dispose();
+      shadowFloorGeo.dispose();
+      shadowFloorMat.dispose();
+      ringOuterGeo.dispose();
+      ringInnerGeo.dispose();
+      ringMat.dispose();
+      envTarget.dispose();
+      pmrem.dispose();
+      controls.dispose();
+      renderer.dispose();
+
+      if (canvas.parentElement === container) {
+        container.removeChild(canvas);
+      }
     };
   }, []);
 
-  const handlePointerDown = (e: React.PointerEvent) => {
-    const s = stateRef.current;
-    s.isDragging = true;
-    s.autoRot = false;
-    s.velYaw = 0;
-    s.velPitch = 0;
-    s.prevX = e.clientX;
-    s.prevY = e.clientY;
-    setAutoRotUI(false);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    const s = stateRef.current;
-    if (!s.isDragging) return;
-    const dx = e.clientX - s.prevX;
-    const dy = e.clientY - s.prevY;
-
-    s.velYaw = dx * 0.011;
-    s.velPitch = dy * 0.011;
-    s.yaw += s.velYaw;
-    s.pitch = Math.max(-Math.PI / 2 + 0.12, Math.min(Math.PI / 2 - 0.12, s.pitch + s.velPitch));
-
-    s.prevX = e.clientX;
-    s.prevY = e.clientY;
-  };
-
-  const handlePointerUp = (e: React.PointerEvent) => {
-    stateRef.current.isDragging = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore if already released
-    }
-  };
-
-  const toggleAutoRot = () => {
-    const next = !stateRef.current.autoRot;
-    stateRef.current.autoRot = next;
-    setAutoRotUI(next);
-  };
-
-  const resetView = () => {
-    stateRef.current.yaw = 0.78;
-    stateRef.current.pitch = 0.36;
-    stateRef.current.velYaw = 0;
-    stateRef.current.velPitch = 0;
-    stateRef.current.morphScale = 0.85;
-  };
-
   return (
-    <div
-      ref={containerRef}
-      className="relative w-full h-full border border-[#c1552c]/30 bg-[#0b0908]/92 rounded-lg overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing group select-none shadow-[inset_0_0_45px_rgba(193,85,44,0.12)]"
-    >
-      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#c1552c]/8 pointer-events-none z-10" />
-
-      {/* Technical Corner Readouts (LTR tabular monospace) */}
-      <div className="absolute top-3 left-3 font-mono text-[10px] text-[#ff7f41] z-20 bg-[#161210]/85 px-2 py-0.5 rounded border border-[#ff7f41]/20 dir-ltr tabular-nums" dir="ltr">
-        {currentMetadata.stats.tl}
-      </div>
-      <div className="absolute top-3 right-3 font-mono text-[10px] text-[#ff7f41] z-20 bg-[#161210]/85 px-2 py-0.5 rounded border border-[#ff7f41]/20 dir-ltr tabular-nums" dir="ltr">
-        {currentMetadata.stats.tr}
-      </div>
-      <div className="absolute bottom-3 left-3 font-mono text-[10px] text-[#c8bcb4] z-20 bg-[#161210]/85 px-2 py-0.5 rounded border border-white/8 dir-ltr tabular-nums" dir="ltr">
-        {currentMetadata.stats.bl}
-      </div>
-
-      {/* Active Hardware Model Title */}
-      <div className="absolute top-11 left-3 right-3 flex items-center justify-between gap-2 z-30">
-        <div className="flex gap-1.5">
-          <button
-            onClick={toggleAutoRot}
-            className={`px-2 py-1 border text-[10px] font-medium cursor-pointer rounded-sm transition-colors whitespace-nowrap ${
-              autoRotUI
-                ? 'border-[#ff7f41]/50 bg-[#ff7f41]/12 text-[#ff7f41]'
-                : 'border-[#8f7e74]/40 bg-transparent text-[#8f7e74]'
-            }`}
-          >
-            {isRtl ? (autoRotUI ? 'چرخش: فعال' : 'چرخش: خاموش') : autoRotUI ? 'AutoRotate: ON' : 'AutoRotate: OFF'}
-          </button>
-          <button
-            onClick={resetView}
-            className="px-2 py-1 border border-[#c1552c]/40 hover:bg-[#c1552c]/18 text-[#ff7f41] text-[10px] font-medium cursor-pointer rounded-sm transition-colors whitespace-nowrap"
-          >
-            {isRtl ? 'بازنشانی نما' : 'Reset View'}
-          </button>
-        </div>
-
-        <AnimatePresence mode="wait">
-          <motion.span
-            key={`${activeProductIndex}-${lang}`}
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.28, ease: EASE_EXPO }}
-            className="text-[11px] font-semibold text-[#fbfbfb]/90 truncate max-w-[160px]"
-          >
-            {isRtl ? currentMetadata.nameFa : currentMetadata.nameEn}
-          </motion.span>
-        </AnimatePresence>
-      </div>
-
-      {/* Canvas */}
-      <canvas
-        ref={canvasRef}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="block w-full h-full touch-none z-10"
-        style={{ filter: 'drop-shadow(0 0 14px rgba(255,127,65,0.4))' }}
+    <div className="relative w-full h-full overflow-hidden select-none bg-[#0d0d11]">
+      {/* Isolated WebGL Mount Point (Zero React children inside) */}
+      <div
+        ref={mountRef}
+        className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
       />
 
-      {/* Drag Hint */}
-      <div className="absolute bottom-11 left-1/2 -translate-x-1/2 text-[10px] text-[#8f7e74] opacity-75 pointer-events-none group-hover:opacity-100 transition-opacity whitespace-nowrap">
-        {isRtl ? 'برای چرخش سه‌بعدی بکشید' : 'DRAG TO ROTATE 3D MODEL'}
+      {webglUnavailable && (
+        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-[#9e9aa6]">
+          {isRtl
+            ? 'نمایشگر WebGL در این مرورگر در دسترس نیست.'
+            : 'WebGL 3D hardware stage is unavailable in this browser.'}
+        </div>
+      )}
+
+      {/* Unboxed Quiet Architectural Spec Caption (Top-Start, Zero Backdrop-Blur) */}
+      <div className="pointer-events-none absolute top-3 inset-x-3 flex items-start justify-between gap-2 z-10">
+        <div className="min-w-0">
+          <div className="text-[11px] font-mono text-[#ff7f41] leading-none mb-1">
+            {activeMeta.code} / {String(DEVICE_CATALOG.length).padStart(2, '0')}
+          </div>
+          <div className="text-xs sm:text-[13px] font-semibold text-[#f4f4f6] truncate">
+            {isRtl ? activeMeta.nameFa : activeMeta.nameEn}
+          </div>
+          <div className="text-[10px] font-mono text-[#8b8894] truncate mt-0.5">
+            {activeMeta.specTag}
+          </div>
+        </div>
+      </div>
+
+      {/* Consolidated Interactive CAD Studio Controls (Bottom Bar, Solid Surface, Zero Blur) */}
+      <div className="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between gap-2 z-10 pointer-events-none">
+        <span className="hidden sm:inline text-[10px] font-mono text-[#76737e]">
+          {isRtl ? 'بکشید برای چرخش · اسکرول برای بزرگنمایی' : 'Drag to orbit · Scroll to zoom'}
+        </span>
+
+        <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-xs bg-[#09090b]/92 border border-white/12 ms-auto">
+          <button
+            type="button"
+            onClick={() => setIsExploded((v) => !v)}
+            title={isRtl ? 'نمای منفجر مونتاژ' : 'Exploded Assembly View'}
+            className={`px-2 py-1 rounded-xs text-[10px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              isExploded
+                ? 'bg-[#c1552c] text-[#f8f8fa]'
+                : 'text-[#b8b5be] hover:text-[#f8f8fa] hover:bg-white/8'
+            }`}
+          >
+            <Layers className="w-3 h-3" />
+            <span>{isRtl ? 'منفجر' : 'Explode'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsWireframe((v) => !v)}
+            title={isRtl ? 'نمای مش CAD' : 'Toggle CAD Wireframe'}
+            className={`px-2 py-1 rounded-xs text-[10px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              isWireframe
+                ? 'bg-[#c1552c] text-[#f8f8fa]'
+                : 'text-[#b8b5be] hover:text-[#f8f8fa] hover:bg-white/8'
+            }`}
+          >
+            <Grid3X3 className="w-3 h-3" />
+            <span>{isWireframe ? 'CAD' : 'PBR'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoOrbit((v) => !v)}
+            title={isRtl ? 'چرخش خودکار' : 'Auto-Orbit'}
+            className={`p-1 rounded-xs text-[10px] transition-colors cursor-pointer ${
+              autoOrbit
+                ? 'text-[#ff7f41] bg-white/8'
+                : 'text-[#7e7b86] hover:text-[#f8f8fa]'
+            }`}
+          >
+            <Orbit className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetView}
+            title={isRtl ? 'بازنشانی دوربین' : 'Reset Camera'}
+            className="p-1 rounded-xs text-[#9e9aa6] hover:text-[#f8f8fa] hover:bg-white/8 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -3,6 +3,12 @@ import { GoogleGenAI } from '@google/genai';
 import { db } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 import { recordImmutableDiffAudit } from '../kernel/auditLogger.ts';
+import {
+  applyHardwareLoadStep,
+  getHardwareTelemetrySnapshot,
+  subscribeHardwareTelemetrySse,
+  syncIotPingIntoTelemetry,
+} from '../hardwareTelemetry.ts';
 import { calculateDynamicSuggestedPrice, computeRunwayDays, computeWeightedDailyBurn } from '../../packages/shared/oxideMath.ts';
 import type { AuthedRequest, RequireAuthMiddleware, RequirePermissionMiddleware } from './types.ts';
 
@@ -373,6 +379,13 @@ export function mountCopilotIotRoutes(
       now
     );
 
+    syncIotPingIntoTelemetry({
+      deviceUid: deviceUid.trim(),
+      chamberTempC: chamber,
+      setpointTempC: setpoint,
+      heatsinkTempC: heatsink,
+    });
+
     if (healthStatus !== 'HEALTHY') {
       oxideEventBus.emit('iot:alert', {
         entityId: deviceUid.trim(),
@@ -382,6 +395,57 @@ export function mountCopilotIotRoutes(
     }
 
     res.status(201).json({ ok: true, id, healthStatus, alertMessage });
+  });
+
+  // ------------------------------------------------------------------
+  // REAL-TIME HARDWARE POWER DRAW & THERMAL TELEMETRY (Executive SSE)
+  // ------------------------------------------------------------------
+  router.get('/executive/telemetry/history', requirePermission('analytics:executive'), (_req, res) => {
+    res.json(getHardwareTelemetrySnapshot());
+  });
+
+  router.get('/executive/telemetry/stream', requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
+    subscribeHardwareTelemetrySse(req.auth!.user.id, res);
+  });
+
+  router.post('/executive/telemetry/load-step', requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
+    const { nodeId, setpointTempC, pulseDutyBoostPct } = (req.body || {}) as {
+      nodeId?: string;
+      setpointTempC?: number;
+      pulseDutyBoostPct?: number;
+    };
+    if (!nodeId?.trim()) {
+      res.status(400).json({
+        errorFa: 'شناسه ایستگاه سخت‌افزاری الزامی است.',
+        errorEn: 'nodeId is required.',
+      });
+      return;
+    }
+
+    const result = applyHardwareLoadStep({
+      nodeId: nodeId.trim(),
+      setpointTempC: typeof setpointTempC === 'number' ? setpointTempC : undefined,
+      pulseDutyBoostPct: typeof pulseDutyBoostPct === 'number' ? pulseDutyBoostPct : undefined,
+    });
+
+    if (!result.ok) {
+      res.status(404).json({
+        errorFa: 'ایستگاه سخت‌افزاری یافت نشد.',
+        errorEn: result.error || 'Hardware node not found.',
+      });
+      return;
+    }
+
+    recordImmutableDiffAudit({
+      actorName: req.auth!.user.fullNameEn,
+      actorRole: req.auth!.effectiveRole,
+      actionFa: `اعمال تنظیم زنده حرارتی/توان روی ${nodeId.trim()}`,
+      actionEn: `Applied live telemetry load/setpoint step on ${nodeId.trim()}`,
+      target: nodeId.trim(),
+      after: { setpointTempC: setpointTempC ?? null, pulseDutyBoostPct: pulseDutyBoostPct ?? null },
+    });
+
+    res.json({ ok: true, frame: result.frame });
   });
 
   // ------------------------------------------------------------------

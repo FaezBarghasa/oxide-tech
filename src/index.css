@@ -1,30 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  /* ── Core Palette ──────────────────────────────────────── */
-  --color-bg-primary:           #0b0908;
-  --color-bg-secondary:         #14110f;
-  --color-bg-tertiary:          #1b1714;
-  --color-bg-card:              rgba(22, 18, 16, 0.84);
+  /* ── Unified Precision Obsidian & Anodized Copper Palette ── */
+  /* 60% Neutral Obsidian Canvas · 30% Hairline Carbon Surfaces · 10% Copper Accent */
+  --color-bg-primary:           #09090b;
+  --color-bg-secondary:         #111114;
+  --color-bg-tertiary:          #18181c;
+  --color-bg-card:              rgba(17, 17, 20, 0.88);
   --color-accent-orange:        #c1552c;
   --color-accent-orange-bright: #ff7f41;
   --color-accent-ember:         #d9531e;
   --color-accent-gold:          #eab308;
   --color-accent-emerald:       #10b981;
-  --color-text-primary:         #fbfbfb;
-  --color-text-secondary:       #c8bcb4;
-  --color-text-muted:           #8f7e74;
-  --color-border-subtle:        rgba(255, 127, 65, 0.12);
-  --color-border-accent:        rgba(193, 85, 44, 0.35);
+  --color-text-primary:         #f8f8fa;
+  --color-text-secondary:       #b8b5be;
+  --color-text-muted:           #7e7b86;
+  --color-border-subtle:        rgba(255, 255, 255, 0.08);
+  --color-border-accent:        rgba(255, 127, 65, 0.32);
 
-  /* ── Typography (Farsi-First Precision Pairing) ───────── */
-  /* Non-Latin Vazirmatn handles all Persian glyphs & Persian digits,
-     seamlessly handing inline Latin technical terms to Outfit Variable */
+  /* ── Typography (2+1 System: Vazirmatn/Outfit + JetBrains Mono) ── */
   --font-display: 'Vazirmatn FD NL', 'Outfit Variable', 'Outfit', 'Vazirmatn Variable', 'Vazirmatn', system-ui, sans-serif;
   --font-sans:    'Vazirmatn RD FD NL', 'Outfit Variable', 'Outfit', 'Vazirmatn Variable', 'Vazirmatn', system-ui, -apple-system, sans-serif;
   --font-mono:    'JetBrains Mono Variable', 'JetBrains Mono', 'Vazirmatn RD FD NL', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* ── Motion Curves ────────────────────────────────────── */
+  /* ── Tactile Motion Curves (Emil Design Engineering) ── */
   --ease-spring:      cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-expo:    cubic-bezier(0.19, 1, 0.22, 1);
   --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
@@ -38,12 +37,11 @@ html[lang="en"] {
 
 /* Farsi RTL Typography Craftsmanship:
    - Never stretch or tighten cursive Persian glyphs with letter-spacing
-   - Give Persian ascenders/descenders and dots generous vertical rhythm
-   - Optical dark-mode legibility boost (crisp antialiased rendering) */
+   - Give Persian ascenders/descenders generous vertical rhythm */
 html[dir="rtl"] body {
   font-family: var(--font-sans);
   line-height: 1.85;
-  word-spacing: 0.025em;
+  word-spacing: 0.02em;
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 }
 
@@ -53,7 +51,7 @@ html[dir="rtl"] h3,
 html[dir="rtl"] h4 {
   font-family: var(--font-display);
   letter-spacing: 0 !important;
-  line-height: 1.38;
+  line-height: 1.36;
   text-wrap: balance;
 }
 
@@ -65,9 +63,8 @@ html[dir="rtl"] input {
   letter-spacing: 0 !important;
 }
 
-/* Keep explicit Latin/code micro-labels & LTR readouts crisp */
 html[dir="rtl"] .tracking-latin {
-  letter-spacing: 0.08em !important;
+  letter-spacing: 0.06em !important;
 }
 
 html[lang="en"] h1,
@@ -76,58 +73,50 @@ html[lang="en"] h3 {
   text-wrap: balance;
 }
 
-/* Tabular numerals for telemetry, metrics, wattage, and timestamps */
+/* Dark-mode optical compensation & strict tabular numerals */
 .tabular-nums,
 .font-mono {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Elevation Surfaces ──────────────────────────────────── */
+/* ── Single-Elevation Surface System ─────────────────────── */
+/* Clean 1px hairlines + restrained top highlight; never noisy drop shadows */
 .surface-base {
-  background-color: rgba(11, 9, 8, 0.95);
-  border: 1px solid rgba(255, 127, 65, 0.08);
+  background-color: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .surface-card {
-  background-color: rgba(22, 18, 16, 0.84);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 127, 65, 0.14);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
-    0 4px 24px -4px rgba(0, 0, 0, 0.5),
-    0 1px 4px rgba(0, 0, 0, 0.3);
+  background-color: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
 }
 
 .surface-elevated {
-  background-color: rgba(27, 23, 20, 0.95);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(193, 85, 44, 0.28);
+  background-color: #151519;
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-    0 8px 32px -8px rgba(0, 0, 0, 0.65),
-    0 2px 8px rgba(0, 0, 0, 0.4),
-    0 0 0 1px rgba(193, 85, 44, 0.08);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px -12px rgba(0, 0, 0, 0.55);
 }
 
 .surface-modal {
-  background-color: rgba(22, 18, 16, 0.97);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(193, 85, 44, 0.45);
+  background-color: rgba(17, 17, 21, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.10),
-    0 24px 64px -16px rgba(0, 0, 0, 0.8),
-    0 0 0 1px rgba(193, 85, 44, 0.15),
-    0 0 80px rgba(193, 85, 44, 0.08);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 24px 64px -16px rgba(0, 0, 0, 0.78);
 }
 
-/* ── Pointer-Tracking Copper Spotlight Card ─────────────── */
+/* ── Pointer-Tracking Anodized Rim Card (Zero Re-Render) ── */
 .spotlight-card {
   position: relative;
   isolation: isolate;
-  transition: border-color 220ms var(--ease-spring), box-shadow 260ms var(--ease-spring);
+  transition:
+    border-color 180ms var(--ease-spring),
+    background-color 180ms var(--ease-spring);
 }
 
 .spotlight-card::before {
@@ -137,12 +126,11 @@ html[lang="en"] h3 {
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 280ms var(--ease-spring);
+  transition: opacity 220ms var(--ease-spring);
   background: radial-gradient(
-    360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(255, 127, 65, 0.14),
-    rgba(193, 85, 44, 0.04) 45%,
-    transparent 75%
+    320px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 127, 65, 0.085),
+    transparent 70%
   );
   z-index: 0;
 }
@@ -155,12 +143,11 @@ html[lang="en"] h3 {
   padding: 1px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 280ms var(--ease-spring);
+  transition: opacity 220ms var(--ease-spring);
   background: radial-gradient(
-    260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(255, 127, 65, 0.65),
-    rgba(234, 179, 8, 0.18) 38%,
-    transparent 70%
+    220px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 127, 65, 0.45),
+    transparent 68%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -178,10 +165,18 @@ html[lang="en"] h3 {
   z-index: 1;
 }
 
-/* ── Specular CTA Shimmer Sweep ─────────────────────────── */
+/* ── Restrained Tactile CTA Sweep ────────────────────────── */
 .btn-shimmer {
   position: relative;
   overflow: hidden;
+  transition:
+    transform 150ms var(--ease-spring),
+    background-color 150ms var(--ease-spring),
+    box-shadow 180ms var(--ease-spring);
+}
+
+.btn-shimmer:active {
+  transform: scale(0.98);
 }
 
 .btn-shimmer::after {
@@ -192,10 +187,10 @@ html[lang="en"] h3 {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.16) 50%,
     transparent 100%
   );
-  transition: transform 650ms var(--ease-out-expo);
+  transition: transform 520ms var(--ease-out-expo);
   pointer-events: none;
 }
 
@@ -203,19 +198,18 @@ html[lang="en"] h3 {
   transform: translateX(120%) skewX(-22deg);
 }
 
-/* ── Glass Panel (compat) ───────────────────────────────── */
+/* ── Compat Glass Panel ──────────────────────────────────── */
 .glass-panel {
-  background-color: rgba(22, 18, 16, 0.75);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 127, 65, 0.12);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  background-color: rgba(17, 17, 20, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* ── Nav underline (zero layout shift) ──────────────────── */
+/* ── Nav Underline (Zero Layout Shift) ───────────────────── */
 .nav-link {
   position: relative;
-  transition: color 180ms ease;
+  transition: color 160ms var(--ease-spring);
 }
 
 .nav-link::after {
@@ -224,12 +218,11 @@ html[lang="en"] h3 {
   bottom: -2px;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 1.5px;
   background: #ff7f41;
-  border-radius: 1px;
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 200ms var(--ease-spring);
+  transition: transform 180ms var(--ease-spring);
 }
 
 html[dir="rtl"] .nav-link::after {
@@ -240,7 +233,7 @@ html[dir="rtl"] .nav-link::after {
   transform: scaleX(1);
 }
 
-/* ── LTR enforcement (phones, emails, code identifiers) ─── */
+/* ── LTR Enforcement (phones, emails, code identifiers) ─── */
 .dir-ltr,
 a[href^="tel:"],
 a[href^="mailto:"],
@@ -250,34 +243,33 @@ a[href^="mailto:"],
   text-align: left;
 }
 
-/* ── Scrollbars ──────────────────────────────────────────── */
+/* ── Refined Desktop Scrollbars ──────────────────────────── */
 ::-webkit-scrollbar       { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #0b0908; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(193, 85, 44, 0.35);
-  border-radius: 3px;
-  transition: background 200ms var(--ease-spring);
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover { background: #ff7f41; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 127, 65, 0.55); }
 
-/* ── Base ─────────────────────────────────────────────────── */
+/* ── Base Layer ──────────────────────────────────────────── */
 @layer base {
   :root {
-    --pcb-grid: radial-gradient(circle, rgba(193, 85, 44, 0.16) 1px, transparent 1px);
+    --pcb-grid: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   }
 
   html {
     scroll-behavior: smooth;
-    background-color: #0b0908;
-    color: #fbfbfb;
+    background-color: #09090b;
+    color: #f8f8fa;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
   body {
-    background-color: #0b0908;
-    color: #fbfbfb;
+    background-color: #09090b;
+    color: #f8f8fa;
     overflow-x: hidden;
     font-family: var(--font-sans);
     line-height: 1.65;
@@ -289,71 +281,28 @@ a[href^="mailto:"],
 
   .pcb-overlay {
     position: fixed;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     background-image: var(--pcb-grid);
-    background-size: 44px 44px;
-    opacity: 0.3;
+    background-size: 40px 40px;
+    opacity: 0.22;
     pointer-events: none;
     z-index: 1;
   }
-
-  /* Compositor-only GPU scanline (uses transform instead of top!) */
-  .scanline {
-    width: 100%;
-    height: 140px;
-    z-index: 99;
-    background: linear-gradient(
-      0deg,
-      rgba(193, 85, 44, 0) 0%,
-      rgba(193, 85, 44, 0.035) 50%,
-      rgba(193, 85, 44, 0) 100%
-    );
-    position: fixed;
-    top: 0;
-    left: 0;
-    transform: translateY(-140px);
-    animation: scanline-gpu 10s linear infinite;
-    pointer-events: none;
-    will-change: transform;
-  }
-
-  @keyframes scanline-gpu {
-    0%   { transform: translateY(-140px); }
-    100% { transform: translateY(100vh); }
-  }
 }
 
-/* ── Animations (Compositor-Only GPU Keyframes) ──────────── */
-
-/* Seamless infinite scroll ticker — always rendered inside a dir="ltr" wrapper */
-@keyframes ticker-scroll {
-  0%   { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
-
-.ticker-track {
-  display: flex;
-  width: max-content;
-  direction: ltr;
-  animation: ticker-scroll 34s linear infinite;
-  will-change: transform;
-}
-
-.ticker-track:hover {
-  animation-play-state: paused;
-}
-
-/* Traveling copper signal pulse along TechStack architecture bus */
+/* ── Compositor-Only Subtle Motion ───────────────────────── */
 @keyframes bus-pulse-x {
   0%   { transform: translateX(-100%); opacity: 0; }
-  12%  { opacity: 1; }
-  88%  { opacity: 1; }
+  15%  { opacity: 0.85; }
+  85%  { opacity: 0.85; }
   100% { transform: translateX(400%); opacity: 0; }
 }
 
 .animate-bus-pulse {
-  animation: bus-pulse-x 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: bus-pulse-x 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
@@ -363,42 +312,35 @@ a[href^="mailto:"],
 }
 
 .animate-spin-slow {
-  animation: spin-slow 18s linear infinite;
-}
-
-/* Subtle kinetic text shimmer for Hero headline accent */
-@keyframes copper-sheen {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  animation: spin-slow 20s linear infinite;
 }
 
 .text-copper-kinetic {
-  background-image: linear-gradient(110deg, #ff7f41 0%, #ffb074 35%, #d9531e 65%, #eab308 100%);
-  background-size: 220% 100%;
+  background-image: linear-gradient(105deg, #ff9966 0%, #ff7f41 48%, #d9531e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: copper-sheen 7s ease-in-out infinite;
 }
 
-/* Focus ring system */
+/* ── Keyboard Focus Ring System ──────────────────────────── */
 *:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #ff7f41, 0 0 0 4px rgba(255, 127, 65, 0.25);
-  border-radius: 2px;
+  box-shadow: 0 0 0 2px #09090b, 0 0 0 4px #ff7f41;
+  border-radius: 3px;
 }
 
-/* Accessibility: respect reduced motion preference */
+/* ── Reduced Motion Compliance ───────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .scanline,
-  .ticker-track,
+  html {
+    scroll-behavior: auto;
+  }
   .animate-spin-slow,
-  .animate-bus-pulse,
-  .text-copper-kinetic {
+  .animate-bus-pulse {
     animation: none !important;
   }
-  .btn-shimmer::after {
+  .btn-shimmer::after,
+  .spotlight-card::before,
+  .spotlight-card::after {
     transition: none !important;
   }
 }

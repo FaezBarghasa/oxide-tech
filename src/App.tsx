@@ -19,7 +19,7 @@ import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { canAccessRoute, getRouteForRole, getRoutePath, hasPermission } from './lib/rbac';
 import type { AppRoute } from './types/auth';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   Phone,
   Mail,
@@ -34,6 +34,7 @@ import {
   DollarSign,
   Users,
   Shield,
+  Settings,
   ShoppingBag,
   Send,
   CheckSquare,
@@ -53,6 +54,7 @@ import {
   Link2,
   Bot,
   Fingerprint,
+  Factory,
 } from 'lucide-react';
 import { t } from './lib/i18n';
 import { telemetry } from './lib/analytics';
@@ -186,6 +188,12 @@ function OxideAppShell() {
           icon: <Wrench className="w-3.5 h-3.5" />,
         },
         {
+          id: 'mes',
+          labelFa: 'مدیریت تولید پیشرفته (MES)',
+          labelEn: 'Production MES & OEE',
+          icon: <Factory className="w-3.5 h-3.5" />,
+        },
+        {
           id: 'todos',
           labelFa: 'کارهای امروز (To-Do)',
           labelEn: 'Smart To-Do Hub',
@@ -233,6 +241,12 @@ function OxideAppShell() {
             labelFa: 'بافر ۱۰۰ بردی MTS/MTO',
             labelEn: 'MTS/MTO Buffer',
             icon: <Cpu className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'mes',
+            labelFa: 'مدیریت تولید پیشرفته (MES)',
+            labelEn: 'Production MES & OEE',
+            icon: <Factory className="w-3.5 h-3.5" />,
           },
           {
             id: 'wms',
@@ -341,6 +355,12 @@ function OxideAppShell() {
           icon: <TrendingUp className="w-3.5 h-3.5" />,
         },
         {
+          id: 'mes',
+          labelFa: 'مدیریت تولید پیشرفته (MES)',
+          labelEn: 'Production MES & OEE',
+          icon: <Factory className="w-3.5 h-3.5" />,
+        },
+        {
           id: 'pricing',
           labelFa: 'موتور قیمت پویا (طلا/دلار)',
           labelEn: 'Dynamic Macro Pricing',
@@ -413,6 +433,12 @@ function OxideAppShell() {
           icon: <Link2 className="w-3.5 h-3.5" />,
         },
         {
+          id: 'settings',
+          labelFa: 'مرکز کنترل سیستم',
+          labelEn: 'System Control',
+          icon: <Settings className="w-3.5 h-3.5" />,
+        },
+        {
           id: 'audit',
           labelFa: 'ممیزی امنیت',
           labelEn: 'Audit Trail',
@@ -460,9 +486,8 @@ function OxideAppShell() {
       />
 
       {guardedRoute === 'login' && (
-        <div className="min-h-screen bg-[#06070b] text-[#fbfbfb] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
+        <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
           <PCBBackground />
-          <div className="scanline" />
           <LoginView
             lang={lang}
             setLang={setLang}
@@ -514,12 +539,11 @@ function OxideAppShell() {
       )}
 
       {guardedRoute === 'index' && (
-        <div className="min-h-screen bg-[#0b0908] text-[#fbfbfb] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
-          {/* Structural Overlays */}
+        <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
+          {/* Subtle PCB Dot Field */}
           <PCBBackground />
-          <div className="scanline" />
 
-          {/* Dynamic Navigation */}
+          {/* Clean 3-Zone Navigation */}
           <Navigation
             lang={lang}
             setLang={setLang}
@@ -555,18 +579,15 @@ function OxideAppShell() {
             <Architects lang={lang} />
             <OpenSource lang={lang} />
 
-            {/* Direct Phone & Gmail Contact Section */}
+            {/* Direct Phone & Gmail Contact Section (Single-Elevation Architectural Layout) */}
             <motion.section
               id="contact"
-              className="mb-32 relative py-14 px-6 sm:px-12 surface-elevated rounded-sm max-w-5xl mx-auto overflow-hidden shadow-2xl scroll-mt-24 text-start"
-              initial={{ opacity: 0, y: 36 }}
+              className="mb-24 relative pt-12 border-t border-white/10 scroll-mt-24 text-start"
+              initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-80px' }}
-              transition={{ duration: 0.55, ease: EASE_EXPO }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.45, ease: EASE_EXPO }}
             >
-              <div className="absolute top-0 left-0 w-full h-[2.5px] bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-[#eab308]" />
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-32 bg-[#c1552c]/10 blur-[80px] pointer-events-none" />
-
               <SectionHeading
                 kicker={t('CONTACT_SUB', lang)}
                 title={t('CONTACT_TITLE', lang)}
@@ -575,31 +596,28 @@ function OxideAppShell() {
                 className="mb-10"
               />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 {directContacts.map((c) => (
                   <SpotlightCard
                     key={c.id}
-                    className="p-6 surface-card rounded-sm relative group flex flex-col justify-between"
-                    hoverLift={-4}
+                    className="p-6 surface-card rounded-sm flex flex-col justify-between"
+                    hoverLift={-2}
                   >
                     <div>
                       <div className="flex items-center gap-3.5 mb-4">
-                        <div
-                          className="w-12 h-12 rounded-sm flex items-center justify-center font-mono text-base font-bold text-white shadow-md border border-[#c1552c]/40 shrink-0"
-                          style={{ backgroundColor: `${c.accent}26` }}
-                        >
+                        <div className="w-11 h-11 rounded-sm flex items-center justify-center font-mono text-sm font-bold text-[#f8f8fa] bg-[#18181d] border border-white/12 shrink-0">
                           {c.initials}
                         </div>
                         <div>
-                          <h3 className="font-display text-base sm:text-lg font-bold text-[#fbfbfb]">
+                          <h3 className="font-display text-base sm:text-lg font-bold text-[#f8f8fa]">
                             {c.name}
                           </h3>
-                          <div className="text-xs text-[#ff7f41] font-semibold mt-0.5">{c.role}</div>
+                          <div className="text-xs text-[#ff7f41] font-medium mt-0.5">{c.role}</div>
                         </div>
                       </div>
 
                       <p
-                        className={`text-xs sm:text-[13px] text-[#c8bcb4] mb-5 font-normal ${
+                        className={`text-xs sm:text-[13px] text-[#b8b5be] mb-5 font-normal ${
                           isRtl ? 'leading-[1.85]' : 'leading-relaxed'
                         }`}
                       >
@@ -607,101 +625,69 @@ function OxideAppShell() {
                       </p>
                     </div>
 
-                    <div className="space-y-2.5 pt-4 border-t border-white/8 font-mono text-xs">
-                      <div className="flex items-center justify-between p-2.5 rounded bg-[#161210] border border-white/6">
+                    <div className="divide-y divide-white/8 border-t border-white/8 font-mono text-xs">
+                      <div className="flex items-center justify-between py-2.5">
                         <div className="flex items-center gap-2" dir="ltr">
-                          <Phone className="w-4 h-4 text-[#ff7f41] shrink-0" />
+                          <Phone className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`tel:${c.phone}`}
                             onClick={() => telemetry.track(`call_card_${c.id}`, 'cta')}
-                            className="text-[#fbfbfb] hover:text-[#ff7f41] text-xs font-bold font-mono tracking-wider dir-ltr tabular-nums"
+                            className="text-[#f8f8fa] hover:text-[#ff7f41] text-xs font-semibold font-mono dir-ltr tabular-nums"
                             dir="ltr"
                           >
                             {c.phoneDisplay}
                           </a>
                         </div>
-                        <motion.button
+                        <button
                           type="button"
                           onClick={() => handleCopy(c.phoneDisplay, `${c.id}_phone`)}
-                          whileTap={{ scale: 0.9 }}
-                          className="text-[11px] font-sans font-semibold text-[#8f7e74] hover:text-white px-2.5 py-1 bg-[#1b1714] rounded cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2 py-1 cursor-pointer transition-colors"
                           title="Copy Phone Number"
                         >
-                          <AnimatePresence mode="wait" initial={false}>
-                            {copiedId === `${c.id}_phone` ? (
-                              <motion.span
-                                key="copied"
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                exit={{ scale: 0.8, opacity: 0 }}
-                                className="text-[#ff7f41] flex items-center gap-1"
-                              >
-                                <Check className="w-3 h-3" /> {isRtl ? 'کپی شد' : 'COPIED'}
-                              </motion.span>
-                            ) : (
-                              <motion.span
-                                key="copy"
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                exit={{ scale: 0.8, opacity: 0 }}
-                              >
-                                {isRtl ? 'کپی' : 'COPY'}
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </motion.button>
+                          {copiedId === `${c.id}_phone` ? (
+                            <span className="text-[#ff7f41] inline-flex items-center gap-1">
+                              <Check className="w-3 h-3" /> {isRtl ? 'کپی شد' : 'Copied'}
+                            </span>
+                          ) : (
+                            <span>{isRtl ? 'کپی' : 'Copy'}</span>
+                          )}
+                        </button>
                       </div>
 
-                      <div className="flex items-center justify-between p-2.5 rounded bg-[#161210] border border-white/6">
+                      <div className="flex items-center justify-between py-2.5">
                         <div className="flex items-center gap-2 truncate max-w-[230px] sm:max-w-[260px]" dir="ltr">
-                          <Mail className="w-4 h-4 text-[#ff7f41] shrink-0" />
+                          <Mail className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`mailto:${c.email}`}
                             onClick={() => telemetry.track(`email_card_${c.id}`, 'cta')}
-                            className="text-[#c8bcb4] hover:text-white text-xs truncate font-mono dir-ltr"
+                            className="text-[#b8b5be] hover:text-white text-xs truncate font-mono dir-ltr"
                             dir="ltr"
                           >
                             {c.email}
                           </a>
                         </div>
-                        <motion.button
+                        <button
                           type="button"
                           onClick={() => handleCopy(c.email, `${c.id}_email`)}
-                          whileTap={{ scale: 0.9 }}
-                          className="text-[11px] font-sans font-semibold text-[#8f7e74] hover:text-white px-2.5 py-1 bg-[#1b1714] rounded cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2 py-1 cursor-pointer transition-colors"
                           title="Copy Gmail"
                         >
-                          <AnimatePresence mode="wait" initial={false}>
-                            {copiedId === `${c.id}_email` ? (
-                              <motion.span
-                                key="copied"
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                exit={{ scale: 0.8, opacity: 0 }}
-                                className="text-[#ff7f41] flex items-center gap-1"
-                              >
-                                <Check className="w-3 h-3" /> {isRtl ? 'کپی شد' : 'COPIED'}
-                              </motion.span>
-                            ) : (
-                              <motion.span
-                                key="copy"
-                                initial={{ scale: 0.8, opacity: 0 }}
-                                animate={{ scale: 1, opacity: 1 }}
-                                exit={{ scale: 0.8, opacity: 0 }}
-                              >
-                                {isRtl ? 'کپی' : 'COPY'}
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </motion.button>
+                          {copiedId === `${c.id}_email` ? (
+                            <span className="text-[#ff7f41] inline-flex items-center gap-1">
+                              <Check className="w-3 h-3" /> {isRtl ? 'کپی شد' : 'Copied'}
+                            </span>
+                          ) : (
+                            <span>{isRtl ? 'کپی' : 'Copy'}</span>
+                          )}
+                        </button>
                       </div>
                     </div>
                   </SpotlightCard>
                 ))}
               </div>
 
-              <div className="p-4 bg-[#0b0908] border border-[#c1552c]/25 rounded-sm flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-[13px]">
-                <div className="flex items-center gap-2.5 text-[#c8bcb4]">
+              <div className="pt-4 border-t border-white/8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-[13px]">
+                <div className="flex items-center gap-2 text-[#b8b5be]">
                   <MapPin className="w-4 h-4 text-[#ff7f41] shrink-0" />
                   <span>
                     {isRtl
@@ -710,13 +696,13 @@ function OxideAppShell() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <span className="text-[#8f7e74] font-medium">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[#7e7b86] font-medium">
                     {isRtl ? 'جیمیل سازمانی:' : 'Corporate Gmail:'}
                   </span>
                   <a
                     href="mailto:oxide.embedded@gmail.com"
-                    className="text-[#ff7f41] font-bold hover:underline font-mono dir-ltr"
+                    className="text-[#ff7f41] font-semibold hover:underline font-mono dir-ltr"
                     dir="ltr"
                   >
                     oxide.embedded@gmail.com

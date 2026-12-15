@@ -15,6 +15,7 @@ import type {
   JournalEntryRecord,
   WorkerPerformanceRecord,
 } from '../../types/auth';
+import { AccountingV2Panels } from './AccountingV2Panels';
 
 interface AccountingViewProps {
   lang: 'fa' | 'en';
@@ -371,6 +372,13 @@ export const AccountingView: React.FC<AccountingViewProps> = ({ lang }) => {
           </div>
         </div>
       </div>
+
+      <AccountingV2Panels
+        lang={lang}
+        currency={currency}
+        canManage={canManage}
+        onLedgerMutated={() => void loadAccounting()}
+      />
     </div>
   );
 };

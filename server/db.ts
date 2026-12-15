@@ -700,14 +700,205 @@ db.exec(`
     alert_message TEXT,
     recorded_at TEXT NOT NULL
   );
+  -- Phase 18 / Zero-Hardcode Upgrade: Dynamic System Settings Control Center
+  CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    value_type TEXT NOT NULL CHECK(value_type IN ('boolean','number','string')),
+    category TEXT NOT NULL CHECK(category IN ('AUTH','MANUFACTURING','SALES','PRICING')),
+    label_fa TEXT NOT NULL,
+    label_en TEXT NOT NULL,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL
+  );
+
+  -- Accounting v2: Multi-Bank, Workshop Safe & Staff Petty Cash Wallets
+  CREATE TABLE IF NOT EXISTS bank_petty_wallets (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    wallet_type TEXT NOT NULL CHECK(wallet_type IN ('BANK','SAFE','PETTY_CASH')),
+    title_fa TEXT NOT NULL,
+    title_en TEXT NOT NULL,
+    bank_name TEXT,
+    sheba_iban TEXT,
+    card_number TEXT,
+    custodian_name TEXT,
+    gl_account_code TEXT NOT NULL,
+    balance_irr INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  );
+
+  -- Accounting v2: Iranian Post-Dated Check (Sayadi / PDC) Register
+  CREATE TABLE IF NOT EXISTS sayadi_checks (
+    id TEXT PRIMARY KEY,
+    direction TEXT NOT NULL CHECK(direction IN ('RECEIVABLE','PAYABLE')),
+    sayadi_id TEXT NOT NULL UNIQUE,
+    bank_name TEXT NOT NULL,
+    party_name TEXT NOT NULL,
+    amount_irr INTEGER NOT NULL,
+    due_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'IN_SAFE' CHECK(status IN ('IN_SAFE','DEPOSITED','CLEARED','BOUNCED','ENDORSED')),
+    notes TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  -- Accounting v2: Fiscal Period Locks (prevents backdated journal mutations)
+  CREATE TABLE IF NOT EXISTS fiscal_period_locks (
+    period_key TEXT PRIMARY KEY,
+    label_fa TEXT NOT NULL,
+    label_en TEXT NOT NULL,
+    locked_by TEXT NOT NULL,
+    locked_at TEXT NOT NULL
+  );
+
+  -- CRM v2: 360° Factory Accounts, Contacts, Machine Fleet, Engineering Samples & Quotes
+  CREATE TABLE IF NOT EXISTS crm_accounts (
+    id TEXT PRIMARY KEY,
+    company_fa TEXT NOT NULL,
+    company_en TEXT NOT NULL,
+    factory_city TEXT NOT NULL,
+    billing_tax_pct REAL NOT NULL DEFAULT 0,
+    custom_prepayment_pct INTEGER NOT NULL DEFAULT 50,
+    normal_reorder_days INTEGER NOT NULL DEFAULT 35,
+    last_order_at TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    notes TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS crm_contacts (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES crm_accounts(id) ON DELETE CASCADE,
+    full_name TEXT NOT NULL,
+    role_title TEXT NOT NULL,
+    phone TEXT,
+    email TEXT,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS crm_machine_fleet (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES crm_accounts(id) ON DELETE CASCADE,
+    machine_type TEXT NOT NULL,
+    monthly_volume INTEGER NOT NULL DEFAULT 10,
+    target_kit_code TEXT NOT NULL,
+    custom_firmware_notes TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS crm_samples (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES crm_accounts(id) ON DELETE CASCADE,
+    kit_code TEXT NOT NULL,
+    sample_specs TEXT NOT NULL,
+    dispatch_waybill TEXT,
+    engineer_feedback TEXT,
+    firmware_rev_request TEXT,
+    followup_due_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DISPATCHED' CHECK(status IN ('DISPATCHED','EVALUATING','FIRMWARE_TWEAK','APPROVED','REJECTED')),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS crm_quotes (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES crm_accounts(id) ON DELETE CASCADE,
+    kit_code TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    tier_label TEXT NOT NULL,
+    unit_price_irr INTEGER NOT NULL,
+    prepayment_pct INTEGER NOT NULL DEFAULT 50,
+    tax_pct REAL NOT NULL DEFAULT 0,
+    total_irr INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT','SENT','ACCEPTED','CONVERTED')),
+    converted_order_id TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  -- Phase 19: Advanced Industrial Production Management (MES)
+  CREATE TABLE IF NOT EXISTS production_lots (
+    id TEXT PRIMARY KEY,
+    lot_code TEXT NOT NULL UNIQUE,
+    kit_code TEXT NOT NULL,
+    kit_name_fa TEXT NOT NULL,
+    kit_name_en TEXT NOT NULL,
+    order_ref TEXT,
+    client_name TEXT NOT NULL,
+    production_mode TEXT NOT NULL DEFAULT 'MTS_BUFFER' CHECK(production_mode IN ('MTS_BUFFER','MTO_VIP','R_AND_D_PILOT')),
+    priority TEXT NOT NULL DEFAULT 'NORMAL' CHECK(priority IN ('NORMAL','RUSH','VIP_URGENT')),
+    target_qty INTEGER NOT NULL,
+    completed_qty INTEGER NOT NULL DEFAULT 0,
+    scrapped_qty INTEGER NOT NULL DEFAULT 0,
+    planned_start_at TEXT NOT NULL,
+    planned_end_at TEXT NOT NULL,
+    actual_start_at TEXT,
+    actual_end_at TEXT,
+    status TEXT NOT NULL DEFAULT 'PLANNED' CHECK(status IN ('PLANNED','IN_PROGRESS','QC_HOLD','COMPLETED')),
+    bom_ready INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS production_routing_steps (
+    id TEXT PRIMARY KEY,
+    lot_id TEXT NOT NULL REFERENCES production_lots(id) ON DELETE CASCADE,
+    seq_order INTEGER NOT NULL,
+    station_code TEXT NOT NULL,
+    station_name_fa TEXT NOT NULL,
+    station_name_en TEXT NOT NULL,
+    assigned_operator TEXT NOT NULL,
+    planned_minutes INTEGER NOT NULL,
+    actual_minutes INTEGER NOT NULL DEFAULT 0,
+    qty_in INTEGER NOT NULL DEFAULT 0,
+    qty_good INTEGER NOT NULL DEFAULT 0,
+    qty_rework INTEGER NOT NULL DEFAULT 0,
+    qty_scrap INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','ACTIVE','BLOCKED','DONE')),
+    started_at TEXT,
+    completed_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS production_downtime_logs (
+    id TEXT PRIMARY KEY,
+    station_code TEXT NOT NULL,
+    lot_code TEXT,
+    reason_category TEXT NOT NULL CHECK(reason_category IN ('SOLDER_POT_TEMP','PART_SHORTAGE','JIG_FAILURE','POWER_OUTAGE','CHANGEOVER','QUALITY_HOLD')),
+    severity TEXT NOT NULL DEFAULT 'MAJOR' CHECK(severity IN ('MINOR','MAJOR','LINE_STOP')),
+    duration_minutes INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0,
+    reported_by TEXT NOT NULL,
+    resolved_by TEXT,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS production_yield_logs (
+    id TEXT PRIMARY KEY,
+    lot_id TEXT NOT NULL REFERENCES production_lots(id) ON DELETE CASCADE,
+    station_code TEXT NOT NULL,
+    inspected_qty INTEGER NOT NULL,
+    passed_first_pass_qty INTEGER NOT NULL,
+    defect_category TEXT,
+    logged_by TEXT NOT NULL,
+    logged_at TEXT NOT NULL
+  );
 `);
 
-// Smooth migration for existing v2/v3/v4 SQLite databases without losing claimed admin credentials
+// Smooth migration for existing v2/v3/v4/v6 SQLite databases without losing claimed admin credentials
 ensureColumn('users', 'username', 'TEXT');
 ensureColumn('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('users', 'custom_permissions_json', 'TEXT');
 ensureColumn('users', 'pay_type', "TEXT NOT NULL DEFAULT 'PIECE_RATE'");
 ensureColumn('users', 'monthly_salary_irr', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'assigned_workstations', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'parent_code', 'TEXT');
+ensureColumn('accounts', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
 ensureColumn('audit_logs', 'ip_address', 'TEXT');
 ensureColumn('audit_logs', 'diff_json', 'TEXT');
 ensureColumn('worker_metrics', 'penalties_toman', 'INTEGER NOT NULL DEFAULT 0');
@@ -741,7 +932,7 @@ ensureColumn('rma_repairs', 'repair_hours', 'REAL DEFAULT 1.5');
 ensureColumn('rma_repairs', 'parts_used_json', "TEXT DEFAULT '[]'");
 
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(lower(username));');
-db.exec('PRAGMA user_version = 6;');
+db.exec('PRAGMA user_version = 8;');
 
 export interface UserRow {
   id: string;
@@ -757,6 +948,9 @@ export interface UserRow {
   phone: string | null;
   phone_verified: number | null;
   custom_permissions_json: string | null;
+  pay_type?: string | null;
+  monthly_salary_irr?: number | null;
+  assigned_workstations?: string | null;
   status: AccountStatus;
   created_at: string;
   last_login_at: string | null;
@@ -784,6 +978,14 @@ export function mapUserRow(row: UserRow): UserAccount {
   const derivedUsername =
     row.username || normalizeUsername(row.email.split('@')[0]) || row.employee_code.toLowerCase();
 
+  const rawPayType = (row.pay_type || 'PIECE_RATE').toUpperCase();
+  const payType: 'PIECE_RATE' | 'MONTHLY_SALARY' | 'HYBRID' =
+    rawPayType === 'HYBRID'
+      ? 'HYBRID'
+      : rawPayType === 'MONTHLY' || rawPayType === 'MONTHLY_SALARY'
+      ? 'MONTHLY_SALARY'
+      : 'PIECE_RATE';
+
   return {
     id: row.id,
     username: derivedUsername,
@@ -797,12 +999,61 @@ export function mapUserRow(row: UserRow): UserAccount {
     phone: row.phone ?? undefined,
     phoneVerified: Boolean(row.phone_verified),
     customPermissions,
+    payType,
+    monthlySalaryIrr: Number(row.monthly_salary_irr ?? 0),
+    assignedWorkstations: row.assigned_workstations
+      ? row.assigned_workstations.split(',').map((s) => s.trim()).filter(Boolean)
+      : [],
     status: row.status,
     hasPassword: Boolean(row.password_hash),
     passkeyCount: credCount,
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at ?? undefined,
   };
+}
+
+// Dynamic System Settings Helpers (Zero-Hardcode Policy)
+export interface SystemSettingRow {
+  key: string;
+  value: string;
+  value_type: 'boolean' | 'number' | 'string';
+  category: 'AUTH' | 'MANUFACTURING' | 'SALES' | 'PRICING';
+  label_fa: string;
+  label_en: string;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export function getSystemSetting(key: string, fallback: string): string {
+  const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(key) as
+    | { value: string }
+    | undefined;
+  return row ? row.value : fallback;
+}
+
+export function getSystemSettingBool(key: string, fallback: boolean): boolean {
+  const raw = getSystemSetting(key, fallback ? 'true' : 'false').toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
+export function getSystemSettingNum(key: string, fallback: number): number {
+  const raw = Number(getSystemSetting(key, String(fallback)));
+  return Number.isFinite(raw) ? raw : fallback;
+}
+
+export function getAllSystemSettings(): SystemSettingRow[] {
+  return db
+    .prepare(
+      `SELECT key, value, value_type, category, label_fa, label_en, updated_by, updated_at
+       FROM system_settings ORDER BY category ASC, key ASC`
+    )
+    .all() as unknown as SystemSettingRow[];
+}
+
+export function isFiscalPeriodLocked(isoDate: string): boolean {
+  const periodKey = isoDate.slice(0, 7); // YYYY-MM
+  const found = db.prepare('SELECT period_key FROM fiscal_period_locks WHERE period_key = ?').get(periodKey);
+  return Boolean(found);
 }
 
 export function insertAuditLog(
@@ -833,12 +1084,13 @@ export function insertAuditLog(
   return record;
 }
 
-// Phase 7: Balanced Double-Entry Journal Helper (Enforces SUM(debit) === SUM(credit))
+// Phase 7 + Accounting v2: Balanced Double-Entry Journal Helper (Enforces SUM(debit) === SUM(credit) + Fiscal Period Lock)
 export function postBalancedJournalEntry(params: {
   voucherType: string;
   referenceNo?: string | null;
   memo: string;
   createdBy: string;
+  postingDate?: string;
   lines: Array<{
     accountCode: string;
     partyType?: string | null;
@@ -854,12 +1106,15 @@ export function postBalancedJournalEntry(params: {
   }
 
   const jeId = `JE-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
-  const now = new Date().toISOString();
+  const postingDate = params.postingDate || new Date().toISOString();
+  if (isFiscalPeriodLocked(postingDate)) {
+    throw new Error(`FISCAL_PERIOD_LOCKED: ${postingDate.slice(0, 7)}`);
+  }
 
   db.prepare(
     `INSERT INTO journal_entries (id, posting_date, voucher_type, reference_no, memo, created_by)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(jeId, now, params.voucherType, params.referenceNo ?? null, params.memo, params.createdBy);
+  ).run(jeId, postingDate, params.voucherType, params.referenceNo ?? null, params.memo, params.createdBy);
 
   const insertLine = db.prepare(
     `INSERT INTO journal_lines (id, journal_entry_id, account_code, party_type, party_id, debit_irr, credit_irr)
@@ -1842,6 +2097,238 @@ function seedInitialData() {
     insIot.run('IOT-01', 'OX-LAM-407-018', 'KIT-LAMINAR-ISO5', 'Tashakor Lab Systems', 'WIFI_TLS', 14820, 24.4, 24.5, 38.2, 'HEALTHY', null, now);
     insIot.run('IOT-02', 'OX-AUT-SIL2-004', 'KIT-AUTOCLAVE-SIL2', 'Shakibaei Industrial', 'RS485_MODBUS', 89410, 121.1, 121.0, 64.5, 'WARNING', 'SSR heatsink nearing 65°C — schedule fan filter clean', now);
     insIot.run('IOT-03', 'OX-FRN-40A-011', 'KIT-FURNACE-40A', 'Monzavi Lab Equip', 'RS485_MODBUS', 142300, 180.2, 180.0, 71.8, 'CRITICAL', 'Relay cycle threshold >140k cycles — recommend preventative BT139/SSR check', now);
+  }
+
+  // Seed v7: Zero-Hardcode Dynamic System Settings (SMS Verification OFF by default)
+  const insSetting = db.prepare(`
+    INSERT OR IGNORE INTO system_settings (key, value, value_type, category, label_fa, label_en, updated_by, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'System Seed', ?)
+  `);
+  const defaultSettings: Array<[string, string, string, string, string, string]> = [
+    ['require_sms_verification', 'false', 'boolean', 'AUTH', 'اجباری‌سازی تایید پیامکی (SMS OTP) در ورود', 'Require SMS OTP Verification on Login'],
+    ['allow_webauthn_biometrics', 'true', 'boolean', 'AUTH', 'فعال‌سازی ورود اثرانگشت / Passkey (WebAuthn)', 'Allow WebAuthn Biometric Passkey Login'],
+    ['session_ttl_hours', '12', 'number', 'AUTH', 'مدت اعتبار نشست کاربری (ساعت)', 'User Session TTL (Hours)'],
+    ['max_login_attempts', '5', 'number', 'AUTH', 'حداکثر تلاش ناموفق ورود پیش از محدودسازی', 'Max Failed Login Attempts'],
+    ['monthly_mts_buffer_target', '100', 'number', 'MANUFACTURING', 'هدف بافر ماهانه Sub-Assembly (تعداد برد)', 'Monthly MTS Sub-Assembly Buffer Target (Boards)'],
+    ['quality_strike_limit', '3', 'number', 'MANUFACTURING', 'آستانه جریمه کیفیت (قانون ۳ اخطار)', 'Quality Strike Penalty Threshold (3-Strike Rule)'],
+    ['strike_penalty_rate_irr', '150000', 'number', 'MANUFACTURING', 'نرخ جریمه اخطار سوم (ریال)', '3rd-Strike Quality Penalty Rate (IRR)'],
+    ['enable_lot_qr_stickers', 'false', 'boolean', 'MANUFACTURING', 'فعال‌سازی برچسب QR بچ و سریال‌دهی اختیاری', 'Enable Optional Lot QR Sticker Generation'],
+    ['default_prepayment_pct', '50', 'number', 'SALES', 'درصد پیش‌پرداخت استاندارد سفارش OEM (%)', 'Default OEM Order Prepayment (%)'],
+    ['prepayment_deadline_days', '5', 'number', 'SALES', 'مهلت واریز پیش‌پرداخت پیش از لغو خودکار (روز)', 'Prepayment Deadline Before Auto-Cancel (Days)'],
+    ['delivery_grace_hold_days', '10', 'number', 'SALES', 'مهلت تسویه و تحویل پیش از تبدیل به اعتبار (روز)', 'Delivery Hold Grace Window (Days)'],
+    ['default_tax_pct', '0', 'number', 'SALES', 'نرخ مالیات ارزش‌افزوده پیش‌فرض (٪ - غیرمشمول ۰٪)', 'Default Invoice Tax / VAT Rate (% — 0% Non-VAT)'],
+    ['default_inflation_buffer_pct', '15', 'number', 'PRICING', 'حاشیه اطمینان تورم و نوسان ارز/طلا (%)', 'Default Macro Inflation & Scrap Buffer (%)'],
+    ['default_currency_display', 'TOMAN', 'string', 'PRICING', 'واحد نمایش پیش‌فرض مبالغ (TOMAN / IRR)', 'Default Currency Display (TOMAN / IRR)'],
+  ];
+  for (const s of defaultSettings) {
+    insSetting.run(s[0], s[1], s[2], s[3], s[4], s[5], now);
+  }
+
+  // Backfill Accounting v2 parent codes & extra petty cash / check GL accounts
+  const insAccV2 = db.prepare(`
+    INSERT OR IGNORE INTO accounts (code, name_fa, name_en, type, parent_code, is_active)
+    VALUES (?, ?, ?, ?, ?, 1)
+  `);
+  insAccV2.run('1020', 'صندوق نقدی کارگاه', 'Workshop Cash Safe', 'ASSET', '1000');
+  insAccV2.run('1030', 'تنخواه گردان خرید قطعات (فائز / منیب)', 'Staff Petty Cash (Parts Purchasing)', 'ASSET', '1000');
+  insAccV2.run('1150', 'اسناد دریافتنی (چک‌های صیادی نزد صندوق)', 'Post-Dated Checks Receivable (Sayadi)', 'ASSET', '1100');
+  insAccV2.run('2050', 'اسناد پرداختنی (چک‌های صیادی صادره)', 'Post-Dated Checks Payable (Sayadi)', 'LIABILITY', '2000');
+  db.prepare("UPDATE accounts SET parent_code = '1000' WHERE code IN ('1010','1020','1030') AND parent_code IS NULL").run();
+  db.prepare("UPDATE accounts SET parent_code = '1100' WHERE code IN ('1110','1120','1130','1150') AND parent_code IS NULL").run();
+  db.prepare("UPDATE accounts SET parent_code = '1200' WHERE code IN ('1210','1220') AND parent_code IS NULL").run();
+  db.prepare("UPDATE accounts SET parent_code = '2000' WHERE code IN ('2010','2020','2050') AND parent_code IS NULL").run();
+
+  // Seed Accounting v2: Multi-Bank, Safe & Staff Petty Cash Wallets
+  const walletCount = (db.prepare('SELECT COUNT(*) AS count FROM bank_petty_wallets').get() as { count: number }).count;
+  if (walletCount === 0) {
+    const insWallet = db.prepare(`
+      INSERT INTO bank_petty_wallets (
+        id, code, wallet_type, title_fa, title_en, bank_name, sheba_iban, card_number,
+        custodian_name, gl_account_code, balance_irr, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insWallet.run('WAL-01', 'BNK-MELLAT-01', 'BANK', 'حساب اصلی شرکت — بانک ملت', 'Primary Factory Account — Bank Mellat', 'Bank Mellat', 'IR420120000000008841290112', '6104-3379-****-4412', 'Fateh Barghasa', '1010', 1840000000, now);
+    insWallet.run('WAL-02', 'BNK-SAMAN-02', 'BANK', 'حساب تسویه مشتریان VIP — بانک سامان', 'VIP OEM Settlement — Bank Saman', 'Bank Saman', 'IR880560081180004412098701', '6219-8619-****-8820', 'Fateh Barghasa', '1010', 960000000, now);
+    insWallet.run('WAL-03', 'SAFE-WS-01', 'SAFE', 'صندوق نقدی کارگاه مرکزی', 'Central Workshop Cash Safe', 'Cash Safe', null, null, 'Fateh Barghasa', '1020', 215000000, now);
+    insWallet.run('WAL-04', 'PETTY-MONIB', 'PETTY_CASH', 'تنخواه گردان خرید جمهوری — منیب', 'Joomhoori Parts Petty Cash — Monib', 'Petty Cash Card', 'IR190570022180010922340011', '5022-2910-****-7301', 'Monib Mokhtari', '1030', 85000000, now);
+    insWallet.run('WAL-05', 'PETTY-FAEZ', 'PETTY_CASH', 'تنخواه گردان نمونه‌سازی و پیک — فائز', 'R&D & Courier Petty Cash — Faez', 'Petty Cash Card', 'IR610570022180010988120044', '5022-2910-****-1944', 'Faez Barghasa', '1030', 62000000, now);
+  }
+
+  // Seed Accounting v2: Iranian Sayadi Post-Dated Checks (1 maturing in 2 days -> triggers SLA To-Do!)
+  const checkCount = (db.prepare('SELECT COUNT(*) AS count FROM sayadi_checks').get() as { count: number }).count;
+  if (checkCount === 0) {
+    const insCheck = db.prepare(`
+      INSERT INTO sayadi_checks (
+        id, direction, sayadi_id, bank_name, party_name, amount_irr, due_date, status, notes, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insCheck.run('CHK-401', 'RECEIVABLE', '4819023411882901', 'Bank Mellat', 'Tashakor Lab Systems', 420000000, daysFromNow(2), 'IN_SAFE', '50% balance check for ORD-904 Laminar ISO-5 batch', 'Fateh Barghasa', now, now);
+    insCheck.run('CHK-402', 'RECEIVABLE', '5920118477293014', 'Bank Saman', 'Shakibaei Industrial', 310000000, daysFromNow(14), 'DEPOSITED', 'Autoclave SIL-2 kit batch settlement', 'Fateh Barghasa', now, now);
+    insCheck.run('CHK-403', 'PAYABLE', '6710229384710293', 'Bank Mellat', 'RoboChip Electronics', 185000000, daysFromNow(9), 'IN_SAFE', '100-pack STM32F407VGT6 procurement check', 'Fateh Barghasa', now, now);
+  }
+
+  // Seed CRM v2: 360° Factory Accounts, Contacts, Machine Fleets, Engineering Samples & Quotes
+  const crmAccCount = (db.prepare('SELECT COUNT(*) AS count FROM crm_accounts').get() as { count: number }).count;
+  if (crmAccCount === 0) {
+    const insAcc = db.prepare(`
+      INSERT INTO crm_accounts (
+        id, company_fa, company_en, factory_city, billing_tax_pct, custom_prepayment_pct,
+        normal_reorder_days, last_order_at, status, notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+    `);
+    insAcc.run('ACC-TASHAKOR', 'تجهیزات پزشکی و آزمایشگاهی تشکر', 'Tashakor Lab Systems', 'Tehran (Azadi Industrial Zone)', 0, 50, 30, daysFromNow(-12), 'Flagship VIP OEM — 75cm waterproof NTC + vertical OLED Option-B standard.', now);
+    insAcc.run('ACC-SHAKIBAEI', 'صنایع حرارتی و اتوکلاو شکیبایی', 'Shakibaei Industrial', 'Karaj (Simindasht)', 0, 50, 35, daysFromNow(-48), 'High-volume Class-B autoclave builder; overdue reorder window — follow up!', now);
+    insAcc.run('ACC-KERMANI', 'تجهیزات پزشکی کرمانی', 'Kermani Medical', 'Isfahan (Jay Industrial Park)', 0, 50, 40, daysFromNow(-18), 'Centrifuge & blood-bank cold chain OEM; 100% on-time payment record.', now);
+    insAcc.run('ACC-MONZAVI', 'تجهیزات آزمایشگاهی منزوی', 'Monzavi Lab Equip', 'Tehran (Shamsabad)', 0, 50, 30, daysFromNow(-44), 'Furnace & incubator line; occasional balance delay, monitor 10-day hold.', now);
+    insAcc.run('ACC-SHIMAZ', 'آزمایشگاهی شیماز', 'Shimaz Lab Co.', 'Shiraz', 0, 50, 45, daysFromNow(-21), 'Shaker incubator OEM requesting Brushless RPM Hall upgrade.', now);
+    insAcc.run('ACC-HASTARAN', 'پزشکی هستاران', 'Hastaran Medical', 'Mashhad', 0, 50, 40, daysFromNow(-15), 'Sterile ISO-5 laminar flow hood manufacturer.', now);
+    insAcc.run('ACC-BADRAQ', 'صنایع حرارتی بدرق‌نژاد', 'Badraqnezhad Equip', 'Tabriz', 0, 50, 45, daysFromNow(-55), 'Heavy 40A industrial ovens; overdue reorder radar flagged.', now);
+
+    const insContact = db.prepare(`
+      INSERT INTO crm_contacts (id, account_id, full_name, role_title, phone, email, is_primary, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insContact.run('CNT-01', 'ACC-TASHAKOR', 'Eng. Hamid Tashakor', 'Owner / CEO', '+989127105662', 'ceo@tashakor-lab.ir', 1, now);
+    insContact.run('CNT-02', 'ACC-TASHAKOR', 'Eng. Reza Sadeghi', 'R&D & Firmware Lead', '+989127105699', 'rnd@tashakor-lab.ir', 0, now);
+    insContact.run('CNT-03', 'ACC-SHAKIBAEI', 'Mr. Majid Shakibaei', 'Managing Director', '+989121010101', 'm.shakibaei@shakibaei-ind.ir', 1, now);
+    insContact.run('CNT-04', 'ACC-SHAKIBAEI', 'Mrs. Leila Karimi', 'Purchasing Manager', '+989121010188', 'buy@shakibaei-ind.ir', 0, now);
+    insContact.run('CNT-05', 'ACC-KERMANI', 'Dr. Ali Kermani', 'Technical Director', '+989121030303', 'kermani@kermanimed.ir', 1, now);
+    insContact.run('CNT-06', 'ACC-MONZAVI', 'Mr. Behzad Monzavi', 'Owner / Factory Lead', '+989121020202', 'monzavi@monzavilab.ir', 1, now);
+
+    const insFleet = db.prepare(`
+      INSERT INTO crm_machine_fleet (id, account_id, machine_type, monthly_volume, target_kit_code, custom_firmware_notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    insFleet.run('FLT-01', 'ACC-TASHAKOR', 'ISO-5 Laminar Flow Hood (Class II)', 28, 'KIT-LAMINAR-ISO5', 'UV timer auto-cutoff on sash open + 75cm waterproof NTC', now);
+    insFleet.run('FLT-02', 'ACC-TASHAKOR', 'Precision Lab Oven 120L', 20, 'KIT-FURNACE-40A', 'Dual-stage PID ramp-soak profile (up to 250°C)', now);
+    insFleet.run('FLT-03', 'ACC-SHAKIBAEI', 'Class-B Medical Autoclave 45L', 24, 'KIT-AUTOCLAVE-SIL2', 'SIL-2 door pressure interlock + vacuum pulse counter', now);
+    insFleet.run('FLT-04', 'ACC-KERMANI', 'High-Speed PRP Centrifuge 6000 RPM', 18, 'KIT-CENTRIFUGE-PRO', 'Hall-effect imbalance trip + soft-brake ramp', now);
+    insFleet.run('FLT-05', 'ACC-MONZAVI', 'CO2 Incubator & Drying Furnace', 16, 'KIT-FURNACE-40A', '37.0°C ±0.1°C precision PID calibration lock', now);
+
+    const insSample = db.prepare(`
+      INSERT INTO crm_samples (
+        id, account_id, kit_code, sample_specs, dispatch_waybill, engineer_feedback,
+        firmware_rev_request, followup_due_at, status, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insSample.run(
+      'SMP-101', 'ACC-TASHAKOR', 'KIT-LAMINAR-ISO5', 'Rev 3.2 board + Vertical OLED + 75cm epoxy NTC probe',
+      'PEYK-TEH-3911', 'Tested 48h continuous UV + blower duty — passed acoustic noise spec.',
+      'Add buzzer mute shortcut on long-press DOWN key', daysFromNow(2), 'FIRMWARE_TWEAK', 'Faez Barghasa', now
+    );
+    insSample.run(
+      'SMP-102', 'ACC-SHIMAZ', 'KIT-CENTRIFUGE-PRO', '6000 RPM Hall sensor prototype with 4-digit LED panel',
+      'TPX-1405-771204', 'Awaiting vibration chamber trial in Shiraz R&D lab.',
+      null, daysFromNow(-1), 'EVALUATING', 'Faez Barghasa', now
+    );
+
+    const insQuote = db.prepare(`
+      INSERT INTO crm_quotes (
+        id, account_id, kit_code, qty, tier_label, unit_price_irr, prepayment_pct, tax_pct, total_irr, status, converted_order_id, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insQuote.run('QT-501', 'ACC-SHAKIBAEI', 'KIT-AUTOCLAVE-SIL2', 30, '20–49 pcs (-4% Volume Tier)', 69120000, 50, 0, 2073600000, 'SENT', null, 'Monib Mokhtari', now);
+    insQuote.run('QT-502', 'ACC-TASHAKOR', 'KIT-LAMINAR-ISO5', 50, '50+ pcs (-8% Factory Tier)', 47840000, 50, 0, 2392000000, 'ACCEPTED', null, 'Faez Barghasa', now);
+  }
+
+  // Seed Phase 19: Advanced Industrial Production Management (MES Lots, Routing Steps, Andon Downtime & Yield Logs)
+  const lotCount = (db.prepare('SELECT COUNT(*) AS count FROM production_lots').get() as { count: number }).count;
+  if (lotCount === 0) {
+    const insLot = db.prepare(`
+      INSERT INTO production_lots (
+        id, lot_code, kit_code, kit_name_fa, kit_name_en, order_ref, client_name,
+        production_mode, priority, target_qty, completed_qty, scrapped_qty,
+        planned_start_at, planned_end_at, actual_start_at, actual_end_at,
+        status, bom_ready, notes, created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    insLot.run(
+      'LOT-01', 'LOT-1405-001', 'KIT-LAMINAR-ISO5', 'کیت کنترلر هود لامینار ISO-5', 'ISO-5 Laminar Flow Hood Controller',
+      'ORD-904', 'Tashakor Lab Systems', 'MTO_VIP', 'VIP_URGENT', 24, 18, 1,
+      daysFromNow(-2), daysFromNow(1), daysFromNow(-2), null,
+      'IN_PROGRESS', 1, 'Option-B Vertical OLED + 75cm waterproof NTC probes', 'Faez Barghasa', now
+    );
+    insLot.run(
+      'LOT-02', 'LOT-1405-002', 'KIT-FURNACE-40A', 'کیت کوره و آون صنعتی ۴۰ آمپر', '40A Industrial Oven & Furnace Controller',
+      'BUF-MTS-100', 'Internal 100-Board Buffer', 'MTS_BUFFER', 'NORMAL', 40, 28, 1,
+      daysFromNow(-3), daysFromNow(2), daysFromNow(-3), null,
+      'IN_PROGRESS', 1, 'Monthly rolling sub-assembly buffer replenishment', 'Monib Mokhtari', now
+    );
+    insLot.run(
+      'LOT-03', 'LOT-1405-003', 'KIT-AUTOCLAVE-SIL2', 'کیت کنترلر اتوکلاو پزشکی SIL-2', 'SIL-2 Medical Autoclave Controller',
+      'ORD-905', 'Shakibaei Industrial', 'MTO_VIP', 'RUSH', 18, 0, 0,
+      now, daysFromNow(4), null, null,
+      'PLANNED', 1, 'Requires SIL-2 pressure interlock verification on Karen bench', 'Faez Barghasa', now
+    );
+    insLot.run(
+      'LOT-04', 'LOT-1405-004', 'KIT-CENTRIFUGE-PRO', 'کیت کنترلر سانتریفیوژ آزمایشگاهی Pro', 'Lab Centrifuge Pro Controller',
+      'ORD-907', 'Kermani Medical', 'MTO_VIP', 'NORMAL', 15, 15, 0,
+      daysFromNow(-6), daysFromNow(-2), daysFromNow(-6), daysFromNow(-2),
+      'COMPLETED', 1, '100% first-pass yield; dispatched via Tipax', 'Monib Mokhtari', now
+    );
+
+    const insStep = db.prepare(`
+      INSERT INTO production_routing_steps (
+        id, lot_id, seq_order, station_code, station_name_fa, station_name_en,
+        assigned_operator, planned_minutes, actual_minutes, qty_in, qty_good, qty_rework, qty_scrap,
+        status, started_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    // LOT-01 (Tashakor 24 boards — currently at 1500V Hipot & Calibration)
+    insStep.run('STP-01-1', 'LOT-01', 1, 'WS-PICK-PLACE', 'مونتاژ SMD و چیپ‌گذاری', 'SMD Pick & Place', 'Fatemeh', 180, 165, 24, 24, 0, 0, 'DONE', daysFromNow(-2), daysFromNow(-2));
+    insStep.run('STP-01-2', 'LOT-01', 2, 'WS-SOLDER-POT', 'وان قلع ۲۶۵°C و عایق میکا BT139', '265°C Solder Pot & BT139 Mica', 'Karen', 120, 130, 24, 23, 1, 0, 'DONE', daysFromNow(-1), daysFromNow(-1));
+    insStep.run('STP-01-3', 'LOT-01', 3, 'WS-SENSOR-PREP', 'ساخت و رزین‌ریزی پراب NTC / Hall', 'NTC 75cm & Hall Sensor Potting', 'Marjan', 150, 142, 24, 24, 0, 0, 'DONE', daysFromNow(-1), daysFromNow(-1));
+    insStep.run('STP-01-4', 'LOT-01', 4, 'WS-HIPOT-CAL', 'تست ۱۵۰۰ ولت Hipot و کالیبراسیون ۳۷°/۱۰۰°', '1500V Hipot & 37°/100°C Calibration', 'Karen', 160, 118, 24, 18, 1, 1, 'ACTIVE', now, null);
+    insStep.run('STP-01-5', 'LOT-01', 5, 'WS-FINAL-PACK', 'بسته‌بندی ESD و الصاق برچسب بچ', 'ESD Final Pack & Batch QA', 'Monib Mokhtari', 60, 0, 18, 0, 0, 0, 'PENDING', null, null);
+
+    // LOT-02 (MTS Buffer 40 boards — currently at Solder Pot)
+    insStep.run('STP-02-1', 'LOT-02', 1, 'WS-PICK-PLACE', 'مونتاژ SMD و چیپ‌گذاری', 'SMD Pick & Place', 'Fatemeh', 260, 245, 40, 40, 0, 0, 'DONE', daysFromNow(-3), daysFromNow(-2));
+    insStep.run('STP-02-2', 'LOT-02', 2, 'WS-SOLDER-POT', 'وان قلع ۲۶۵°C و عایق میکا BT139', '265°C Solder Pot & BT139 Mica', 'Karen', 200, 155, 40, 28, 1, 1, 'ACTIVE', daysFromNow(-1), null);
+    insStep.run('STP-02-3', 'LOT-02', 3, 'WS-SENSOR-PREP', 'ساخت و رزین‌ریزی پراب NTC / Hall', 'NTC 75cm & Hall Sensor Potting', 'Marjan', 220, 0, 0, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-02-4', 'LOT-02', 4, 'WS-HIPOT-CAL', 'تست ۱۵۰۰ ولت Hipot و کالیبراسیون ۳۷°/۱۰۰°', '1500V Hipot & 37°/100°C Calibration', 'Karen', 240, 0, 0, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-02-5', 'LOT-02', 5, 'WS-FINAL-PACK', 'بسته‌بندی ESD و الصاق برچسب بچ', 'ESD Final Pack & Batch QA', 'Monib Mokhtari', 90, 0, 0, 0, 0, 0, 'PENDING', null, null);
+
+    // LOT-03 (Shakibaei 18 boards — PLANNED)
+    insStep.run('STP-03-1', 'LOT-03', 1, 'WS-PICK-PLACE', 'مونتاژ SMD و چیپ‌گذاری', 'SMD Pick & Place', 'Fatemeh', 140, 0, 18, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-03-2', 'LOT-03', 2, 'WS-SOLDER-POT', 'وان قلع ۲۶۵°C و عایق میکا BT139', '265°C Solder Pot & BT139 Mica', 'Karen', 110, 0, 0, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-03-3', 'LOT-03', 3, 'WS-SENSOR-PREP', 'ساخت و رزین‌ریزی پراب NTC / Hall', 'NTC 75cm & Hall Sensor Potting', 'Marjan', 120, 0, 0, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-03-4', 'LOT-03', 4, 'WS-HIPOT-CAL', 'تست ۱۵۰۰ ولت Hipot و کالیبراسیون ۳۷°/۱۰۰°', '1500V Hipot & 37°/100°C Calibration', 'Karen', 150, 0, 0, 0, 0, 0, 'PENDING', null, null);
+    insStep.run('STP-03-5', 'LOT-03', 5, 'WS-FINAL-PACK', 'بسته‌بندی ESD و الصاق برچسب بچ', 'ESD Final Pack & Batch QA', 'Monib Mokhtari', 50, 0, 0, 0, 0, 0, 'PENDING', null, null);
+
+    // LOT-04 (Completed Kermani 15 boards)
+    insStep.run('STP-04-1', 'LOT-04', 1, 'WS-PICK-PLACE', 'مونتاژ SMD و چیپ‌گذاری', 'SMD Pick & Place', 'Fatemeh', 110, 102, 15, 15, 0, 0, 'DONE', daysFromNow(-6), daysFromNow(-5));
+    insStep.run('STP-04-2', 'LOT-04', 2, 'WS-SOLDER-POT', 'وان قلع ۲۶۵°C و عایق میکا BT139', '265°C Solder Pot & BT139 Mica', 'Karen', 85, 80, 15, 15, 0, 0, 'DONE', daysFromNow(-5), daysFromNow(-4));
+    insStep.run('STP-04-3', 'LOT-04', 3, 'WS-SENSOR-PREP', 'ساخت و رزین‌ریزی پراب NTC / Hall', 'NTC 75cm & Hall Sensor Potting', 'Marjan', 90, 88, 15, 15, 0, 0, 'DONE', daysFromNow(-4), daysFromNow(-3));
+    insStep.run('STP-04-4', 'LOT-04', 4, 'WS-HIPOT-CAL', 'تست ۱۵۰۰ ولت Hipot و کالیبراسیون ۳۷°/۱۰۰°', '1500V Hipot & 37°/100°C Calibration', 'Karen', 100, 96, 15, 15, 0, 0, 'DONE', daysFromNow(-3), daysFromNow(-2));
+    insStep.run('STP-04-5', 'LOT-04', 5, 'WS-FINAL-PACK', 'بسته‌بندی ESD و الصاق برچسب بچ', 'ESD Final Pack & Batch QA', 'Monib Mokhtari', 40, 35, 15, 15, 0, 0, 'DONE', daysFromNow(-2), daysFromNow(-2));
+
+    const insDown = db.prepare(`
+      INSERT INTO production_downtime_logs (
+        id, station_code, lot_code, reason_category, severity, duration_minutes,
+        notes, resolved, reported_by, resolved_by, created_at, resolved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insDown.run(
+      'AND-101', 'WS-SOLDER-POT', 'LOT-1405-002', 'SOLDER_POT_TEMP', 'MAJOR', 25,
+      'Solder bath drifted to 256°C after dross skim — PID re-stabilized to 265°C.', 1,
+      'Karen', 'Faez Barghasa', daysFromNow(-1), daysFromNow(-1)
+    );
+    insDown.run(
+      'AND-102', 'WS-HIPOT-CAL', 'LOT-1405-001', 'JIG_FAILURE', 'MAJOR', 18,
+      'Pogo-pin #4 on USB Test-Jig fixture showing intermittent 100°C reference contact — needs replacement pin.', 0,
+      'Karen', null, now, null
+    );
+
+    const insYield = db.prepare(`
+      INSERT INTO production_yield_logs (id, lot_id, station_code, inspected_qty, passed_first_pass_qty, defect_category, logged_by, logged_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insYield.run('YLD-01', 'LOT-01', 'WS-SOLDER-POT', 24, 23, 'Cold Solder', 'Karen', daysFromNow(-1));
+    insYield.run('YLD-02', 'LOT-01', 'WS-HIPOT-CAL', 20, 18, 'BT139 Mica Leakage', 'Karen', now);
+    insYield.run('YLD-03', 'LOT-02', 'WS-SOLDER-POT', 30, 28, 'Solder Bridge', 'Karen', daysFromNow(-1));
+    insYield.run('YLD-04', 'LOT-04', 'WS-HIPOT-CAL', 15, 15, null, 'Karen', daysFromNow(-2));
   }
 }
 

@@ -20,6 +20,7 @@ import { TimesheetView } from '../timetracker/TimesheetView';
 import { VisualSopView } from '../sop/VisualSopView';
 import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
 import { TestJigBridgeCard } from './TestJigBridgeCard';
+import { ProductionMesView } from '../production/ProductionMesView';
 import type {
   QualityStrikeRecord,
   WorkOrderRecord,
@@ -284,6 +285,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   }
   if (activeTab === 'attendance') {
     return <VendorCalibAttendanceView lang={lang} initialTab="attendance" />;
+  }
+  if (activeTab === 'mes') {
+    return <ProductionMesView lang={lang} />;
   }
 
   return (

@@ -1,8 +1,8 @@
 import React, { useRef, useCallback } from 'react';
 import { motion, type HTMLMotionProps } from 'motion/react';
 
-export const SPRING_SNAPPY = { type: 'spring' as const, stiffness: 420, damping: 28, mass: 0.8 };
-export const SPRING_GENTLE = { type: 'spring' as const, stiffness: 280, damping: 26, mass: 0.9 };
+export const SPRING_SNAPPY = { type: 'spring' as const, stiffness: 460, damping: 32, mass: 0.75 };
+export const SPRING_GENTLE = { type: 'spring' as const, stiffness: 300, damping: 28, mass: 0.85 };
 export const EASE_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 interface SpotlightCardProps extends HTMLMotionProps<'div'> {
@@ -12,14 +12,13 @@ interface SpotlightCardProps extends HTMLMotionProps<'div'> {
 }
 
 /**
- * Hardware-grade interactive card with pointer-tracking anodized-copper
- * rim lighting and spring elevation. Uses CSS custom properties directly on
- * the DOM node so pointer tracking triggers zero React re-renders.
+ * Hardware-grade interactive surface with zero-re-render pointer-tracking
+ * anodized-copper rim lighting. Restrained lift keeps layout crisp and grounded.
  */
 export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   children,
   className = '',
-  hoverLift = -4,
+  hoverLift = -2,
   onMouseMove,
   ...rest
 }) => {
@@ -42,7 +41,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
     <motion.div
       ref={cardRef}
       onMouseMove={handleMouseMove}
-      whileHover={hoverLift ? { y: hoverLift, transition: SPRING_SNAPPY } : undefined}
+      whileHover={hoverLift ? { y: hoverLift, transition: { duration: 0.18, ease: EASE_EXPO } } : undefined}
       className={`spotlight-card ${className}`}
       {...rest}
     >
@@ -60,51 +59,53 @@ interface SectionHeadingProps {
 }
 
 /**
- * Choreographed section header with masked kinetic title reveal and
- * RTL-aware drawing copper hairline rule.
+ * Disciplined editorial section header:
+ * - Strips mechanical comment slashes (`//`) and snake-case tokens
+ * - Clean unboxed kicker, balanced display headline, crisp hairline rule
  */
 export const SectionHeading: React.FC<SectionHeadingProps> = ({
   kicker,
   title,
   description,
   lang,
-  className = 'mb-14',
+  className = 'mb-12',
 }) => {
   const isRtl = lang === 'fa';
-  // Clean leading comment slashes if present in translation strings
-  const cleanKicker = kicker.replace(/^\/\/\s*/, '');
+  const cleanKicker = kicker
+    .replace(/^\/\/\s*/, '')
+    .replace(/^\[|\]$/g, '')
+    .replace(/_/g, ' ')
+    .trim();
 
   return (
     <motion.div
       className={`text-start ${className}`}
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, margin: '-70px' }}
+      viewport={{ once: true, margin: '-60px' }}
       variants={{
         hidden: {},
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.06 } },
       }}
     >
       <motion.span
         variants={{
-          hidden: { opacity: 0, x: isRtl ? 14 : -14 },
-          visible: { opacity: 1, x: 0, transition: { duration: 0.45, ease: EASE_EXPO } },
+          hidden: { opacity: 0, y: 6 },
+          visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE_EXPO } },
         }}
-        className={`text-xs font-semibold text-[#ff7f41] block mb-2.5 ${
-          isRtl ? 'font-sans' : 'font-mono uppercase tracking-[0.14em]'
-        }`}
+        className="text-xs font-medium text-[#ff7f41] block mb-2.5"
       >
         {cleanKicker}
       </motion.span>
 
-      <div className="overflow-hidden py-1">
+      <div className="overflow-hidden py-0.5">
         <motion.h2
           variants={{
-            hidden: { opacity: 0, y: '65%' },
-            visible: { opacity: 1, y: '0%', transition: { duration: 0.6, ease: EASE_EXPO } },
+            hidden: { opacity: 0, y: '45%' },
+            visible: { opacity: 1, y: '0%', transition: { duration: 0.48, ease: EASE_EXPO } },
           }}
-          className={`font-display text-3xl sm:text-4xl md:text-5xl text-[#fbfbfb] font-extrabold ${
-            isRtl ? 'leading-[1.35]' : 'tracking-tight leading-[1.15]'
+          className={`font-display text-2xl sm:text-3xl md:text-[2.35rem] text-[#f8f8fa] font-bold max-w-3xl ${
+            isRtl ? 'leading-[1.36]' : 'tracking-[-0.025em] leading-[1.14]'
           }`}
         >
           {title}
@@ -114,25 +115,16 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
       {description && (
         <motion.p
           variants={{
-            hidden: { opacity: 0, y: 12 },
-            visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE_EXPO } },
+            hidden: { opacity: 0, y: 8 },
+            visible: { opacity: 1, y: 0, transition: { duration: 0.42, ease: EASE_EXPO } },
           }}
-          className={`text-sm sm:text-[15px] text-[#c8bcb4] mt-3 max-w-2xl ${
-            isRtl ? 'leading-[1.9] font-normal' : 'leading-relaxed font-normal'
+          className={`text-sm sm:text-[15px] text-[#b8b5be] mt-3 max-w-2xl ${
+            isRtl ? 'leading-[1.9]' : 'leading-relaxed'
           }`}
         >
           {description}
         </motion.p>
       )}
-
-      <motion.div
-        variants={{
-          hidden: { scaleX: 0, opacity: 0 },
-          visible: { scaleX: 1, opacity: 1, transition: { duration: 0.65, ease: EASE_EXPO } },
-        }}
-        style={{ transformOrigin: isRtl ? 'right center' : 'left center' }}
-        className="h-[2px] w-24 bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-[#eab308]/60 mt-4 rounded-full"
-      />
     </motion.div>
   );
 };

@@ -10,7 +10,14 @@ import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import { db, insertAuditLog, mapUserRow, runThresholdPurchaseWorker } from './db.ts';
+import {
+  db,
+  getSystemSettingBool,
+  getSystemSettingNum,
+  insertAuditLog,
+  mapUserRow,
+  runThresholdPurchaseWorker,
+} from './db.ts';
 import type { UserRow } from './db.ts';
 import { mountErpRoutes } from './erpRoutes.ts';
 import { mountPricingRoutes } from './routes/pricing.routes.ts';
@@ -91,7 +98,8 @@ function createSession(
   const token = generateSessionToken();
   const tokenHash = hashSessionToken(token);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  const ttlHours = Math.max(1, Math.min(168, getSystemSettingNum('session_ttl_hours', 12)));
+  const expiresAt = new Date(now.getTime() + ttlHours * 3600 * 1000).toISOString();
 
   db.prepare(
     `INSERT INTO sessions (token_hash, user_id, effective_role, impersonator_id, created_at, expires_at)
@@ -371,7 +379,18 @@ export function createApiRouter() {
       .get() as { password_hash: string | null } | undefined;
 
     const adminClaimRequired = !passcodeConfigured && Boolean(adminRow && !adminRow.password_hash);
-    res.json({ adminClaimRequired, passcodeConfigured });
+    const requireSmsVerification = getSystemSettingBool('require_sms_verification', false);
+    const allowWebAuthnBiometrics = getSystemSettingBool('allow_webauthn_biometrics', true);
+    const smsGatewayConfigured = Boolean(
+      process.env.SMS_PROVIDER_URL?.trim() && process.env.SMS_API_KEY?.trim()
+    );
+    res.json({
+      adminClaimRequired,
+      passcodeConfigured,
+      requireSmsVerification,
+      allowWebAuthnBiometrics,
+      smsGatewayConfigured,
+    });
   });
 
   router.post('/auth/bootstrap-admin', (req, res) => {
@@ -2021,16 +2040,20 @@ export function createApiRouter() {
       const kitRow = db.prepare('SELECT approved_price_toman FROM kits WHERE id = ?').get(kitId) as
         | { approved_price_toman: number }
         | undefined;
-      const totalIrr = (kitRow?.approved_price_toman ?? 12500000) * 10 * qty;
-      const depositDue = new Date(Date.now() + 5 * 86400000).toISOString();
+      const defaultTaxPct = getSystemSettingNum('default_tax_pct', 0);
+      const defaultPrepaymentPct = getSystemSettingNum('default_prepayment_pct', 50);
+      const depositDays = getSystemSettingNum('prepayment_deadline_days', 5);
+      const subtotalIrr = (kitRow?.approved_price_toman ?? 12500000) * 10 * qty;
+      const totalIrr = Math.round(subtotalIrr * (1 + defaultTaxPct / 100));
+      const depositDue = new Date(Date.now() + depositDays * 86400000).toISOString();
       const deliveryDue = new Date(Date.now() + 14 * 86400000).toISOString();
 
       db.prepare(
         `UPDATE production_orders
-         SET variant_spec = ?, total_irr = ?, prepayment_pct = 50,
+         SET variant_spec = ?, total_irr = ?, prepayment_pct = ?,
              deposit_due_at = ?, delivery_due_at = ?, sla_state = 'AWAITING_DEPOSIT'
          WHERE id = ?`
-      ).run(variantSpec, totalIrr, depositDue, deliveryDue, result.orderId);
+      ).run(variantSpec, totalIrr, defaultPrepaymentPct, depositDue, deliveryDue, result.orderId);
 
       res.status(201).json(result);
     } catch {
@@ -2122,6 +2145,23 @@ export function createApiRouter() {
       return;
     }
 
+    const rawPayType = typeof req.body?.payType === 'string' ? req.body.payType.toUpperCase() : 'PIECE_RATE';
+    const payType = ['PIECE_RATE', 'MONTHLY_SALARY', 'HYBRID'].includes(rawPayType)
+      ? rawPayType
+      : role === 'worker'
+      ? 'PIECE_RATE'
+      : 'MONTHLY_SALARY';
+    const monthlySalaryIrr = Math.max(0, Math.round(Number(req.body?.monthlySalaryIrr) || 0));
+    const assignedWorkstations = Array.isArray(req.body?.assignedWorkstations)
+      ? (req.body.assignedWorkstations as unknown[])
+          .map((w) => String(w).trim())
+          .filter(Boolean)
+          .slice(0, 8)
+          .join(',')
+      : typeof req.body?.assignedWorkstations === 'string'
+      ? req.body.assignedWorkstations.trim().slice(0, 200)
+      : '';
+
     const countRow = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
     const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
@@ -2130,8 +2170,8 @@ export function createApiRouter() {
       `INSERT INTO users (
         id, username, full_name_fa, full_name_en, email, password_hash, role,
         department_fa, department_en, employee_code, phone, phone_verified, custom_permissions_json,
-        status, created_at, last_login_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?, NULL)`
+        pay_type, monthly_salary_irr, assigned_workstations, status, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, NULL)`
     ).run(
       id,
       rawUsername,
@@ -2145,14 +2185,24 @@ export function createApiRouter() {
       `OX-${countRow.count + 110}`,
       rawPhone || null,
       customPermsJson,
+      payType,
+      monthlySalaryIrr,
+      assignedWorkstations,
       now
     );
+
+    if (role === 'worker') {
+      db.prepare(
+        `INSERT OR IGNORE INTO worker_metrics (worker_id, piecework_units, piecework_earned_toman, open_advance_toman, strikes, penalties_toman, last_qa_note)
+         VALUES (?, 0, 0, 0, 0, 0, '')`
+      ).run(id);
+    }
 
     insertAuditLog({
       actorName: auth.user.fullNameEn,
       actorRole: auth.effectiveRole,
-      actionFa: `ایجاد کاربر جدید ${rawUsername} با نقش ${role}`,
-      actionEn: `Admin created user ${rawUsername} with role ${role}`,
+      actionFa: `ایجاد کاربر جدید ${rawUsername} با نقش ${role} (${payType})`,
+      actionEn: `Admin created user ${rawUsername} (${role}, ${payType})`,
       target: `users/${rawUsername}`,
       severity: 'warning',
       ipAddress: req.ip,
@@ -2160,6 +2210,51 @@ export function createApiRouter() {
 
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
     res.status(201).json({ user: mapUserRow(row) });
+  });
+
+  // Admin: Update User Compensation, Workstations & Optional Phone Profile
+  router.patch('/users/:id/profile', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
+    const targetId = String(req.params.id);
+    const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
+    if (!existing) {
+      res.status(404).json({ errorFa: 'کاربر یافت نشد.', errorEn: 'User not found.' });
+      return;
+    }
+
+    const rawPayType = typeof req.body?.payType === 'string' ? req.body.payType.toUpperCase() : existing.pay_type || 'PIECE_RATE';
+    const nextPayType = ['PIECE_RATE', 'MONTHLY_SALARY', 'HYBRID'].includes(rawPayType)
+      ? rawPayType
+      : 'PIECE_RATE';
+    const nextSalary =
+      req.body?.monthlySalaryIrr !== undefined
+        ? Math.max(0, Math.round(Number(req.body.monthlySalaryIrr) || 0))
+        : Number(existing.monthly_salary_irr ?? 0);
+    const nextStations = Array.isArray(req.body?.assignedWorkstations)
+      ? (req.body.assignedWorkstations as unknown[])
+          .map((s) => String(s).trim())
+          .filter(Boolean)
+          .join(',')
+      : typeof req.body?.assignedWorkstations === 'string'
+      ? req.body.assignedWorkstations.trim()
+      : existing.assigned_workstations || '';
+
+    db.prepare(
+      `UPDATE users SET pay_type = ?, monthly_salary_irr = ?, assigned_workstations = ? WHERE id = ?`
+    ).run(nextPayType, nextSalary, nextStations, targetId);
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `به‌روزرسانی پروفایل حقوق و ایستگاه کاربر ${existing.username || targetId}`,
+      actionEn: `Admin updated compensation/workstations for ${existing.username || targetId}`,
+      target: `users/${targetId}`,
+      severity: 'info',
+      ipAddress: req.ip,
+    });
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow;
+    res.json({ user: mapUserRow(updated) });
   });
 
   router.patch('/users/:id/role', requireAuth, requirePermission('roles:assign'), (req: AuthedRequest, res) => {

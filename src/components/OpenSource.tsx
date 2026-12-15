@@ -1,9 +1,8 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { t } from '../lib/i18n';
-import { GitBranch, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { SpotlightCard, SectionHeading, EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
+import { SpotlightCard, SectionHeading, EASE_EXPO } from './MotionPrimitives';
 
 interface OpenSourceProps {
   lang: 'fa' | 'en';
@@ -60,35 +59,29 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
         lang={lang}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {repos.map((repo, idx) => (
           <SpotlightCard
-            key={idx}
-            className="surface-card p-7 rounded-sm flex flex-col justify-between group text-start relative overflow-hidden"
-            initial={{ opacity: 0, y: 26 }}
+            key={repo.name}
+            className="surface-card p-6 rounded-sm flex flex-col justify-between text-start"
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-30px' }}
-            transition={{ duration: 0.5, delay: idx * 0.07, ease: EASE_EXPO }}
-            hoverLift={-5}
+            transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE_EXPO }}
+            hoverLift={-2}
           >
-            <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-[#c1552c] to-[#ff7f41] opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-
             <div>
-              {/* Header */}
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-2 text-[#ff7f41] font-mono text-sm font-bold dir-ltr" dir="ltr">
-                  <GitBranch className="w-4 h-4 text-[#c1552c]" />
-                  <span>{repo.name}</span>
-                </div>
-
-                <span className="text-xs font-mono text-[#eab308] font-semibold dir-ltr" dir="ltr">
+              <div className="flex items-baseline justify-between gap-3 mb-3">
+                <span className="text-[#f8f8fa] font-mono text-sm font-bold dir-ltr" dir="ltr">
+                  {repo.name}
+                </span>
+                <span className="text-xs font-mono text-[#ff7f41] font-medium dir-ltr" dir="ltr">
                   {repo.language}
                 </span>
               </div>
 
-              {/* Description */}
               <p
-                className={`text-xs sm:text-sm text-[#c8bcb4] mb-6 font-normal ${
+                className={`text-xs sm:text-[13.5px] text-[#b8b5be] mb-5 font-normal ${
                   isRtl ? 'leading-[1.9]' : 'leading-relaxed'
                 }`}
               >
@@ -96,24 +89,21 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
               </p>
             </div>
 
-            {/* Footer */}
             <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-3">
-              <div className="font-mono text-[11px] text-[#8f7e74] dir-ltr" dir="ltr">
+              <div className="font-mono text-[11px] text-[#7e7b86] dir-ltr" dir="ltr">
                 {repo.topics.join(' · ')}
               </div>
 
-              <motion.a
+              <a
                 href={repo.repoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => telemetry.track(`view_repo_${repo.name}`, 'opensource_click')}
-                whileHover={{ y: -1.5, transition: SPRING_SNAPPY }}
-                whileTap={{ scale: 0.95 }}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-[#ff7f41] hover:text-white hover:bg-[#c1552c] border border-[#c1552c]/40 hover:border-[#c1552c] px-4 py-2 rounded-sm transition-colors duration-200 whitespace-nowrap shrink-0"
+                className="h-8 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#d4d1da] hover:text-white hover:bg-[#c1552c] border border-white/12 hover:border-[#c1552c] rounded-sm transition-colors duration-150 whitespace-nowrap shrink-0 active:scale-[0.98]"
               >
                 <span>{t('OSS_VIEW_GITHUB', lang)}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
-              </motion.a>
+              </a>
             </div>
           </SpotlightCard>
         ))}

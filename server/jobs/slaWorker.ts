@@ -8,6 +8,8 @@ export interface MaintenanceCycleReport {
   day8BalanceWarnings: number;
   lowStockAlertsCreated: number;
   calibrationRemindersInjected: number;
+  sayadiCheckRemindersInjected: number;
+  crmSampleRemindersInjected: number;
 }
 
 export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): MaintenanceCycleReport {
@@ -15,13 +17,14 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
   const nowIso = now.toISOString();
   const oneDayAheadIso = new Date(now.getTime() + 24 * 3600 * 1000).toISOString();
   const twoDaysAheadIso = new Date(now.getTime() + 48 * 3600 * 1000).toISOString();
+  const threeDaysAheadIso = new Date(now.getTime() + 72 * 3600 * 1000).toISOString();
 
   let cancelledUnpaidDeposits = 0;
   let convertedToStoreCredit = 0;
   let day4DepositWarnings = 0;
   let day8BalanceWarnings = 0;
 
-  // 1. 5-Day Prepayment SLA enforcement -> Auto-cancel unpaid orders past deposit_due_at
+  // 1. Prepayment SLA enforcement -> Auto-cancel unpaid orders past deposit_due_at
   const expiredDeposits = db
     .prepare(
       `SELECT id, client_name, deposit_due_at FROM production_orders
@@ -33,14 +36,14 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
   for (const ord of expiredDeposits) {
     db.prepare(
       `UPDATE production_orders
-       SET sla_state = 'CANCELLED_UNPAID', status = 'Auto-Cancelled: 5-Day Prepayment SLA Expired'
+       SET sla_state = 'CANCELLED_UNPAID', status = 'Auto-Cancelled: Prepayment SLA Expired'
        WHERE id = ?`
     ).run(ord.id);
     insertAuditLog({
       actorName,
       actorRole: 'operations',
-      actionFa: `لغو خودکار سفارش ${ord.id} (عدم واریز پیش‌پرداخت در ۵ روز)`,
-      actionEn: `Auto-cancelled ${ord.id} (5-day prepayment SLA expired)`,
+      actionFa: `لغو خودکار سفارش ${ord.id} (عدم واریز پیش‌پرداخت در مهلت مقرر)`,
+      actionEn: `Auto-cancelled ${ord.id} (prepayment SLA expired)`,
       target: ord.id,
       severity: 'warning',
     });
@@ -73,8 +76,8 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
         `MSG-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`,
         ord.client_name,
         ord.id,
-        `یادآوری روز چهارم: مهلت واریز پیش‌پرداخت سفارش ${ord.id} کمتر از ۲۴ ساعت دیگر به پایان می‌رسد.`,
-        `Day-4 Deposit Warning: Prepayment deadline for order ${ord.id} expires in <24h.`,
+        `یادآوری پیش‌پرداخت: مهلت واریز پیش‌پرداخت سفارش ${ord.id} کمتر از ۲۴ ساعت دیگر به پایان می‌رسد.`,
+        `Deposit Warning: Prepayment deadline for order ${ord.id} expires in <24h.`,
         actorName,
         nowIso
       );
@@ -82,7 +85,7 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
     }
   }
 
-  // 3. 10-Day Delivery Hold SLA -> Auto-cancel & convert deposit into VIP Store Credit (GL 2010)
+  // 3. Delivery Hold SLA -> Auto-cancel & convert deposit into VIP Store Credit (GL 2010)
   const expiredHolds = db
     .prepare(
       `SELECT id, client_name, total_irr, prepayment_pct FROM production_orders
@@ -101,7 +104,7 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
     db.prepare(
       `UPDATE production_orders
        SET sla_state = 'CANCELLED_TO_CREDIT', store_credit_irr = ?,
-           status = 'Cancelled after 10-Day Hold — Deposit converted to VIP Store Credit'
+           status = 'Cancelled after Delivery Hold — Deposit converted to VIP Store Credit'
        WHERE id = ?`
     ).run(depositCredit, ord.id);
 
@@ -109,7 +112,7 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
       postBalancedJournalEntry({
         voucherType: 'STORE_CREDIT',
         referenceNo: ord.id,
-        memo: `10-Day Hold Expired -> Deposit converted to VIP Store Credit (${ord.client_name})`,
+        memo: `Delivery Hold Expired -> Deposit converted to VIP Store Credit (${ord.client_name})`,
         createdBy: actorName,
         lines: [
           { accountCode: '2010', partyType: 'VIP_CLIENT', partyId: ord.client_name, debitIrr: depositCredit, creditIrr: 0 },
@@ -121,7 +124,7 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
     convertedToStoreCredit++;
   }
 
-  // 4. Day-8 Balance Reminder (within 48h of 10-day hold expiry)
+  // 4. Day-8 Balance Reminder (within 48h of delivery hold expiry)
   const soonHolds = db
     .prepare(
       `SELECT id, client_name FROM production_orders
@@ -146,8 +149,8 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
         `MSG-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`,
         ord.client_name,
         ord.id,
-        `یادآوری روز هشتم: جهت آزادسازی ارسال سفارش ${ord.id} لطفاً مانده فاکتور را تسویه فرمایید.`,
-        `Day-8 Balance Reminder: Settle final balance for order ${ord.id} within 48h before store-credit conversion.`,
+        `یادآوری تسویه: جهت آزادسازی ارسال سفارش ${ord.id} لطفاً مانده فاکتور را تسویه فرمایید.`,
+        `Balance Reminder: Settle final balance for order ${ord.id} within 48h before store-credit conversion.`,
         actorName,
         nowIso
       );
@@ -203,6 +206,86 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
     }
   }
 
+  // 7. Accounting v2: Sayadi Post-Dated Check 3-Day Maturity Alert -> Auto-inject To-Do for Fateh
+  const maturingChecks = db
+    .prepare(
+      `SELECT id, direction, sayadi_id, bank_name, party_name, amount_irr, due_date
+       FROM sayadi_checks
+       WHERE status IN ('IN_SAFE', 'DEPOSITED') AND due_date <= ?`
+    )
+    .all(threeDaysAheadIso) as unknown as Array<{
+    id: string;
+    direction: string;
+    sayadi_id: string;
+    bank_name: string;
+    party_name: string;
+    amount_irr: number;
+    due_date: string;
+  }>;
+
+  let sayadiCheckRemindersInjected = 0;
+  for (const chk of maturingChecks) {
+    const existing = db
+      .prepare(
+        `SELECT id FROM todos WHERE source_type = 'SAYADI_CHECK' AND source_ref_id = ? AND status != 'DONE' LIMIT 1`
+      )
+      .get(chk.id);
+    if (!existing) {
+      const isOverdue = chk.due_date < nowIso;
+      db.prepare(
+        `INSERT INTO todos (id, user_id, title, description, source_type, source_ref_id, priority, status, due_date, created_at)
+         VALUES (?, 'usr-fateh-01', ?, ?, 'SAYADI_CHECK', ?, ?, 'TODO', ?, ?)`
+      ).run(
+        `TD-CHK-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`,
+        `Sayadi Check ${chk.direction === 'RECEIVABLE' ? 'Deposit/Clear' : 'Fund Account'}: ${chk.party_name} (${chk.sayadi_id.slice(-6)})`,
+        `${chk.bank_name} · ${Math.round(chk.amount_irr / 10).toLocaleString()} Toman due ${chk.due_date.slice(0, 10)}`,
+        chk.id,
+        isOverdue ? 'URGENT' : 'HIGH',
+        chk.due_date,
+        nowIso
+      );
+      sayadiCheckRemindersInjected++;
+    }
+  }
+
+  // 8. CRM v2: Engineering Sample Follow-up SLA Sweep -> Auto-inject To-Do for Operations (Faez)
+  const dueSamples = db
+    .prepare(
+      `SELECT s.id, s.kit_code, s.followup_due_at, a.company_en
+       FROM crm_samples s
+       JOIN crm_accounts a ON a.id = s.account_id
+       WHERE s.status IN ('DISPATCHED', 'EVALUATING', 'FIRMWARE_TWEAK') AND s.followup_due_at <= ?`
+    )
+    .all(oneDayAheadIso) as unknown as Array<{
+    id: string;
+    kit_code: string;
+    followup_due_at: string;
+    company_en: string;
+  }>;
+
+  let crmSampleRemindersInjected = 0;
+  for (const smp of dueSamples) {
+    const existing = db
+      .prepare(
+        `SELECT id FROM todos WHERE source_type = 'CRM_SAMPLE' AND source_ref_id = ? AND status != 'DONE' LIMIT 1`
+      )
+      .get(smp.id);
+    if (!existing) {
+      db.prepare(
+        `INSERT INTO todos (id, user_id, title, description, source_type, source_ref_id, priority, status, due_date, created_at)
+         VALUES (?, 'usr-faez-01', ?, ?, 'CRM_SAMPLE', ?, 'HIGH', 'TODO', ?, ?)`
+      ).run(
+        `TD-SMP-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`,
+        `Follow up Engineering Sample ${smp.id} (${smp.company_en})`,
+        `Kit ${smp.kit_code} sample evaluation follow-up SLA reached (${smp.followup_due_at.slice(0, 10)})`,
+        smp.id,
+        smp.followup_due_at,
+        nowIso
+      );
+      crmSampleRemindersInjected++;
+    }
+  }
+
   return {
     cancelledUnpaidDeposits,
     convertedToStoreCredit,
@@ -210,6 +293,8 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
     day8BalanceWarnings,
     lowStockAlertsCreated,
     calibrationRemindersInjected,
+    sayadiCheckRemindersInjected,
+    crmSampleRemindersInjected,
   };
 }
 

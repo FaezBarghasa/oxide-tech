@@ -47,7 +47,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [showAddForm, setShowAddForm] = useState(false);
 
-  // Add user form state (Username + Phone + Password + Role)
+  // Add user form state (Username + Optional Phone + Password + Role + Compensation + Workstations)
   const [newUsername, setNewUsername] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newNameFa, setNewNameFa] = useState('');
@@ -56,6 +56,9 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('worker');
   const [newDept, setNewDept] = useState('');
+  const [newPayType, setNewPayType] = useState<'PIECE_RATE' | 'MONTHLY_SALARY' | 'HYBRID'>('PIECE_RATE');
+  const [newMonthlySalaryIrr, setNewMonthlySalaryIrr] = useState('');
+  const [newWorkstations, setNewWorkstations] = useState('');
 
   // Inline password reset target
   const [pwdTargetId, setPwdTargetId] = useState<string | null>(null);
@@ -118,6 +121,12 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
       role: newRole,
       departmentFa: newDept || undefined,
       departmentEn: newDept || undefined,
+      payType: newPayType,
+      monthlySalaryIrr: newMonthlySalaryIrr ? Number(newMonthlySalaryIrr) : 0,
+      assignedWorkstations: newWorkstations
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
     });
 
     if (!res.ok) {
@@ -132,6 +141,9 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
     setNewEmail('');
     setNewPassword('');
     setNewDept('');
+    setNewPayType('PIECE_RATE');
+    setNewMonthlySalaryIrr('');
+    setNewWorkstations('');
     setShowAddForm(false);
     showToast(
       isRtl
@@ -312,7 +324,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
 
               <div>
                 <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
-                  {isRtl ? 'شماره موبایل (برای ورود و پیامک)' : 'Mobile Phone (Login & SMS)'}
+                  {isRtl ? 'شماره موبایل (اختیاری)' : 'Mobile Phone (Optional)'}
                 </label>
                 <input
                   type="tel"
@@ -409,6 +421,56 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ lang }) => {
                   onChange={(e) => setNewDept(e.target.value)}
                   className="w-full bg-[#0b0908] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs text-[#fbfbfb] focus:outline-none"
                   placeholder={isRtl ? 'مثلاً: آزمایشگاه کالیبراسیون' : 'e.g. Calibration Lab'}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
+                  {isRtl ? 'مدل دستمزد و حقوق' : 'Compensation Model'}
+                </label>
+                <select
+                  value={newPayType}
+                  onChange={(e) => setNewPayType(e.target.value as 'PIECE_RATE' | 'MONTHLY_SALARY' | 'HYBRID')}
+                  className="w-full bg-[#0b0908] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs font-semibold text-[#fbfbfb] focus:outline-none"
+                >
+                  <option value="PIECE_RATE" className="bg-[#14110f]">
+                    {isRtl ? 'کنتراتی / کارمزدی (Piece-Rate)' : 'Piece-Rate (Workshop)'}
+                  </option>
+                  <option value="MONTHLY_SALARY" className="bg-[#14110f]">
+                    {isRtl ? 'حقوق ثابت ماهانه (Monthly)' : 'Monthly Salary'}
+                  </option>
+                  <option value="HYBRID" className="bg-[#14110f]">
+                    {isRtl ? 'ترکیبی ثابت + کارمزد (Hybrid)' : 'Hybrid (Base + Piece-Rate)'}
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
+                  {isRtl ? 'حقوق پایه ماهانه (ریال - اختیاری)' : 'Monthly Base Salary (IRR)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  dir="ltr"
+                  value={newMonthlySalaryIrr}
+                  onChange={(e) => setNewMonthlySalaryIrr(e.target.value)}
+                  className="w-full bg-[#0b0908] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs font-mono text-[#fbfbfb] focus:outline-none dir-ltr"
+                  placeholder="450000000"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
+                  {isRtl ? 'ایستگاه‌های کاری مجاز (جداشده با ویرگول)' : 'Assigned Workstations (comma-separated)'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={newWorkstations}
+                  onChange={(e) => setNewWorkstations(e.target.value)}
+                  className="w-full bg-[#0b0908] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs font-mono text-[#fbfbfb] focus:outline-none dir-ltr"
+                  placeholder="WS-PICK-PLACE, WS-SOLDER-POT, WS-FINAL-TEST"
                 />
               </div>
             </div>

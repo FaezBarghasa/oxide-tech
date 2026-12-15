@@ -29,6 +29,14 @@ const summary = {
   equipmentCalibrations: count('equipment_calibrations'),
   testJigLogs: count('test_jig_logs'),
   iotTelemetry: count('iot_telemetry'),
+  systemSettings: count('system_settings'),
+  wallets: count('bank_petty_wallets'),
+  sayadiChecks: count('sayadi_checks'),
+  crmAccounts: count('crm_accounts'),
+  crmSamples: count('crm_samples'),
+  crmQuotes: count('crm_quotes'),
+  productionLots: count('production_lots'),
+  routingSteps: count('production_routing_steps'),
 };
 
 console.log('[Oxide-OS Seed] Master fixtures verified:', JSON.stringify(summary));

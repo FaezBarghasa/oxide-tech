@@ -90,7 +90,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
 
             {/* Staggered contact entries */}
             <motion.div
-              className="space-y-2.5"
+              className="divide-y divide-white/8"
               variants={containerVariants}
               initial="hidden"
               animate="visible"
@@ -99,7 +99,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                 <motion.div
                   key={c.id}
                   variants={itemVariants}
-                  className="p-2.5 rounded-sm bg-[#0b0908] border border-[#c1552c]/20 hover:border-[#c1552c]/50 transition-colors duration-200"
+                  className="py-2.5 first:pt-0 last:pb-0"
                 >
                   <div className="flex items-center justify-between mb-1.5 gap-2">
                     <span className="text-xs font-bold text-[#fbfbfb]">{c.name}</span>
@@ -194,7 +194,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.9 }}
         transition={SPRING_SNAPPY}
-        className="w-13 h-13 rounded-full bg-[#c1552c] hover:bg-[#d9531e] text-white shadow-[0_8px_28px_rgba(193,85,44,0.65)] flex items-center justify-center cursor-pointer"
+        className="w-12 h-12 rounded-full bg-[#c1552c] hover:bg-[#d9531e] text-white border border-white/15 shadow-lg flex items-center justify-center cursor-pointer"
         aria-label="Direct Phone & Gmail Contacts"
       >
         <AnimatePresence mode="wait" initial={false}>

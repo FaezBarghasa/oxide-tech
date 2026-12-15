@@ -27,6 +27,7 @@ import { CommsLogisticsView } from '../comms/CommsLogisticsView';
 import { VisualSopView } from '../sop/VisualSopView';
 import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
 import { CopilotIotView } from '../copilot/CopilotIotView';
+import { ProductionMesView } from '../production/ProductionMesView';
 import type {
   BomRevision,
   IndustrialKit,
@@ -228,6 +229,7 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
 
       {/* New Phase 1-8 Modular Views */}
       {activeTab === 'todos' && <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />}
+      {activeTab === 'mes' && canOps && <ProductionMesView lang={lang} />}
       {activeTab === 'wms' && canOps && <WmsView lang={lang} />}
       {activeTab === 'projects' && canOps && (
         <ProjectsPlmView

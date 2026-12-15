@@ -7,7 +7,9 @@ import path from 'node:path';
 const TEST_DB_REL = `data/test-oxide-${Date.now()}.db`;
 process.env.SQLITE_DB_PATH = TEST_DB_REL;
 
-const { db, postBalancedJournalEntry, seedMasterEnterpriseData } = await import('../../server/db.ts');
+const { db, getSystemSettingBool, postBalancedJournalEntry, seedMasterEnterpriseData } = await import(
+  '../../server/db.ts'
+);
 const { runHourlyMaintenanceCycle } = await import('../../server/jobs/slaWorker.ts');
 
 test.after(() => {
@@ -24,13 +26,13 @@ test.after(() => {
   }
 });
 
-test('SQLite WAL mode & Schema v6 with 7 VIP OEM clients and GL 4300 seeded', () => {
+test('SQLite WAL mode & Schema v8 with 7 VIP OEM clients, GL 4300, and Zero-Hardcode Settings (SMS OFF by default)', () => {
   seedMasterEnterpriseData();
   const mode = (db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode;
   assert.equal(mode.toLowerCase(), 'wal');
 
   const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-  assert.equal(ver, 6);
+  assert.equal(ver, 8);
 
   const vipCount = (
     db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'vip_client'").get() as { c: number }
@@ -39,9 +41,13 @@ test('SQLite WAL mode & Schema v6 with 7 VIP OEM clients and GL 4300 seeded', ()
 
   const gl4300 = db.prepare("SELECT code FROM accounts WHERE code = '4300'").get();
   assert.ok(gl4300, 'GL Account 4300 Procurement Profit Margin must exist');
+
+  // Zero-Hardcode Policy: SMS OTP verification must default to false (non-blocking)
+  assert.equal(getSystemSettingBool('require_sms_verification', true), false);
+  assert.equal(getSystemSettingBool('allow_webauthn_biometrics', false), true);
 });
 
-test('Double-Entry Accounting enforces strict SUM(debit) === SUM(credit)', () => {
+test('Double-Entry Accounting enforces strict SUM(debit) === SUM(credit) and Fiscal Period Lock', () => {
   assert.throws(() => {
     postBalancedJournalEntry({
       voucherType: 'TEST',
@@ -66,18 +72,39 @@ test('Double-Entry Accounting enforces strict SUM(debit) === SUM(credit)', () =>
   });
   assert.ok(jeId.startsWith('JE-'));
 
+  // Lock fiscal period 2025-01 and verify backdated entries are blocked
+  db.prepare(
+    `INSERT OR REPLACE INTO fiscal_period_locks (period_key, label_fa, label_en, locked_by, locked_at)
+     VALUES ('2025-01', 'دوره قفل‌شده', 'Locked Month', 'QA Admin', ?)`
+  ).run(new Date().toISOString());
+
+  assert.throws(() => {
+    postBalancedJournalEntry({
+      voucherType: 'BACKDATED_TEST',
+      memo: 'Should be rejected inside locked fiscal period',
+      createdBy: 'QA Test',
+      postingDate: '2025-01-15T10:00:00.000Z',
+      lines: [
+        { accountCode: '1010', debitIrr: 100000, creditIrr: 0 },
+        { accountCode: '4010', debitIrr: 0, creditIrr: 100000 },
+      ],
+    });
+  }, /FISCAL_PERIOD_LOCKED/);
+
   const totals = db
     .prepare('SELECT SUM(debit_irr) AS d, SUM(credit_irr) AS c FROM journal_lines')
     .get() as { d: number; c: number };
   assert.equal(totals.d, totals.c, 'General ledger must remain strictly balanced');
 });
 
-test('Hourly SLA Worker enforces 5-day Deposit Auto-Cancel, 10-day Store Credit & Calibration To-Dos', () => {
+test('Hourly SLA Worker enforces Deposit Auto-Cancel, Store Credit, Calibration, Sayadi Check 3-Day & CRM Sample To-Dos', () => {
   const report = runHourlyMaintenanceCycle('QA Worker');
-  // Seeded ORD-906 has expired 5-day deposit; ORD-905 has expired 10-day delivery hold; EQ-03 is OVERDUE
-  assert.ok(report.cancelledUnpaidDeposits >= 1, 'ORD-906 should auto-cancel after 5d unpaid');
+  // Seeded ORD-906 expired deposit; ORD-905 expired delivery hold; EQ-03 overdue; CHK-401 due in 2d; SMP-102 overdue
+  assert.ok(report.cancelledUnpaidDeposits >= 1, 'ORD-906 should auto-cancel after unpaid deposit SLA');
   assert.ok(report.convertedToStoreCredit >= 1, 'ORD-905 should convert deposit to VIP Store Credit');
   assert.ok(report.calibrationRemindersInjected >= 1, 'Overdue thermal bath should inject To-Do');
+  assert.ok(report.sayadiCheckRemindersInjected >= 1, 'Sayadi check maturing within 3 days should inject To-Do');
+  assert.ok(report.crmSampleRemindersInjected >= 1, 'Overdue engineering sample should inject To-Do');
 
   const ord906 = db.prepare("SELECT sla_state FROM production_orders WHERE id = 'ORD-906'").get() as {
     sla_state: string;
@@ -89,4 +116,31 @@ test('Hourly SLA Worker enforces 5-day Deposit Auto-Cancel, 10-day Store Credit 
     .get() as { sla_state: string; store_credit_irr: number };
   assert.equal(ord905.sla_state, 'CANCELLED_TO_CREDIT');
   assert.ok(ord905.store_credit_irr > 0, 'Store credit must equal converted deposit');
+});
+
+test('Schema v8 Production MES seeds 5-stage routing lots, Andon downtime alerts, and First-Pass Yield logs', () => {
+  const lotCount = (
+    db.prepare('SELECT COUNT(*) AS c FROM production_lots').get() as { c: number }
+  ).c;
+  assert.ok(lotCount >= 4, `Expected at least 4 seeded MES production lots, got ${lotCount}`);
+
+  const routingCount = (
+    db.prepare('SELECT COUNT(*) AS c FROM production_routing_steps').get() as { c: number }
+  ).c;
+  assert.ok(
+    routingCount >= 20,
+    `Expected at least 20 5-stage routing steps across seeded lots, got ${routingCount}`
+  );
+
+  const openAndon = (
+    db.prepare('SELECT COUNT(*) AS c FROM production_downtime_logs WHERE resolved = 0').get() as {
+      c: number;
+    }
+  ).c;
+  assert.ok(openAndon >= 1, 'Expected at least 1 open seeded Andon alert');
+
+  const yieldCount = (
+    db.prepare('SELECT COUNT(*) AS c FROM production_yield_logs').get() as { c: number }
+  ).c;
+  assert.ok(yieldCount >= 4, `Expected at least 4 First-Pass Yield logs, got ${yieldCount}`);
 });

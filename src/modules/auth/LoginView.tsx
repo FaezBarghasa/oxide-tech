@@ -49,13 +49,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  // First-run Super Admin claim form
-  const [claimUsername, setClaimUsername] = useState('fateh');
+  // First-run Super Admin claim form (zero hardcoded defaults)
+  const [claimUsername, setClaimUsername] = useState('');
   const [claimPhone, setClaimPhone] = useState('');
   const [claimPassword, setClaimPassword] = useState('');
   const [claimConfirm, setClaimConfirm] = useState('');
 
-  // Post-login SMS phone verification step
+  // Post-login SMS phone verification step (only triggered when require_sms_verification = true)
   const [pendingRoute, setPendingRoute] = useState<AppRoute | null>(null);
   const [smsPhone, setSmsPhone] = useState('');
   const [smsSent, setSmsSent] = useState(false);
@@ -67,7 +67,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
 
   const handlePostAuth = (route: AppRoute, userPhone?: string, phoneVerified?: boolean) => {
-    if (!phoneVerified) {
+    if (bootstrapStatus.requireSmsVerification && !phoneVerified) {
       setPendingRoute(route);
       setSmsPhone(userPhone || '');
       setSmsSent(false);
@@ -75,8 +75,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setSmsPreviewCode(null);
       setNotice(
         isRtl
-          ? 'ورود با موفقیت انجام شد. برای امنیت بیشتر شماره موبایل خود را با کد پیامکی (SMS) تایید کنید.'
-          : 'Signed in successfully. Verify your mobile number via 6-digit SMS code to complete security setup.'
+          ? 'ورود با موفقیت انجام شد. طبق سیاست امنیتی سیستم، لطفاً شماره موبایل خود را با کد پیامکی تایید کنید.'
+          : 'Signed in successfully. System policy requires 6-digit SMS verification to proceed.'
       );
       return;
     }
@@ -144,9 +144,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setError(isRtl ? 'تکرار رمز عبور مطابقت ندارد.' : 'Passwords do not match.');
       return;
     }
+    if (claimUsername.trim().length < 3) {
+      setError(
+        isRtl
+          ? 'نام کاربری مدیر کل باید حداقل ۳ کاراکتر باشد.'
+          : 'Admin username must be at least 3 characters.'
+      );
+      return;
+    }
     const res = await claimAdminPassword(
       claimPassword,
-      claimUsername.trim() || 'fateh',
+      claimUsername.trim(),
       claimPhone.trim() || undefined
     );
     if (!res.ok) {
@@ -238,16 +246,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
       >
         {/* Brand Header */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-14 h-14 p-2 rounded-sm bg-[#11131b] border border-[#c1552c]/45 mb-3 shadow-[0_0_24px_rgba(193,85,44,0.22)]">
+          <div className="inline-flex items-center justify-center w-12 h-12 p-2 rounded-sm bg-[#111114] border border-white/10 mb-3">
             <OxideLogo className="w-full h-full" />
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#fbfbfb]">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#f8f8fa]">
             {isRtl ? 'ورود امن به سامانه اکسیدتک' : 'Oxide Tech Private Access'}
           </h1>
-          <p className="text-xs sm:text-sm text-[#8f7e74] mt-1.5">
+          <p className="text-xs sm:text-sm text-[#7e7b86] mt-1.5">
             {isRtl
-              ? 'ورود اختصاصی با نام کاربری یا شماره موبایل و رمز عبور · احراز شماره با پیامک (SMS)'
-              : 'Private authentication via Username or Phone Number + Password · SMS Phone Verification'}
+              ? bootstrapStatus.requireSmsVerification
+                ? 'ورود با نام کاربری یا شماره موبایل و رمز عبور · تایید پیامکی (SMS) فعال'
+                : 'ورود اختصاصی با نام کاربری یا شماره موبایل و رمز عبور / اثرانگشت'
+              : bootstrapStatus.requireSmsVerification
+              ? 'Username or Phone + Password · SMS Verification Enabled'
+              : 'Private authentication via Username / Phone + Password or Biometrics'}
           </p>
         </div>
 
@@ -410,7 +422,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   value={claimUsername}
                   onChange={(e) => setClaimUsername(e.target.value)}
                   className="w-full bg-[#06070b] border border-white/15 focus:border-[#ff7f41] rounded-sm px-3 py-2 text-xs font-mono text-white focus:outline-none dir-ltr"
-                  placeholder="fateh"
+                  placeholder="admin_username"
                 />
               </div>
               <div>
@@ -469,7 +481,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         ) : (
           /* Standard Private Sign-In Form — No User Enumeration */
-          <div className="p-6 rounded-sm bg-[#0d1018] border border-white/12 shadow-2xl space-y-5 text-start">
+          <div className="p-6 rounded-sm surface-card space-y-5 text-start">
             {error && (
               <div className="p-3 rounded-sm bg-red-500/12 border border-red-500/35 text-red-300 text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -526,7 +538,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-3 px-4 bg-[#c1552c] hover:bg-[#d9531e] disabled:opacity-50 text-white text-sm font-bold rounded-sm shadow-[0_6px_24px_rgba(193,85,44,0.35)] cursor-pointer transition-colors"
+                className="btn-shimmer w-full h-10 px-4 bg-[#c1552c] hover:bg-[#d9531e] disabled:opacity-50 text-white text-sm font-semibold rounded-sm cursor-pointer transition-colors"
               >
                 {authLoading
                   ? isRtl
@@ -539,37 +551,37 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </form>
 
             {webAuthnSupported && (
-              <div className="pt-4 border-t border-white/10 space-y-2">
+              <div className="pt-4 border-t border-white/8">
                 <button
                   type="button"
                   disabled={authLoading}
                   onClick={handleBiometricLogin}
-                  className="w-full py-2.5 px-4 bg-[#121622] hover:bg-[#1a2033] border border-emerald-500/35 text-emerald-300 text-xs font-semibold rounded-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                  className="w-full h-10 px-4 bg-[#18181d] hover:bg-[#202027] border border-white/12 hover:border-emerald-500/45 text-[#d4d1da] hover:text-emerald-300 text-xs font-medium rounded-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  <Fingerprint className="w-4 h-4" />
+                  <Fingerprint className="w-4 h-4 text-emerald-400" />
                   <span>
                     {isRtl
-                      ? 'ورود سریع با اثر انگشت / FaceID (برای نام کاربری واردشده)'
-                      : 'Sign In with Biometric Passkey (for typed username/phone)'}
+                      ? 'ورود سریع با اثر انگشت / FaceID'
+                      : 'Sign In with Biometric Passkey'}
                   </span>
                 </button>
               </div>
             )}
 
-            <div className="p-3 rounded-sm bg-[#090b11] border border-white/8 flex items-start gap-2 text-[11px] text-[#8f7e74]">
+            <div className="pt-4 border-t border-white/8 flex items-start gap-2 text-[11px] text-[#7e7b86]">
               <ShieldCheck className="w-4 h-4 text-[#ff7f41] shrink-0 mt-0.5" />
               <span>
                 {isRtl
-                  ? 'حساب‌های کاربری به صورت کاملاً محرمانه و صرفاً توسط مدیر کل ایجاد و مدیریت می‌شوند. هیچ کاربری امکان مشاهده سایر کاربران را ندارد.'
-                  : 'Accounts are strictly private and provisioned exclusively by the System Admin. Users cannot view or enumerate other accounts.'}
+                  ? 'حساب‌های کاربری به صورت کاملاً محرمانه و صرفاً توسط مدیر کل ایجاد و مدیریت می‌شوند.'
+                  : 'Accounts are strictly private and provisioned exclusively by the System Admin.'}
               </span>
             </div>
           </div>
         )}
       </motion.div>
 
-      <div className="text-center text-[11px] font-mono text-[#6a5c54]">
-        OXIDE TECH INDUSTRIAL OS · PRIVATE IDENTITY & SMS VERIFICATION
+      <div className="text-center text-[11px] font-mono text-[#56535e]">
+        Oxide Tech Industrial OS
       </div>
     </div>
   );

@@ -31,6 +31,9 @@ interface AdminCreateUserPayload {
   role: UserRole;
   departmentFa?: string;
   departmentEn?: string;
+  payType?: 'PIECE_RATE' | 'MONTHLY_SALARY' | 'HYBRID';
+  monthlySalaryIrr?: number;
+  assignedWorkstations?: string[];
   customPermissions?: Permission[] | null;
 }
 
@@ -58,6 +61,9 @@ export interface SmsSendResult {
 interface BootstrapStatus {
   adminClaimRequired: boolean;
   passcodeConfigured: boolean;
+  requireSmsVerification: boolean;
+  allowWebAuthnBiometrics: boolean;
+  smsGatewayConfigured: boolean;
   loading: boolean;
 }
 
@@ -83,6 +89,7 @@ interface AuthContextValue {
   isOnline: boolean;
   pendingTimerCount: number;
   apiRequest: <T>(url: string, options?: RequestInit) => Promise<ApiResponse<T>>;
+  fetchAuthedStream: (url: string, signal?: AbortSignal) => Promise<Response>;
   refreshBootstrapStatus: () => Promise<void>;
   refreshUsers: () => Promise<void>;
   refreshWebAuthnCredentials: () => Promise<void>;
@@ -142,6 +149,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatus>({
     adminClaimRequired: false,
     passcodeConfigured: false,
+    requireSmsVerification: false,
+    allowWebAuthnBiometrics: true,
+    smsGatewayConfigured: false,
     loading: true,
   });
 
@@ -185,6 +195,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
+  const fetchAuthedStream = useCallback(
+    (url: string, signal?: AbortSignal): Promise<Response> => {
+      const headers = new Headers({ Accept: 'text/event-stream' });
+      const token = tokenRef.current;
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      return fetch(url, { method: 'GET', headers, signal, cache: 'no-store' });
+    },
+    []
+  );
+
   const apiRequest = useCallback(
     <T,>(url: string, options: RequestInit = {}) => apiRequestWithToken<T>(url, options),
     [apiRequestWithToken]
@@ -194,11 +216,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await apiRequestWithToken<{
       adminClaimRequired: boolean;
       passcodeConfigured: boolean;
+      requireSmsVerification?: boolean;
+      allowWebAuthnBiometrics?: boolean;
+      smsGatewayConfigured?: boolean;
     }>('/api/auth/bootstrap-status', { method: 'GET' });
     if (res.ok && res.data) {
       setBootstrapStatus({
         adminClaimRequired: res.data.adminClaimRequired,
         passcodeConfigured: res.data.passcodeConfigured,
+        requireSmsVerification: Boolean(res.data.requireSmsVerification),
+        allowWebAuthnBiometrics: res.data.allowWebAuthnBiometrics ?? true,
+        smsGatewayConfigured: Boolean(res.data.smsGatewayConfigured),
         loading: false,
       });
     } else {
@@ -712,6 +740,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isOnline,
         pendingTimerCount,
         apiRequest,
+        fetchAuthedStream,
         refreshBootstrapStatus,
         refreshUsers: () => refreshUsers(),
         refreshWebAuthnCredentials: () => refreshWebAuthnCredentials(),

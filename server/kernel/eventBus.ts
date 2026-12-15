@@ -20,7 +20,13 @@ export type OxideEventName =
   | 'test_jig:logged'
   | 'iot:alert'
   | 'comms:sent'
-  | 'thread:comment';
+  | 'thread:comment'
+  | 'system:settings_updated'
+  | 'accounting:check_updated'
+  | 'crm:quote_converted'
+  | 'mes:lot_created'
+  | 'mes:step_advanced'
+  | 'mes:andon_triggered';
 
 export interface OxideEventPayload {
   entityId?: string;

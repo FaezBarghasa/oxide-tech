@@ -27,6 +27,10 @@ import { mountSopRoutes } from './routes/sop.routes.ts';
 import { mountVendorPortalRoutes } from './routes/vendorPortal.routes.ts';
 import { mountCalibrationAttendanceRoutes } from './routes/calibrationAttendance.routes.ts';
 import { mountCopilotIotRoutes } from './routes/copilot.routes.ts';
+import { mountSettingsRoutes } from './routes/settings.routes.ts';
+import { mountAccountingV2Routes } from './routes/accountingV2.routes.ts';
+import { mountCrmV2Routes } from './routes/crmV2.routes.ts';
+import { mountMesRoutes } from './routes/mes.routes.ts';
 
 export interface AuthedRequest extends Request {
   auth?: {
@@ -1792,4 +1796,8 @@ export function mountErpRoutes(
   mountVendorPortalRoutes(router, requirePermission);
   mountCalibrationAttendanceRoutes(router, requireAuth, requirePermission);
   mountCopilotIotRoutes(router, requireAuth, requirePermission);
+  mountSettingsRoutes(router, requireAuth, requirePermission);
+  mountAccountingV2Routes(router, requireAuth, requirePermission);
+  mountCrmV2Routes(router, requireAuth, requirePermission);
+  mountMesRoutes(router, requireAuth, requirePermission);
 }

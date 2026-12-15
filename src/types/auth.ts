@@ -47,6 +47,9 @@ export interface UserAccount {
   phone?: string;
   phoneVerified: boolean;
   customPermissions?: Permission[] | null;
+  payType?: 'PIECE_RATE' | 'MONTHLY_SALARY' | 'HYBRID';
+  monthlySalaryIrr?: number;
+  assignedWorkstations?: string[];
   status: AccountStatus;
   hasPassword?: boolean;
   passkeyCount?: number;
@@ -754,5 +757,179 @@ export interface IotTelemetryRecord {
   alert_message?: string | null;
   recorded_at: string;
 }
+
+// Phase 18 / Zero-Hardcode Upgrade: System Control Center, Accounting v2 & CRM v2
+export interface SystemSettingRecord {
+  key: string;
+  value: string;
+  valueType: 'boolean' | 'number' | 'string';
+  category: 'AUTH' | 'MANUFACTURING' | 'SALES' | 'PRICING';
+  labelFa: string;
+  labelEn: string;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
+export interface CoaAccountV2Record {
+  code: string;
+  nameFa: string;
+  nameEn: string;
+  accountType: string;
+  parentCode?: string | null;
+  isActive: boolean;
+  totalDebitIrr: number;
+  totalCreditIrr: number;
+  netBalanceIrr: number;
+}
+
+export interface BankPettyWalletRecord {
+  id: string;
+  code: string;
+  walletType: 'BANK' | 'SAFE' | 'PETTY_CASH';
+  titleFa: string;
+  titleEn: string;
+  bankName?: string | null;
+  shebaIban?: string | null;
+  cardNumber?: string | null;
+  custodianName?: string | null;
+  glAccountCode: string;
+  balanceIrr: number;
+  updatedAt: string;
+}
+
+export interface SayadiCheckRecord {
+  id: string;
+  direction: 'RECEIVABLE' | 'PAYABLE';
+  sayadiId: string;
+  bankName: string;
+  partyName: string;
+  amountIrr: number;
+  dueDate: string;
+  status: 'IN_SAFE' | 'DEPOSITED' | 'CLEARED' | 'BOUNCED' | 'ENDORSED';
+  notes?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FiscalPeriodLockRecord {
+  periodKey: string;
+  labelFa: string;
+  labelEn: string;
+  lockedBy: string;
+  lockedAt: string;
+}
+
+export interface KitUnitCostRecord {
+  kitId: string;
+  kitCode: string;
+  nameFa: string;
+  nameEn: string;
+  bomMacIrr: number;
+  scrapInflationIrr: number;
+  pieceworkLaborIrr: number;
+  reworkAllocIrr: number;
+  trueUnitCostIrr: number;
+  sellingPriceIrr: number;
+  grossProfitIrr: number;
+  grossMarginPct: number;
+  inflationBufferPct: number;
+}
+
+export interface PartyStatementLine {
+  journalId: string;
+  postingDate: string;
+  voucherType: string;
+  referenceNo?: string | null;
+  memo: string;
+  accountCode: string;
+  accountNameFa?: string | null;
+  accountNameEn?: string | null;
+  debitIrr: number;
+  creditIrr: number;
+  runningBalanceIrr: number;
+}
+
+export interface CrmContactRecord {
+  id: string;
+  accountId: string;
+  fullName: string;
+  roleTitle: string;
+  phone?: string | null;
+  email?: string | null;
+  isPrimary: boolean;
+}
+
+export interface CrmMachineFleetRecord {
+  id: string;
+  accountId: string;
+  machineType: string;
+  monthlyVolume: number;
+  targetKitCode: string;
+  customFirmwareNotes?: string | null;
+}
+
+export interface CrmAccount360Record {
+  id: string;
+  companyFa: string;
+  companyEn: string;
+  factoryCity: string;
+  billingTaxPct: number;
+  customPrepaymentPct: number;
+  normalReorderDays: number;
+  lastOrderAt?: string | null;
+  status: string;
+  notes?: string | null;
+  contacts: CrmContactRecord[];
+  fleet: CrmMachineFleetRecord[];
+  fieldRmas: Array<{
+    id: string;
+    kitNameEn: string;
+    damageReason?: string | null;
+    status: string;
+    revenueToman: number;
+    createdAt: string;
+  }>;
+  daysSinceLastOrder: number;
+  overdueDays: number;
+  reorderStatus: 'ON_TRACK' | 'DUE_SOON' | 'OVERDUE';
+  healthScore: number;
+  monthlyPotentialBoards: number;
+}
+
+export interface CrmSampleRecord {
+  id: string;
+  accountId: string;
+  companyFa: string;
+  companyEn: string;
+  kitCode: string;
+  sampleSpecs: string;
+  dispatchWaybill?: string | null;
+  engineerFeedback?: string | null;
+  firmwareRevRequest?: string | null;
+  followupDueAt: string;
+  status: 'DISPATCHED' | 'EVALUATING' | 'FIRMWARE_TWEAK' | 'APPROVED' | 'REJECTED';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CrmQuoteRecord {
+  id: string;
+  accountId: string;
+  companyFa: string;
+  companyEn: string;
+  kitCode: string;
+  qty: number;
+  tierLabel: string;
+  unitPriceIrr: number;
+  prepaymentPct: number;
+  taxPct: number;
+  totalIrr: number;
+  status: 'DRAFT' | 'SENT' | 'ACCEPTED' | 'CONVERTED';
+  convertedOrderId?: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
 
 

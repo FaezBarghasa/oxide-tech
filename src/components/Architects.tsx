@@ -1,9 +1,8 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { t } from '../lib/i18n';
 import { ExternalLink } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { SpotlightCard, SectionHeading, EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
+import { SpotlightCard, SectionHeading, EASE_EXPO } from './MotionPrimitives';
 
 interface ArchitectsProps {
   lang: 'fa' | 'en';
@@ -11,15 +10,6 @@ interface ArchitectsProps {
 
 const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
   const isRtl = lang === 'fa';
-
-  const highlightVariants = {
-    hidden: { opacity: 0, x: isRtl ? 14 : -14 },
-    visible: (i: number) => ({
-      opacity: 1,
-      x: 0,
-      transition: { delay: i * 0.055, duration: 0.4, ease: EASE_EXPO },
-    }),
-  };
 
   const leaders = [
     {
@@ -33,7 +23,6 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
         isRtl ? 'مهندسی قابلیت اطمینان و استانداردهای ایمنی عملکردی' : 'Functional Safety & High-Reliability Control',
       ],
       githubUrl: 'https://github.com/MonibMo',
-      accentColor: '#c1552c',
       initials: 'MM',
       tags: ['STM32', 'PCB EMI/EMC', 'RTIC v2', 'Hardware-Software Co-Design', 'Functional Safety'],
     },
@@ -48,7 +37,6 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
         isRtl ? 'پژوهش و توسعه سیستم‌های عامل ریزهسته‌ای (Redox OS)' : 'Microkernel OS & Redox IPC Concurrency Research',
       ],
       githubUrl: 'https://github.com/FaezBarghasa',
-      accentColor: '#ff7f41',
       initials: 'FB',
       tags: ['Rust no_std', 'Embassy Async', 'Zero-Copy DMA', 'Slint Framework', 'Edge AI', 'Redox OS'],
     },
@@ -63,108 +51,77 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
         lang={lang}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {leaders.map((leader, i) => (
           <SpotlightCard
-            key={i}
-            className="surface-card p-8 rounded-sm relative overflow-hidden group flex flex-col justify-between text-start"
-            initial={{ opacity: 0, y: 28 }}
+            key={leader.initials}
+            className="surface-card p-7 sm:p-8 rounded-sm flex flex-col justify-between text-start"
+            initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-40px' }}
-            transition={{ duration: 0.55, delay: i * 0.1, ease: EASE_EXPO }}
-            hoverLift={-5}
+            transition={{ duration: 0.45, delay: i * 0.08, ease: EASE_EXPO }}
+            hoverLift={-2}
           >
-            <div
-              className="absolute top-0 left-0 w-full h-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-              style={{ background: `linear-gradient(to right, ${leader.accentColor}, transparent)` }}
-            />
-
             <div>
               {/* Profile Header */}
               <div className="flex items-center justify-between gap-4 mb-6">
                 <div className="flex items-center gap-4">
-                  <motion.div
-                    className="w-14 h-14 rounded-sm flex items-center justify-center font-mono text-xl font-bold text-white border border-[#c1552c]/35 shrink-0"
-                    style={{ backgroundColor: `${leader.accentColor}26` }}
-                    whileHover={{
-                      scale: 1.06,
-                      boxShadow: `0 0 0 2px ${leader.accentColor}, 0 0 18px ${leader.accentColor}55`,
-                    }}
-                    transition={SPRING_SNAPPY}
-                  >
+                  <div className="w-12 h-12 rounded-sm flex items-center justify-center font-mono text-base font-bold text-[#f8f8fa] bg-[#18181d] border border-white/12 shrink-0">
                     {leader.initials}
-                  </motion.div>
+                  </div>
                   <div>
-                    <h3 className="font-display text-xl sm:text-2xl font-bold text-[#fbfbfb]">
+                    <h3 className="font-display text-xl font-bold text-[#f8f8fa]">
                       {leader.name}
                     </h3>
-                    <div className="text-xs text-[#ff7f41] font-semibold mt-1">{leader.role}</div>
+                    <div className="text-xs text-[#ff7f41] font-medium mt-0.5">{leader.role}</div>
                   </div>
                 </div>
 
-                <motion.a
+                <a
                   href={leader.githubUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => telemetry.track(`github_architect_${leader.initials}`, 'opensource_click')}
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.92 }}
-                  transition={SPRING_SNAPPY}
-                  className="p-2.5 rounded-sm bg-[#1b1714] hover:bg-[#c1552c] text-[#c8bcb4] hover:text-white transition-colors duration-200 shrink-0"
+                  className="w-9 h-9 rounded-sm bg-[#18181d] border border-white/10 hover:border-[#ff7f41]/60 text-[#b8b5be] hover:text-[#f8f8fa] inline-flex items-center justify-center transition-colors duration-150 shrink-0"
                   title="View GitHub Profile"
                 >
                   <ExternalLink className="w-4 h-4" />
-                </motion.a>
+                </a>
               </div>
 
               {/* Bio */}
               <p
-                className={`text-xs sm:text-sm text-[#c8bcb4] mb-6 font-normal ${
-                  isRtl ? 'leading-[1.95]' : 'leading-relaxed'
+                className={`text-xs sm:text-sm text-[#b8b5be] mb-6 font-normal ${
+                  isRtl ? 'leading-[1.92]' : 'leading-relaxed'
                 }`}
               >
                 {leader.bio}
               </p>
 
-              {/* Engineering Highlights — RTL-aware stagger with proper Farsi font */}
-              <motion.ul
-                className="mb-6 space-y-2.5"
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true }}
-              >
+              {/* Highlights — Clean typographic list (zero decorative colored dots) */}
+              <ul className="mb-6 space-y-2 border-t border-white/8 pt-4">
                 {leader.highlights.map((hl, hIdx) => (
-                  <motion.li
+                  <li
                     key={hIdx}
-                    custom={hIdx}
-                    variants={highlightVariants}
-                    className={`flex items-start gap-2.5 text-xs sm:text-[13px] text-[#d6cbc4] ${
-                      isRtl ? 'leading-[1.75]' : 'leading-snug'
+                    className={`flex items-baseline gap-2.5 text-xs sm:text-[13px] text-[#d4d1da] ${
+                      isRtl ? 'leading-[1.8]' : 'leading-snug'
                     }`}
                   >
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0 mt-2"
-                      style={{ backgroundColor: leader.accentColor }}
-                      aria-hidden="true"
-                    />
+                    <span className="font-mono text-[10px] text-[#7e7b86] shrink-0 tabular-nums">
+                      0{hIdx + 1}
+                    </span>
                     <span>{hl}</span>
-                  </motion.li>
+                  </li>
                 ))}
-              </motion.ul>
+              </ul>
             </div>
 
-            {/* Clean Unboxed Technical Specialties Footer */}
-            <div className="pt-5 border-t border-white/8 text-[11px] font-mono text-[#ff7f41]/90 leading-relaxed dir-ltr" dir="ltr">
-              {leader.tags.map((tag, tIdx) => (
-                <React.Fragment key={tIdx}>
-                  <span>{tag}</span>
-                  {tIdx < leader.tags.length - 1 && (
-                    <span className="text-[#8f7e74] mx-1.5" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                </React.Fragment>
-              ))}
+            {/* Clean Unboxed Specialties */}
+            <div
+              className="pt-4 border-t border-white/8 text-[11px] font-mono text-[#9e9aa6] leading-relaxed dir-ltr"
+              dir="ltr"
+            >
+              {leader.tags.join(' · ')}
             </div>
           </SpotlightCard>
         ))}
