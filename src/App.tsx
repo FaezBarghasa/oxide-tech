@@ -77,7 +77,7 @@ import {
 } from 'lucide-react';
 import { t } from './lib/i18n';
 import { telemetry } from './lib/analytics';
-import { SpotlightCard, SectionHeading, EASE_EXPO } from './components/MotionPrimitives';
+import { SpotlightCard, SectionHeading, HairlineRule, EASE_EXPO } from './components/MotionPrimitives';
 
 function parseLocationRoute(): AppRoute {
   const path = window.location.pathname.toLowerCase();
@@ -568,8 +568,8 @@ function OxideAppShell() {
       )}
 
       {guardedRoute === 'index' && (
-        <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
-          {/* Subtle PCB Dot Field */}
+        <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip index-film-grain">
+          {/* Architectural Obsidian & Copper PCB Micro-Trace Canvas */}
           <PCBBackground />
 
           {/* Clean 3-Zone Navigation */}
@@ -588,7 +588,7 @@ function OxideAppShell() {
             }}
           />
 
-          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 relative z-10">
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-24 relative z-10">
             <Hero
               lang={lang}
               activeProductIndex={activeProductIndex}
@@ -608,16 +608,19 @@ function OxideAppShell() {
             <Architects lang={lang} />
             <OpenSource lang={lang} />
 
-            {/* Direct Phone & Gmail Contact Section (Single-Elevation Architectural Layout) */}
+            {/* Direct Phone & Gmail Contact Section (Late-Q4-2026 Hairline Editorial Spread) */}
             <motion.section
               id="contact"
-              className="mb-24 relative pt-12 border-t border-white/10 scroll-mt-24 text-start"
+              className="mb-20 relative pt-4 scroll-mt-24 text-start"
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.45, ease: EASE_EXPO }}
+              transition={{ duration: 0.48, ease: EASE_EXPO }}
             >
+              <HairlineRule lang={lang} accent className="mb-12" />
+
               <SectionHeading
+                chapter={isRtl ? '۰۶' : '06'}
                 kicker={t('CONTACT_SUB', lang)}
                 title={t('CONTACT_TITLE', lang)}
                 description={t('CONTACT_DESC', lang)}
@@ -625,20 +628,20 @@ function OxideAppShell() {
                 className="mb-10"
               />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div className="index-hairline-matrix rounded-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-[1px] mb-8">
                 {directContacts.map((c) => (
                   <SpotlightCard
                     key={c.id}
-                    className="p-6 surface-card rounded-sm flex flex-col justify-between"
-                    hoverLift={-2}
+                    className="index-matrix-cell p-7 sm:p-8 flex flex-col justify-between"
+                    hoverLift={0}
                   >
                     <div>
-                      <div className="flex items-center gap-3.5 mb-4">
-                        <div className="w-11 h-11 rounded-sm flex items-center justify-center font-mono text-sm font-bold text-[#f8f8fa] bg-[#18181d] border border-white/12 shrink-0">
+                      <div className="flex items-center gap-4 mb-5">
+                        <div className="w-12 h-12 rounded-sm flex items-center justify-center font-mono text-sm font-bold text-[#f8f8fa] bg-[#16161c] border border-white/12 shrink-0">
                           {c.initials}
                         </div>
                         <div>
-                          <h3 className="font-display text-base sm:text-lg font-bold text-[#f8f8fa]">
+                          <h3 className="font-display text-lg sm:text-xl font-bold text-[#f8f8fa]">
                             {c.name}
                           </h3>
                           <div className="text-xs text-[#ff7f41] font-medium mt-0.5">{c.role}</div>
@@ -646,22 +649,22 @@ function OxideAppShell() {
                       </div>
 
                       <p
-                        className={`text-xs sm:text-[13px] text-[#b8b5be] mb-5 font-normal ${
-                          isRtl ? 'leading-[1.85]' : 'leading-relaxed'
+                        className={`text-xs sm:text-[13.5px] text-[#b8b5be] mb-6 font-normal ${
+                          isRtl ? 'leading-[1.9]' : 'leading-relaxed'
                         }`}
                       >
                         {c.focus}
                       </p>
                     </div>
 
-                    <div className="divide-y divide-white/8 border-t border-white/8 font-mono text-xs">
-                      <div className="flex items-center justify-between py-2.5">
-                        <div className="flex items-center gap-2" dir="ltr">
+                    <div className="divide-y divide-white/[0.08] border-t border-white/[0.08] font-mono text-xs">
+                      <div className="flex items-center justify-between py-3">
+                        <div className="flex items-center gap-2.5" dir="ltr">
                           <Phone className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`tel:${c.phone}`}
                             onClick={() => telemetry.track(`call_card_${c.id}`, 'cta')}
-                            className="text-[#f8f8fa] hover:text-[#ff7f41] text-xs font-semibold font-mono dir-ltr tabular-nums"
+                            className="text-[#f8f8fa] hover:text-[#ff7f41] text-xs font-semibold font-mono dir-ltr tabular-nums transition-colors"
                             dir="ltr"
                           >
                             {c.phoneDisplay}
@@ -670,7 +673,7 @@ function OxideAppShell() {
                         <button
                           type="button"
                           onClick={() => handleCopy(c.phoneDisplay, `${c.id}_phone`)}
-                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2 py-1 cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2.5 py-1 cursor-pointer transition-colors"
                           title="Copy Phone Number"
                         >
                           {copiedId === `${c.id}_phone` ? (
@@ -683,13 +686,13 @@ function OxideAppShell() {
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between py-2.5">
-                        <div className="flex items-center gap-2 truncate max-w-[230px] sm:max-w-[260px]" dir="ltr">
+                      <div className="flex items-center justify-between py-3">
+                        <div className="flex items-center gap-2.5 truncate max-w-[230px] sm:max-w-[270px]" dir="ltr">
                           <Mail className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`mailto:${c.email}`}
                             onClick={() => telemetry.track(`email_card_${c.id}`, 'cta')}
-                            className="text-[#b8b5be] hover:text-white text-xs truncate font-mono dir-ltr"
+                            className="text-[#b8b5be] hover:text-white text-xs truncate font-mono dir-ltr transition-colors"
                             dir="ltr"
                           >
                             {c.email}
@@ -698,7 +701,7 @@ function OxideAppShell() {
                         <button
                           type="button"
                           onClick={() => handleCopy(c.email, `${c.id}_email`)}
-                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2 py-1 cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2.5 py-1 cursor-pointer transition-colors"
                           title="Copy Gmail"
                         >
                           {copiedId === `${c.id}_email` ? (
@@ -715,8 +718,8 @@ function OxideAppShell() {
                 ))}
               </div>
 
-              <div className="pt-4 border-t border-white/8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-[13px]">
-                <div className="flex items-center gap-2 text-[#b8b5be]">
+              <div className="pt-5 border-t border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-[13px]">
+                <div className="flex items-center gap-2.5 text-[#b8b5be]">
                   <MapPin className="w-4 h-4 text-[#ff7f41] shrink-0" />
                   <span>
                     {isRtl
@@ -731,7 +734,7 @@ function OxideAppShell() {
                   </span>
                   <a
                     href="mailto:oxide.embedded@gmail.com"
-                    className="text-[#ff7f41] font-semibold hover:underline font-mono dir-ltr"
+                    className="nav-link text-[#ff7f41] font-semibold font-mono dir-ltr"
                     dir="ltr"
                   >
                     oxide.embedded@gmail.com

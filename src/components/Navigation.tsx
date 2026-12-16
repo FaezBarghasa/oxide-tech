@@ -4,7 +4,7 @@ import OxideLogo from './OxideLogo';
 import { t } from '../lib/i18n';
 import { Menu, X, LogIn, LayoutDashboard } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
+import { EASE_EXPO, SPRING_SNAPPY, MagneticWrap } from './MotionPrimitives';
 import type { UserAccount } from '../types/auth';
 import { ROLES } from '../lib/rbac';
 
@@ -39,13 +39,13 @@ const Navigation: React.FC<NavigationProps> = ({
 
   const { scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 260,
-    damping: 34,
+    stiffness: 240,
+    damping: 32,
     restDelta: 0.001,
   });
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 28);
+    const handleScroll = () => setIsScrolled(window.scrollY > 24);
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener('scroll', handleScroll);
@@ -69,7 +69,7 @@ const Navigation: React.FC<NavigationProps> = ({
           setActiveSection(id === 'hero' || id === 'contact' ? '' : id);
         }
       },
-      { rootMargin: '-30% 0px -55% 0px', threshold: [0, 0.25, 0.5] }
+      { rootMargin: '-28% 0px -56% 0px', threshold: [0, 0.25, 0.5] }
     );
 
     elements.forEach((el) => observer.observe(el));
@@ -84,19 +84,19 @@ const Navigation: React.FC<NavigationProps> = ({
 
   return (
     <header
-      className={`fixed top-0 left-0 w-full z-50 transition-[background-color,border-color] duration-200 ${
+      className={`fixed top-0 left-0 w-full z-50 transition-[background-color,border-color,backdrop-filter] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isScrolled
-          ? 'bg-[#09090b]/92 backdrop-blur-xl border-b border-white/10'
-          : 'bg-[#09090b]/70 backdrop-blur-md border-b border-white/6'
+          ? 'bg-[#09090b]/88 backdrop-blur-2xl border-b border-white/10'
+          : 'bg-gradient-to-b from-[#09090b]/85 via-[#09090b]/45 to-transparent border-b border-white/[0.04]'
       }`}
     >
-      {/* Ultra-thin GPU scroll hairline */}
+      {/* Ultra-thin GPU scroll progress hairline */}
       <motion.div
         style={{
           scaleX: smoothProgress,
           transformOrigin: isRtl ? 'right center' : 'left center',
         }}
-        className="absolute top-0 left-0 right-0 h-[1.5px] bg-[#ff7f41] pointer-events-none"
+        className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-[#ff9c66] pointer-events-none"
       />
 
       {/* Strict 3-Zone Top Bar Contract separated by gap-8 */}
@@ -107,23 +107,23 @@ const Navigation: React.FC<NavigationProps> = ({
           className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
           onClick={() => telemetry.track('logo_click', 'navigation')}
         >
-          <OxideLogo className="w-7 h-7 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:rotate-90" />
+          <OxideLogo className="w-7 h-7 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:rotate-90" />
           <span className="font-mono text-base font-bold tracking-tight dir-ltr" dir="ltr">
-            <span className="text-[#f8f8fa]">oxide</span>
-            <span className="text-[#7e7b86]">-</span>
+            <span className="text-[#f8f8fa] transition-colors group-hover:text-white">oxide</span>
+            <span className="text-[#6f6c78]">-</span>
             <span className="text-[#ff7f41]">tech</span>
           </span>
         </a>
 
         {/* Zone 2: 5 Concise Single-Line Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-7" aria-label="Primary Navigation">
+        <nav className="hidden lg:flex items-center gap-8" aria-label="Primary Navigation">
           {NAV_LINKS.map((link) => {
             const isActive = activeSection === link.id;
             return (
               <a
                 key={link.href}
                 href={link.href}
-                className={`relative py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                className={`nav-link relative py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                   isActive ? 'text-[#f8f8fa]' : 'text-[#9e9aa6] hover:text-[#f8f8fa]'
                 }`}
                 onClick={() => telemetry.track(`nav_${link.labelKey}`, 'navigation')}
@@ -141,8 +141,8 @@ const Navigation: React.FC<NavigationProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Quiet Language Switch + Single Primary Action */}
-        <div className="hidden lg:flex items-center gap-4 shrink-0">
+        {/* Zone 3: Quiet Language Switch + Single Magnetic Primary Action */}
+        <div className="hidden lg:flex items-center gap-5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -156,25 +156,27 @@ const Navigation: React.FC<NavigationProps> = ({
             {lang === 'fa' ? 'EN' : 'فارسی'}
           </button>
 
-          <button
-            type="button"
-            onClick={handlePortalClick}
-            className="btn-shimmer h-9 px-4 bg-[#c1552c] hover:bg-[#d9531e] text-[#f8f8fa] text-xs font-semibold rounded-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {currentUser && activeRoleMeta ? (
-              <>
-                <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {isRtl ? `پنل ${activeRoleMeta.shortFa}` : `${activeRoleMeta.shortEn} Portal`}
-                </span>
-              </>
-            ) : (
-              <>
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
-                <span>{isRtl ? 'ورود به پرتال' : 'Portal Login'}</span>
-              </>
-            )}
-          </button>
+          <MagneticWrap strength={0.16}>
+            <button
+              type="button"
+              onClick={handlePortalClick}
+              className="btn-shimmer h-9 px-4 bg-[#c1552c] hover:bg-[#d9531e] text-[#f8f8fa] text-xs font-semibold rounded-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+            >
+              {currentUser && activeRoleMeta ? (
+                <>
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isRtl ? `پنل ${activeRoleMeta.shortFa}` : `${activeRoleMeta.shortEn} Portal`}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isRtl ? 'ورود به پرتال' : 'Portal Login'}</span>
+                </>
+              )}
+            </button>
+          </MagneticWrap>
         </div>
 
         {/* Mobile Controls (compact, single-row <= 64px) */}
@@ -212,21 +214,27 @@ const Navigation: React.FC<NavigationProps> = ({
         {mobileMenuOpen && (
           <motion.div
             key="mobile-menu"
-            initial={{ opacity: 0, y: -6 }}
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: EASE_EXPO }}
-            className="lg:hidden bg-[#111114] border-b border-white/10 px-6 py-4 flex flex-col gap-2"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: EASE_EXPO }}
+            className="lg:hidden bg-[#0e0e12]/96 backdrop-blur-2xl border-b border-white/10 px-6 py-4 flex flex-col gap-1"
           >
-            {NAV_LINKS.map((link) => (
-              <a
+            {NAV_LINKS.map((link, idx) => (
+              <motion.a
                 key={link.href}
                 href={link.href}
+                initial={{ opacity: 0, x: isRtl ? 10 : -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: idx * 0.035, duration: 0.22, ease: EASE_EXPO }}
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-sm font-medium text-[#b8b5be] hover:text-[#f8f8fa] py-2 border-b border-white/5 last:border-b-0"
+                className="text-sm font-medium text-[#b8b5be] hover:text-[#f8f8fa] py-2.5 border-b border-white/[0.06] last:border-b-0 flex items-center justify-between"
               >
-                {t(link.labelKey, lang)}
-              </a>
+                <span>{t(link.labelKey, lang)}</span>
+                <span className="font-mono text-[10px] text-[#7e7b86] tabular-nums">
+                  0{idx + 1}
+                </span>
+              </motion.a>
             ))}
           </motion.div>
         )}

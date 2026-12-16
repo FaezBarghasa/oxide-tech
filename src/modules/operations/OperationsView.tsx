@@ -122,7 +122,7 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
 
   // Hybrid MTS/MTO Scheduler state
   const [orderKitId, setOrderKitId] = useState('kit-laminar-01');
-  const [orderClient, setOrderClient] = useState('ParsMed Lab');
+  const [orderClient, setOrderClient] = useState('');
   const [orderQty, setOrderQty] = useState(25);
   const [isCustomBoard, setIsCustomBoard] = useState(false);
   const [scrapPct, setScrapPct] = useState(2.5);
@@ -378,6 +378,7 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
                   <input
                     type="text"
                     required
+                    placeholder={isRtl ? 'نام مشتری یا خط تولید' : 'OEM client or batch name'}
                     value={orderClient}
                     onChange={(e) => setOrderClient(e.target.value)}
                     className="w-full bg-[#06070b] border border-white/15 rounded-sm px-3 py-2 text-xs text-white"

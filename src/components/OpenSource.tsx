@@ -1,8 +1,9 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { t } from '../lib/i18n';
-import { ExternalLink } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { SpotlightCard, SectionHeading, EASE_EXPO } from './MotionPrimitives';
+import { SectionHeading, HairlineRule, EASE_EXPO } from './MotionPrimitives';
 
 interface OpenSourceProps {
   lang: 'fa' | 'en';
@@ -13,6 +14,7 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
 
   const repos = [
     {
+      idx: '01',
       name: 'mqtt-async-embedded',
       desc: isRtl
         ? 'کلاینت فوق سبک، ناهمگام و بدون هیپ (Zero-Alloc) پروتکل MQTT v5 برای تارگت‌های no_std میکروکنترلری (STM32 & ESP32).'
@@ -22,6 +24,7 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
       repoUrl: 'https://github.com/FaezBarghasa/mqtt-async-embedded',
     },
     {
+      idx: '02',
       name: 'Rotary_Library',
       desc: isRtl
         ? 'کتابخانه صنعتی انکودر روتاری با الگوریتم حذف نویز تماسی (Debounce) و پردازش بلادرنگ پالس‌ها.'
@@ -31,6 +34,7 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
       repoUrl: 'https://github.com/MonibMo/Rotary_Library',
     },
     {
+      idx: '03',
       name: 'r_klipp',
       desc: isRtl
         ? 'ابزار خط فرمان با کارایی بالا برای مدیریت بافر کلیپ‌بورد در سرورهای لینوکسی و محیط‌های توسعه توزیع‌شده.'
@@ -40,6 +44,7 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
       repoUrl: 'https://github.com/FaezBarghasa/r_klipp',
     },
     {
+      idx: '04',
       name: 'omid',
       desc: isRtl
         ? 'موتور بهینه‌سازی و تحلیل بلادرنگ تله‌متری با قابلیت اتصال مستقیم به پایگاه‌های داده صنعتی.'
@@ -51,61 +56,70 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
   ];
 
   return (
-    <section id="opensource" className="mb-32 scroll-mt-24">
+    <section id="opensource" className="mb-36 scroll-mt-24">
       <SectionHeading
+        chapter={isRtl ? '۰۵' : '05'}
         kicker={t('OSS_SUB', lang)}
         title={t('OSS_TITLE', lang)}
         description={t('OSS_DESC', lang)}
         lang={lang}
+        className="mb-10"
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Swiss Editorial Directory Ledger (Breaks card-grid repetition with tactile horizontal rows) */}
+      <HairlineRule lang={lang} accent />
+      <div className="divide-y divide-white/[0.08] border-b border-white/[0.1]">
         {repos.map((repo, idx) => (
-          <SpotlightCard
+          <motion.a
             key={repo.name}
-            className="surface-card p-6 rounded-sm flex flex-col justify-between text-start"
-            initial={{ opacity: 0, y: 16 }}
+            href={repo.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => telemetry.track(`view_repo_${repo.name}`, 'opensource_click')}
+            initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-30px' }}
-            transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE_EXPO }}
-            hoverLift={-2}
+            transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_EXPO }}
+            className="group grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-baseline py-6 px-3 sm:px-5 -mx-3 sm:-mx-5 rounded-sm transition-colors duration-200 hover:bg-white/[0.025] text-start"
           >
-            <div>
-              <div className="flex items-baseline justify-between gap-3 mb-3">
-                <span className="text-[#f8f8fa] font-mono text-sm font-bold dir-ltr" dir="ltr">
-                  {repo.name}
-                </span>
-                <span className="text-xs font-mono text-[#ff7f41] font-medium dir-ltr" dir="ltr">
-                  {repo.language}
-                </span>
-              </div>
+            {/* Col 1: Index + Monospace Repo Name */}
+            <div className="lg:col-span-4 flex items-baseline gap-4">
+              <span className="font-mono text-xs text-[#7e7b86] group-hover:text-[#ff7f41] transition-colors tabular-nums shrink-0">
+                {repo.idx}
+              </span>
+              <span
+                className="font-mono text-sm sm:text-base font-bold text-[#f8f8fa] group-hover:text-[#ff7f41] transition-colors dir-ltr"
+                dir="ltr"
+              >
+                {repo.name}
+              </span>
+            </div>
 
+            {/* Col 2: Description & Unboxed Topics */}
+            <div className="lg:col-span-6 space-y-1.5">
               <p
-                className={`text-xs sm:text-[13.5px] text-[#b8b5be] mb-5 font-normal ${
+                className={`text-xs sm:text-[13.5px] text-[#b8b5be] group-hover:text-[#d4d1da] transition-colors font-normal ${
                   isRtl ? 'leading-[1.9]' : 'leading-relaxed'
                 }`}
               >
                 {repo.desc}
               </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-3">
               <div className="font-mono text-[11px] text-[#7e7b86] dir-ltr" dir="ltr">
                 {repo.topics.join(' · ')}
               </div>
-
-              <a
-                href={repo.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => telemetry.track(`view_repo_${repo.name}`, 'opensource_click')}
-                className="h-8 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#d4d1da] hover:text-white hover:bg-[#c1552c] border border-white/12 hover:border-[#c1552c] rounded-sm transition-colors duration-150 whitespace-nowrap shrink-0 active:scale-[0.98]"
-              >
-                <span>{t('OSS_VIEW_GITHUB', lang)}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
             </div>
-          </SpotlightCard>
+
+            {/* Col 3: Language + Sliding Copper Arrow Affordance */}
+            <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-4">
+              <span className="font-mono text-xs text-[#ff7f41] font-medium dir-ltr" dir="ltr">
+                {repo.language}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9e9aa6] group-hover:text-[#f8f8fa] transition-colors whitespace-nowrap shrink-0">
+                <span className="lg:hidden">{t('OSS_VIEW_GITHUB', lang)}</span>
+                <ArrowUpRight className="w-4 h-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#ff7f41]" />
+              </span>
+            </div>
+          </motion.a>
         ))}
       </div>
     </section>

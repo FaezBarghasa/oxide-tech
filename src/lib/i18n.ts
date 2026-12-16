@@ -12,7 +12,7 @@ export const translations = {
     "NAV_GET_LICENSE": "Contact Engineering",
 
     // Hero Section
-    "HERO_STATUS": "[ SYSTEM STATUS: DEPLOYED // NO_STD RUST & RTIC v2 ]",
+    "HERO_STATUS": "Rust no_std · RTIC v2 · Embedded Systems",
     "HERO_TITLE_H1": "Next-Generation Embedded & Industrial Systems;",
     "HERO_TITLE_H1_CONT": "From Edge Computing to Autonomous AI",
     "HERO_SUBTEXT": "Combining 23+ years of hardware co-design with Rust's memory safety. We build deterministic, ultra-fast embedded systems engineered for 24/7 mission-critical operation in industrial and laboratory environments.",
@@ -177,7 +177,7 @@ export const translations = {
     "NAV_GET_LICENSE": "تماس با تیم فنی",
 
     // Hero Section
-    "HERO_STATUS": "[ وضعیت سیستم: مستقر در خط تولید // RUST NO_STD & RTIC v2 ]",
+    "HERO_STATUS": "سیستم‌های نهفته صنعتی · Rust no_std · RTIC v2",
     "HERO_TITLE_H1": "نسل جدید سیستم‌های نهفته و صنعتی؛",
     "HERO_TITLE_H1_CONT": "از پردازش لبه‌ای (Edge) تا هوش مصنوعی مستقل",
     "HERO_SUBTEXT": "ترکیب ۲۳ سال تجربه در طراحی سخت‌افزار با ایمنی و کارایی زبان Rust. ما سیستم‌هایی می‌سازیم که هوشمند، فوق‌العاده سریع و برای کارکرد دائمی در حساس‌ترین محیط‌های صنعتی و آزمایشگاهی طراحی شده‌اند.",

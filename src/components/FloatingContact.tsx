@@ -10,12 +10,12 @@ interface FloatingContactProps {
 
 const containerVariants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } },
+  visible: { transition: { staggerChildren: 0.045, delayChildren: 0.03 } },
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 10, scale: 0.96 },
-  visible: { opacity: 1, y: 0, scale: 1, transition: { ease: EASE_EXPO, duration: 0.3 } },
+  hidden: { opacity: 0, y: 10, scale: 0.97 },
+  visible: { opacity: 1, y: 0, scale: 1, transition: { ease: EASE_EXPO, duration: 0.28 } },
 };
 
 const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
@@ -38,7 +38,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
       phone: '+989123069848',
       phoneDisplay: '+98 912 3069 848',
       email: 'monib.mokhtari85@gmail.com',
-      accent: '#c1552c',
+      accent: '#ff7f41',
     },
     {
       id: 'faez',
@@ -56,32 +56,32 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
       phone: null,
       phoneDisplay: null,
       email: 'oxide.embedded@gmail.com',
-      accent: '#eab308',
+      accent: '#d4d1da',
     },
   ];
 
   return (
-    <div className="fixed bottom-6 start-6 z-40">
+    <div className="fixed bottom-5 start-5 z-40">
       <AnimatePresence>
         {open && (
           <motion.div
             key="contact-panel"
-            initial={{ opacity: 0, y: 18, scale: 0.9 }}
+            initial={{ opacity: 0, y: 16, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 14, scale: 0.92 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
             transition={SPRING_SNAPPY}
             className="mb-3 w-80 surface-modal p-4 rounded-sm text-start space-y-3"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-[#c1552c]/20 pb-2.5">
-              <span className="text-xs font-bold text-[#fbfbfb]">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <span className="text-xs font-semibold text-[#f8f8fa]">
                 {isRtl ? 'ارتباط مستقیم با مهندسان' : 'Direct Engineering Lines'}
               </span>
               <motion.button
                 type="button"
                 onClick={() => setOpen(false)}
                 whileTap={{ scale: 0.88 }}
-                className="text-[#8f7e74] hover:text-white p-1 cursor-pointer transition-colors rounded"
+                className="text-[#7e7b86] hover:text-white p-1 cursor-pointer transition-colors rounded-xs"
                 aria-label="Close direct contacts"
               >
                 <X className="w-4 h-4" />
@@ -90,7 +90,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
 
             {/* Staggered contact entries */}
             <motion.div
-              className="divide-y divide-white/8"
+              className="divide-y divide-white/[0.08]"
               variants={containerVariants}
               initial="hidden"
               animate="visible"
@@ -102,7 +102,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                   className="py-2.5 first:pt-0 last:pb-0"
                 >
                   <div className="flex items-center justify-between mb-1.5 gap-2">
-                    <span className="text-xs font-bold text-[#fbfbfb]">{c.name}</span>
+                    <span className="text-xs font-semibold text-[#f8f8fa]">{c.name}</span>
                     <span className="text-[10px] font-medium" style={{ color: c.accent }}>
                       {c.role}
                     </span>
@@ -113,11 +113,11 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                       <a
                         href={`tel:${c.phone}`}
                         onClick={() => telemetry.track(`call_${c.id}`, 'cta')}
-                        className="flex-1 flex items-center gap-1.5 bg-[#1b1714] hover:bg-[#c1552c] text-[#ff7f41] hover:text-white px-2 py-1.5 rounded transition-colors duration-150 dir-ltr tabular-nums"
+                        className="flex-1 flex items-center gap-1.5 bg-[#15151a] border border-white/[0.07] hover:bg-[#c1552c] hover:border-[#c1552c] text-[#ff7f41] hover:text-white px-2.5 py-1.5 rounded-xs transition-colors duration-150 dir-ltr tabular-nums"
                         dir="ltr"
                       >
                         <Phone className="w-3 h-3 shrink-0" />
-                        <span className="dir-ltr text-[10px] font-bold" dir="ltr">
+                        <span className="dir-ltr text-[10px] font-semibold" dir="ltr">
                           {c.phoneDisplay}
                         </span>
                       </a>
@@ -125,7 +125,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                       <a
                         href={`mailto:${c.email}`}
                         onClick={() => telemetry.track(`email_${c.id}`, 'cta')}
-                        className="flex-1 flex items-center gap-1.5 bg-[#1b1714] hover:bg-[#c1552c] text-[#c8bcb4] hover:text-white px-2 py-1.5 rounded transition-colors duration-150 dir-ltr truncate text-[10px]"
+                        className="flex-1 flex items-center gap-1.5 bg-[#15151a] border border-white/[0.07] hover:bg-[#c1552c] hover:border-[#c1552c] text-[#d4d1da] hover:text-white px-2.5 py-1.5 rounded-xs transition-colors duration-150 dir-ltr truncate text-[10px]"
                         dir="ltr"
                       >
                         <Mail className="w-3 h-3 shrink-0 text-[#ff7f41]" />
@@ -137,7 +137,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                       <a
                         href={`mailto:${c.email}`}
                         onClick={() => telemetry.track(`email_${c.id}`, 'cta')}
-                        className="flex items-center justify-center p-1.5 bg-[#1b1714] hover:bg-[#c1552c] text-[#c8bcb4] hover:text-white rounded transition-colors duration-150 dir-ltr"
+                        className="flex items-center justify-center p-1.5 bg-[#15151a] border border-white/[0.07] hover:bg-[#c1552c] hover:border-[#c1552c] text-[#b8b5be] hover:text-white rounded-xs transition-colors duration-150 dir-ltr"
                         dir="ltr"
                         aria-label={`Email ${c.name}`}
                       >
@@ -149,7 +149,7 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
                       type="button"
                       onClick={() => handleCopy(c.email, `${c.id}_email`)}
                       whileTap={{ scale: 0.88 }}
-                      className="p-1.5 bg-[#1b1714] hover:bg-[#c1552c] text-[#8f7e74] hover:text-white rounded transition-colors duration-150 cursor-pointer"
+                      className="p-1.5 bg-[#15151a] border border-white/[0.07] hover:bg-[#c1552c] hover:border-[#c1552c] text-[#7e7b86] hover:text-white rounded-xs transition-colors duration-150 cursor-pointer"
                       title="Copy Gmail"
                     >
                       <AnimatePresence mode="wait" initial={false}>
@@ -184,17 +184,17 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
         )}
       </AnimatePresence>
 
-      {/* FAB Trigger with smooth icon morph */}
+      {/* Machined Anodized-Copper FAB Trigger */}
       <motion.button
         type="button"
         onClick={() => {
           setOpen(!open);
           telemetry.track('floating_contact_toggle', 'cta');
         }}
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.9 }}
+        whileHover={{ scale: 1.06 }}
+        whileTap={{ scale: 0.92 }}
         transition={SPRING_SNAPPY}
-        className="w-12 h-12 rounded-full bg-[#c1552c] hover:bg-[#d9531e] text-white border border-white/15 shadow-lg flex items-center justify-center cursor-pointer"
+        className="w-11 h-11 rounded-sm bg-[#c1552c] hover:bg-[#d9531e] text-white border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_12px_28px_-8px_rgba(0,0,0,0.75)] flex items-center justify-center cursor-pointer"
         aria-label="Direct Phone & Gmail Contacts"
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -204,9 +204,9 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
               initial={{ rotate: -90, opacity: 0, scale: 0.7 }}
               animate={{ rotate: 0, opacity: 1, scale: 1 }}
               exit={{ rotate: 90, opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.16 }}
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </motion.span>
           ) : (
             <motion.span
@@ -214,9 +214,9 @@ const FloatingContact: React.FC<FloatingContactProps> = ({ lang }) => {
               initial={{ rotate: 90, opacity: 0, scale: 0.7 }}
               animate={{ rotate: 0, opacity: 1, scale: 1 }}
               exit={{ rotate: -90, opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.16 }}
             >
-              <PhoneCall className="w-5 h-5" />
+              <PhoneCall className="w-4.5 h-4.5" />
             </motion.span>
           )}
         </AnimatePresence>

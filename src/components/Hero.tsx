@@ -15,7 +15,12 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
+import {
+  EASE_EXPO,
+  SPRING_SNAPPY,
+  MagneticWrap,
+  HairlineRule,
+} from './MotionPrimitives';
 import { DEVICE_CATALOG } from '../lib/three/deviceCatalog';
 
 const HologramViewer = lazy(() => import('./HologramViewer'));
@@ -51,7 +56,8 @@ const Hero: React.FC<HeroProps> = ({
     target: sectionRef,
     offset: ['start start', 'end start'],
   });
-  const stageParallaxY = useTransform(scrollYProgress, [0, 1], [0, 32]);
+  const stageParallaxY = useTransform(scrollYProgress, [0, 1], [0, 36]);
+  const copyParallaxY = useTransform(scrollYProgress, [0, 1], [0, -14]);
 
   useEffect(() => {
     setWordIndex(0);
@@ -68,6 +74,8 @@ const Hero: React.FC<HeroProps> = ({
     .replace(/^\[|\]$/g, '')
     .replace(/\/\//g, '·')
     .trim();
+
+  const activeDevice = DEVICE_CATALOG[activeProductIndex] || DEVICE_CATALOG[0];
 
   const proofMetrics = [
     {
@@ -88,45 +96,100 @@ const Hero: React.FC<HeroProps> = ({
     <section
       ref={sectionRef}
       id="hero"
-      className="relative mb-28 pt-10 lg:pt-14 pb-6"
+      className="relative mb-28 pt-8 lg:pt-12 pb-6"
     >
-      {/* 12-Column Asymmetric Hardware Split (items-stretch for crisp vertical balance) */}
+      {/* 12-Column Asymmetric Hardware Editorial Split (items-stretch for crisp vertical balance) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-        {/* Left: Editorial Proposition */}
+        {/* Left: Editorial Proposition with Clip-Masked Kinetic Choreography */}
         <motion.div
           key={`hero-copy-${lang}`}
-          className="lg:col-span-7 flex flex-col justify-between text-start py-2"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: EASE_EXPO }}
+          style={{ y: copyParallaxY }}
+          className="lg:col-span-7 flex flex-col justify-between text-start py-1"
+          initial="hidden"
+          animate="visible"
+          variants={{
+            hidden: {},
+            visible: { transition: { staggerChildren: 0.08 } },
+          }}
         >
           <div>
-            {/* Clean Unboxed Architectural Eyebrow */}
-            <div className="mb-5 text-xs font-medium text-[#ff7f41]">
-              {cleanEyebrow}
-            </div>
+            {/* Clean Unboxed Architectural Eyebrow with Drawing Copper Rule */}
+            <motion.div
+              variants={{
+                hidden: { opacity: 0, y: 8 },
+                visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_EXPO } },
+              }}
+              className="mb-6 flex items-center gap-3 text-xs font-medium text-[#ff7f41]"
+            >
+              <motion.span
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.6, ease: EASE_EXPO }}
+                style={{ transformOrigin: isRtl ? 'right center' : 'left center' }}
+                className="h-[1px] w-8 bg-[#ff7f41] shrink-0"
+                aria-hidden="true"
+              />
+              <span>{cleanEyebrow}</span>
+            </motion.div>
 
-            {/* Display H1 with Balanced Containment & Masked Kinetic Capability */}
+            {/* Monumental Display H1 with Razor-Sharp Line-Mask Reveals */}
             <h1
-              className={`font-display text-[clamp(2.15rem,3.8vw,3.45rem)] text-[#f8f8fa] mb-5 font-extrabold max-w-2xl ${
-                isRtl ? 'leading-[1.34]' : 'tracking-[-0.03em] leading-[1.1]'
+              className={`font-display text-[clamp(2.25rem,4.1vw,3.75rem)] text-[#f8f8fa] mb-6 font-extrabold max-w-2xl ${
+                isRtl ? 'leading-[1.32]' : 'tracking-[-0.035em] leading-[1.06]'
               }`}
             >
-              <span className="block">{t('HERO_TITLE_H1', lang)}</span>
-              <span className="block text-[#ff7f41] mt-1">{t('HERO_TITLE_H1_CONT', lang)}</span>
+              <span className="block overflow-hidden py-0.5">
+                <motion.span
+                  className="block"
+                  variants={{
+                    hidden: { y: '105%', opacity: 0 },
+                    visible: {
+                      y: '0%',
+                      opacity: 1,
+                      transition: { duration: 0.62, ease: EASE_EXPO },
+                    },
+                  }}
+                >
+                  {t('HERO_TITLE_H1', lang)}
+                </motion.span>
+              </span>
+              <span className="block overflow-hidden py-0.5 mt-0.5">
+                <motion.span
+                  className="block text-[#ff7f41]"
+                  variants={{
+                    hidden: { y: '105%', opacity: 0 },
+                    visible: {
+                      y: '0%',
+                      opacity: 1,
+                      transition: { duration: 0.68, delay: 0.06, ease: EASE_EXPO },
+                    },
+                  }}
+                >
+                  {t('HERO_TITLE_H1_CONT', lang)}
+                </motion.span>
+              </span>
             </h1>
 
-            {/* Crisp Clip-Masked Capability Line (zero blur smudge) */}
-            <div className="mb-6 flex items-center gap-3">
-              <span className="h-[1px] w-7 bg-[#c1552c] shrink-0" aria-hidden="true" />
+            {/* Crisp Clip-Masked Capability Line + Active Cycle Indicator */}
+            <motion.div
+              variants={{
+                hidden: { opacity: 0, y: 10 },
+                visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_EXPO } },
+              }}
+              className="mb-7 flex items-center gap-3.5"
+            >
+              <span className="font-mono text-[11px] text-[#7e7b86] tabular-nums shrink-0">
+                0{(wordIndex % words.length) + 1} / 0{words.length}
+              </span>
+              <span className="h-[1px] w-6 bg-white/15 shrink-0" aria-hidden="true" />
               <div className="relative overflow-hidden h-8 flex items-center">
                 <AnimatePresence mode="wait">
                   <motion.span
                     key={`${lang}-${wordIndex}`}
-                    initial={{ y: 20, opacity: 0 }}
+                    initial={{ y: 24, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: -20, opacity: 0 }}
-                    transition={{ duration: 0.32, ease: EASE_EXPO }}
+                    exit={{ y: -24, opacity: 0 }}
+                    transition={{ duration: 0.36, ease: EASE_EXPO }}
                     className={`block text-lg sm:text-xl font-bold text-copper-kinetic ${
                       isRtl ? 'font-display' : 'font-mono tracking-tight'
                     }`}
@@ -135,31 +198,43 @@ const Hero: React.FC<HeroProps> = ({
                   </motion.span>
                 </AnimatePresence>
               </div>
-            </div>
+            </motion.div>
 
-            {/* Concrete Subtext */}
-            <p
-              className={`text-[15px] sm:text-base text-[#b8b5be] mb-8 max-w-xl font-normal ${
+            {/* Concrete Engineering Value Proposition */}
+            <motion.p
+              variants={{
+                hidden: { opacity: 0, y: 12 },
+                visible: { opacity: 1, y: 0, transition: { duration: 0.48, ease: EASE_EXPO } },
+              }}
+              className={`text-[15px] sm:text-base text-[#b8b5be] mb-9 max-w-xl font-normal ${
                 isRtl ? 'leading-[1.95]' : 'leading-relaxed'
               }`}
             >
               {t('HERO_SUBTEXT', lang)}
-            </p>
+            </motion.p>
 
-            {/* Primary CTA + Quiet Secondary Text Action */}
-            <div className="flex flex-wrap items-center gap-5 mb-10">
-              <a
-                href="#tech"
-                onClick={() => telemetry.track('explore_architecture_hero', 'cta')}
-                className="btn-shimmer h-11 px-6 bg-[#c1552c] hover:bg-[#d9531e] text-[#f8f8fa] text-xs sm:text-sm font-semibold rounded-sm inline-flex items-center justify-center gap-2.5 group whitespace-nowrap shrink-0"
-              >
-                <span>{t('HERO_CTA_PRIMARY', lang)}</span>
-                {isRtl ? (
-                  <ArrowLeft className="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" />
-                ) : (
-                  <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
-                )}
-              </a>
+            {/* Single Magnetic Primary CTA + Quiet Secondary Text Action */}
+            <motion.div
+              variants={{
+                hidden: { opacity: 0, y: 12 },
+                visible: { opacity: 1, y: 0, transition: { duration: 0.48, ease: EASE_EXPO } },
+              }}
+              className="flex flex-wrap items-center gap-6 mb-12"
+            >
+              <MagneticWrap strength={0.18}>
+                <a
+                  href="#tech"
+                  onClick={() => telemetry.track('explore_architecture_hero', 'cta')}
+                  className="btn-shimmer h-12 px-7 bg-[#c1552c] hover:bg-[#d9531e] text-[#f8f8fa] text-xs sm:text-sm font-semibold rounded-sm inline-flex items-center justify-center gap-3 group whitespace-nowrap shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_12px_32px_-12px_rgba(193,85,44,0.65)]"
+                >
+                  <span>{t('HERO_CTA_PRIMARY', lang)}</span>
+                  {isRtl ? (
+                    <ArrowLeft className="w-4 h-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-x-1" />
+                  ) : (
+                    <ArrowRight className="w-4 h-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1" />
+                  )}
+                </a>
+              </MagneticWrap>
 
               <a
                 href="#contact"
@@ -168,40 +243,58 @@ const Hero: React.FC<HeroProps> = ({
               >
                 {t('HERO_CTA_SECONDARY', lang)}
               </a>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Grounded Quantitative Proof Strip (Adjacent to Proposition) */}
-          <div className="pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-5">
+          {/* Grounded Quantitative Proof Ledger (Hairline-Divided, Zero Cards-Within-Cards) */}
+          <motion.div
+            variants={{
+              hidden: { opacity: 0, y: 14 },
+              visible: { opacity: 1, y: 0, transition: { duration: 0.52, ease: EASE_EXPO } },
+            }}
+            className="pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-0 sm:divide-x sm:divide-white/10 rtl:sm:divide-x-reverse"
+          >
             {proofMetrics.map((m, idx) => (
-              <div key={idx} className="space-y-1">
-                <div className="font-mono text-lg sm:text-xl font-bold text-[#f8f8fa] tabular-nums">
+              <div
+                key={idx}
+                className={`${idx === 0 ? 'sm:pe-6' : idx === 1 ? 'sm:px-6' : 'sm:ps-6'} space-y-1.5`}
+              >
+                <div className="font-mono text-xl sm:text-2xl font-bold text-[#f8f8fa] tabular-nums tracking-tight">
                   {m.value}
                 </div>
                 <div className="text-xs text-[#9e9aa6] leading-snug">{m.label}</div>
               </div>
             ))}
-          </div>
+          </motion.div>
         </motion.div>
 
-        {/* Right: Single Precision-Framed 3D Hardware Viewport (Zero Fake Telemetry Cards) */}
+        {/* Right: Machined Anodized 3D Hardware Studio Viewport */}
         <motion.div
           style={{ y: stageParallaxY }}
           className="lg:col-span-5 flex flex-col"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: EASE_EXPO }}
+          initial={{ opacity: 0, y: 20, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.12, ease: EASE_EXPO }}
           onMouseEnter={() => setIs3DHovered(true)}
           onMouseLeave={() => setIs3DHovered(false)}
         >
-          <div className="flex-1 min-h-[460px] lg:min-h-[520px] rounded-sm bg-[#111114] border border-white/10 flex flex-col overflow-hidden relative">
-            {/* Subtle Viewport Top Bar with Prev/Next Controls */}
-            <div className="px-3.5 py-2 border-b border-white/8 flex items-center justify-between gap-2 text-[11px] font-mono text-[#7e7b86]">
-              <span className="truncate">
-                {isRtl ? 'استودیوی سه‌بعدی سخت‌افزار (۱۰ مدل)' : '3D Hardware Studio · 10 Devices'}
-              </span>
-              <div className="inline-flex items-center gap-2 shrink-0">
-                <span className="inline-flex items-center gap-1">
+          <div className="studio-frame flex-1 min-h-[470px] lg:min-h-[540px] rounded-sm flex flex-col overflow-hidden relative">
+            {/* Subtle Machined Top Header with Live Active Hardware Readout */}
+            <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#0b0b0e]/90 flex items-center justify-between gap-2 text-[11px] font-mono text-[#9e9aa6]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[#ff7f41] font-semibold shrink-0 tabular-nums">
+                  {activeDevice.code}
+                </span>
+                <span className="text-white/20 shrink-0" aria-hidden="true">
+                  /
+                </span>
+                <span className="truncate text-[#d4d1da]">
+                  {isRtl ? activeDevice.nameFa : activeDevice.nameEn}
+                </span>
+              </div>
+
+              <div className="inline-flex items-center gap-2.5 shrink-0">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#7e7b86]">
                   {is3DHovered ? (
                     <>
                       <Pause className="w-3 h-3 text-[#ff7f41]" />
@@ -245,8 +338,14 @@ const Hero: React.FC<HeroProps> = ({
               </div>
             </div>
 
-            {/* 3D PBR Studio Canvas (Lazy-loaded so critical UI paints instantly) */}
-            <div className="flex-1 relative min-h-[340px]">
+            {/* 3D PBR Studio Canvas with Subtle Ambient Copper Rim Backdrop */}
+            <div className="flex-1 relative min-h-[350px] bg-[radial-gradient(ellipse_at_50%_58%,rgba(255,127,65,0.085),rgba(13,13,16,0.2)_58%,transparent_80%)]">
+              {/* Delicate 7px corner drafting marks */}
+              <span aria-hidden="true" className="pointer-events-none absolute top-3 start-3 w-2 h-2 border-t border-s border-white/20 z-10" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-3 end-3 w-2 h-2 border-t border-e border-white/20 z-10" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-3 start-3 w-2 h-2 border-b border-s border-white/20 z-10" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-3 end-3 w-2 h-2 border-b border-e border-white/20 z-10" />
+
               <div className="absolute inset-0">
                 <Suspense
                   fallback={
@@ -265,7 +364,7 @@ const Hero: React.FC<HeroProps> = ({
             </div>
 
             {/* 10-Device Interactive Hardware Selector Matrix (Synced 1:1 with Catalog + PCB) */}
-            <div className="p-2 border-t border-white/8 bg-[#0c0c0f] grid grid-cols-2 sm:grid-cols-5 gap-1">
+            <div className="p-2 border-t border-white/[0.08] bg-[#0a0a0d] grid grid-cols-2 sm:grid-cols-5 gap-1">
               {DEVICE_CATALOG.map((mod) => {
                 const active = activeProductIndex === mod.index;
                 return (
@@ -277,7 +376,7 @@ const Hero: React.FC<HeroProps> = ({
                       setActiveProductIndex(mod.index);
                       telemetry.track(`hero_stage_select_${mod.code}`, '3d_interaction');
                     }}
-                    className={`relative py-1.5 px-1.5 rounded-xs text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate text-start ${
+                    className={`relative py-1.5 px-2 rounded-xs text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate text-start ${
                       active ? 'text-[#f8f8fa]' : 'text-[#7e7b86] hover:text-[#d4d1da]'
                     }`}
                   >
@@ -285,11 +384,11 @@ const Hero: React.FC<HeroProps> = ({
                       <motion.span
                         layoutId="heroStageModuleActive"
                         transition={SPRING_SNAPPY}
-                        className="absolute inset-0 bg-[#1c1c22] border border-[#ff7f41]/45 rounded-xs"
+                        className="absolute inset-0 bg-[#1a1a20] border border-[#ff7f41]/50 rounded-xs"
                       />
                     )}
-                    <span className="relative z-10 inline-flex items-center gap-1 max-w-full">
-                      <span className="font-mono text-[9px] text-[#ff7f41] shrink-0">
+                    <span className="relative z-10 inline-flex items-center gap-1.5 max-w-full">
+                      <span className="font-mono text-[9px] text-[#ff7f41] shrink-0 tabular-nums">
                         {mod.code}
                       </span>
                       <span className="truncate">{isRtl ? mod.shortFa : mod.shortEn}</span>
@@ -302,18 +401,27 @@ const Hero: React.FC<HeroProps> = ({
         </motion.div>
       </div>
 
-      {/* Editorial CEO Statement Strip (Single hairline, zero nested card clutter) */}
-      <div className="mt-10 pt-6 border-t border-white/8 flex flex-col sm:flex-row sm:items-baseline justify-between gap-3 text-start">
-        <p
-          className={`text-sm sm:text-[15px] text-[#d4d1da] max-w-3xl font-medium ${
-            isRtl ? 'leading-[1.9]' : 'leading-relaxed'
-          }`}
+      {/* Editorial CEO Statement Spread with Animated Drafting Hairline */}
+      <div className="mt-14">
+        <HairlineRule lang={lang} accent className="mb-7" />
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-40px' }}
+          transition={{ duration: 0.48, ease: EASE_EXPO }}
+          className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 text-start"
         >
-          “{t('HERO_QUOTE_CEO', lang)}”
-        </p>
-        <span className="text-xs font-medium text-[#ff7f41] whitespace-nowrap shrink-0">
-          — {t('HERO_QUOTE_CEO_AUTHOR', lang)}
-        </span>
+          <p
+            className={`text-sm sm:text-base text-[#e4e2ea] max-w-3xl font-medium ${
+              isRtl ? 'leading-[1.95]' : 'leading-relaxed'
+            }`}
+          >
+            “{t('HERO_QUOTE_CEO', lang)}”
+          </p>
+          <span className="text-xs font-medium text-[#ff7f41] whitespace-nowrap shrink-0">
+            — {t('HERO_QUOTE_CEO_AUTHOR', lang)}
+          </span>
+        </motion.div>
       </div>
     </section>
   );

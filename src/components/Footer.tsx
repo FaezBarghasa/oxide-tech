@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import OxideLogo from './OxideLogo';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
+import { HairlineRule } from './MotionPrimitives';
 import { t } from '../lib/i18n';
 import { telemetry } from '../lib/analytics';
 
@@ -21,8 +22,9 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
   };
 
   return (
-    <footer className="relative z-10 bg-[#09090b] border-t border-white/8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 text-start">
+    <footer className="relative z-10 bg-[#08080a]">
+      <HairlineRule lang={lang} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-start">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* Col 1: Brand & Mission */}
           <div className="col-span-12 md:col-span-4 space-y-4">
@@ -34,7 +36,7 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
             </div>
             <p
               className={`text-xs sm:text-[13px] text-[#9e9aa6] max-w-sm font-normal ${
-                isRtl ? 'leading-[1.9]' : 'leading-relaxed'
+                isRtl ? 'leading-[1.92]' : 'leading-relaxed'
               }`}
             >
               {t('FOOT_DESC', lang)}
@@ -69,13 +71,13 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
             </ul>
           </div>
 
-          {/* Col 3: Flat Hairline Direct Contacts (Zero Nested Cards) */}
+          {/* Col 3: Flat Hairline Direct Contacts */}
           <div className="col-span-6 md:col-span-5">
             <div className="text-[#f8f8fa] mb-4 text-xs font-semibold">
               {isRtl ? 'راه‌های ارتباط مستقیم تلفنی و جیمیل' : 'Direct Engineering Contacts'}
             </div>
 
-            <div className="divide-y divide-white/8 border-y border-white/8 text-xs">
+            <div className="divide-y divide-white/[0.08] border-y border-white/[0.08] text-xs">
               <div className="py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-semibold text-[#f8f8fa]">
@@ -90,13 +92,13 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
                   </a>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px] text-[#9e9aa6]" dir="ltr">
-                  <a href="mailto:monib.mokhtari85@gmail.com" className="hover:text-[#f8f8fa]">
+                  <a href="mailto:monib.mokhtari85@gmail.com" className="hover:text-[#f8f8fa] transition-colors">
                     monib.mokhtari85@gmail.com
                   </a>
                   <button
                     type="button"
                     onClick={() => handleCopy('monib.mokhtari85@gmail.com', 'monib_f')}
-                    className="text-[#7e7b86] hover:text-[#ff7f41] cursor-pointer p-1"
+                    className="text-[#7e7b86] hover:text-[#ff7f41] cursor-pointer p-1 transition-colors"
                     aria-label="Copy Monib email"
                   >
                     {copiedItem === 'monib_f' ? <Check className="w-3.5 h-3.5 text-[#ff7f41]" /> : <Copy className="w-3.5 h-3.5" />}
@@ -118,13 +120,13 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
                   </a>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px] text-[#9e9aa6]" dir="ltr">
-                  <a href="mailto:faez.barghasa.org@gmail.com" className="hover:text-[#f8f8fa]">
+                  <a href="mailto:faez.barghasa.org@gmail.com" className="hover:text-[#f8f8fa] transition-colors">
                     faez.barghasa.org@gmail.com
                   </a>
                   <button
                     type="button"
                     onClick={() => handleCopy('faez.barghasa.org@gmail.com', 'faez_f')}
-                    className="text-[#7e7b86] hover:text-[#ff7f41] cursor-pointer p-1"
+                    className="text-[#7e7b86] hover:text-[#ff7f41] cursor-pointer p-1 transition-colors"
                     aria-label="Copy Faez email"
                   >
                     {copiedItem === 'faez_f' ? <Check className="w-3.5 h-3.5 text-[#ff7f41]" /> : <Copy className="w-3.5 h-3.5" />}
@@ -143,7 +145,7 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
                   <button
                     type="button"
                     onClick={() => handleCopy('oxide.embedded@gmail.com', 'office_f')}
-                    className="text-[#7e7b86] hover:text-white cursor-pointer p-1"
+                    className="text-[#7e7b86] hover:text-white cursor-pointer p-1 transition-colors"
                     aria-label="Copy corporate email"
                   >
                     {copiedItem === 'office_f' ? <Check className="w-3.5 h-3.5 text-[#ff7f41]" /> : <Copy className="w-3.5 h-3.5" />}
@@ -155,7 +157,7 @@ const Footer: React.FC<FooterProps> = ({ lang }) => {
         </div>
 
         {/* Quiet Bottom Bar with Optional PWA Install Action */}
-        <div className="mt-10 pt-6 border-t border-white/8 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-[#7e7b86]">
+        <div className="mt-12 pt-6 border-t border-white/[0.08] flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-[#7e7b86]">
           <div>{t('FOOT_COPYRIGHT', lang)}</div>
           <div className="flex items-center gap-4">
             <PWAInstallButton lang={lang} compact />

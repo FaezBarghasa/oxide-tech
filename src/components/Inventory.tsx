@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { t } from '../lib/i18n';
-import { Box, Search, X } from 'lucide-react';
+import { Box, Search, X, ArrowUpRight } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
-import { SpotlightCard, SectionHeading, EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
+import {
+  SpotlightCard,
+  SectionHeading,
+  EASE_EXPO,
+  SPRING_SNAPPY,
+} from './MotionPrimitives';
 
 interface InventoryProps {
   lang: 'fa' | 'en';
@@ -40,7 +45,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_01_SPECS', lang),
       stack: t('MOD_01_STACK', lang),
       tag: 'RTIC v2 · no_std',
-      nominalPower: '3.2 W',
     },
     {
       id: '02',
@@ -50,7 +54,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_02_SPECS', lang),
       stack: t('MOD_02_STACK', lang),
       tag: 'CAN-Bus · 60 FPS Slint',
-      nominalPower: '12.5 W',
     },
     {
       id: '03',
@@ -60,7 +63,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_03_SPECS', lang),
       stack: t('MOD_03_STACK', lang),
       tag: 'State-Space MPC',
-      nominalPower: '45.0 W',
     },
     {
       id: '04',
@@ -70,7 +72,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_04_SPECS', lang),
       stack: t('MOD_04_STACK', lang),
       tag: 'Dual PT1000 · PID',
-      nominalPower: '1.8 W',
     },
     {
       id: '05',
@@ -80,7 +81,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_05_SPECS', lang),
       stack: t('MOD_05_STACK', lang),
       tag: 'Cascade Inverter FOC',
-      nominalPower: '85.0 W',
     },
     {
       id: '06',
@@ -90,7 +90,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_06_SPECS', lang),
       stack: t('MOD_06_STACK', lang),
       tag: 'Safety SIL-2 · ISO-13485',
-      nominalPower: '120.0 W',
     },
     {
       id: '07',
@@ -100,7 +99,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_07_SPECS', lang),
       stack: t('MOD_07_STACK', lang),
       tag: 'Edge Vision · 6 TOPS',
-      nominalPower: '8.4 W',
     },
     {
       id: '08',
@@ -110,7 +108,6 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_08_SPECS', lang),
       stack: t('MOD_08_STACK', lang),
       tag: 'Embassy · Heap-Free MQTT',
-      nominalPower: '2.1 W',
     },
     {
       id: '09',
@@ -120,9 +117,11 @@ const Inventory: React.FC<InventoryProps> = ({
       specs: t('MOD_09_SPECS', lang),
       stack: t('MOD_09_STACK', lang),
       tag: 'On-Device SLM · 7B',
-      nominalPower: '15.0 W',
     },
   ];
+
+  const getCategoryCount = (key: CategoryKey) =>
+    key === 'all' ? products.length : products.filter((p) => p.category === key).length;
 
   const filteredProducts = products.filter((p) => {
     const matchesCategory = activeCategory === 'all' || p.category === activeCategory;
@@ -139,24 +138,25 @@ const Inventory: React.FC<InventoryProps> = ({
   });
 
   return (
-    <section id="products" className="mb-32 scroll-mt-24">
-      {/* Header & Search */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-7">
+    <section id="products" className="mb-36 scroll-mt-24">
+      {/* Header & Precision Search Field */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-8">
         <SectionHeading
+          chapter={isRtl ? '۰۳' : '03'}
           kicker={t('INV_SUB', lang)}
           title={t('INV_TITLE', lang)}
           lang={lang}
           className="mb-0"
         />
 
-        <div className="w-full lg:w-76 relative">
+        <div className="w-full lg:w-80 relative">
           <Search className="w-4 h-4 text-[#7e7b86] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('INV_SEARCH', lang)}
-            className="w-full h-10 bg-[#111114] border border-white/10 ps-10 pe-9 rounded-sm text-xs sm:text-[13px] text-[#f8f8fa] placeholder-[#7e7b86] focus:border-[#ff7f41] focus:outline-none transition-colors"
+            className="w-full h-10 bg-[#0e0e12] border border-white/10 ps-10 pe-9 rounded-sm text-xs sm:text-[13px] text-[#f8f8fa] placeholder-[#7e7b86] focus:border-[#ff7f41] focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
@@ -171,36 +171,52 @@ const Inventory: React.FC<InventoryProps> = ({
         </div>
       </div>
 
-      {/* Functional Segmented Filter Bar */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#111114] border border-white/8 rounded-sm mb-8 w-fit">
-        {categories.map((cat) => {
-          const isActive = activeCategory === cat.key;
-          return (
-            <button
-              key={cat.key}
-              type="button"
-              onClick={() => {
-                setActiveCategory(cat.key);
-                telemetry.track(`filter_inventory_${cat.key}`, 'cta');
-              }}
-              className={`relative px-3.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isActive ? 'text-[#f8f8fa]' : 'text-[#7e7b86] hover:text-[#d4d1da]'
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="inventoryCategoryPill"
-                  transition={SPRING_SNAPPY}
-                  className="absolute inset-0 bg-[#1e1e24] border border-white/10 rounded-xs"
-                />
-              )}
-              <span className="relative z-10">{isRtl ? cat.labelFa : cat.labelEn}</span>
-            </button>
-          );
-        })}
+      {/* Functional Segmented Filter Rail + Tabular Result Count */}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0e0e12] border border-white/[0.09] rounded-sm w-fit">
+          {categories.map((cat) => {
+            const isActive = activeCategory === cat.key;
+            const count = getCategoryCount(cat.key);
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => {
+                  setActiveCategory(cat.key);
+                  telemetry.track(`filter_inventory_${cat.key}`, 'cta');
+                }}
+                className={`relative px-3.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2 ${
+                  isActive ? 'text-[#f8f8fa]' : 'text-[#8c8996] hover:text-[#d4d1da]'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="inventoryCategoryPill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 bg-[#1a1a21] border border-white/12 rounded-xs"
+                  />
+                )}
+                <span className="relative z-10">{isRtl ? cat.labelFa : cat.labelEn}</span>
+                <span
+                  className={`relative z-10 font-mono text-[10px] tabular-nums ${
+                    isActive ? 'text-[#ff7f41]' : 'text-[#63606c]'
+                  }`}
+                >
+                  0{count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="font-mono text-[11px] text-[#7e7b86] tabular-nums">
+          {isRtl
+            ? `نمایش ${filteredProducts.length} از ${products.length} ماژول`
+            : `Showing 0${filteredProducts.length} / 0${products.length} modules`}
+        </div>
       </div>
 
-      {/* Single-Elevation Hardware Catalog Grid (Zero Nested Boxes / Zero Fake Random Sparklines) */}
+      {/* Single-Elevation Hardware Catalog Grid with Smooth Layout Physics */}
       <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <AnimatePresence mode="popLayout">
           {filteredProducts.map((prod, idx) => {
@@ -211,25 +227,32 @@ const Inventory: React.FC<InventoryProps> = ({
               <SpotlightCard
                 key={prod.id}
                 layout
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{
                   layout: { type: 'spring', stiffness: 380, damping: 34 },
-                  duration: 0.3,
-                  delay: Math.min((idx % 3) * 0.04, 0.12),
+                  duration: 0.34,
+                  delay: Math.min((idx % 3) * 0.045, 0.14),
                   ease: EASE_EXPO,
                 }}
                 hoverLift={-2}
-                className={`p-6 rounded-sm flex flex-col justify-between text-start ${
+                className={`p-6 rounded-sm flex flex-col justify-between text-start relative overflow-hidden ${
                   isSelected
-                    ? 'surface-elevated border-[#ff7f41]/65'
+                    ? 'surface-elevated border-[#ff7f41]/55'
                     : 'surface-card'
                 }`}
               >
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-0 right-0 h-[2px] bg-[#ff7f41]"
+                  />
+                )}
+
                 <div>
                   {/* Clean Unboxed Metadata Row */}
-                  <div className="flex items-center justify-between gap-2 mb-3 text-xs">
+                  <div className="flex items-baseline justify-between gap-2 mb-4 text-xs">
                     <span className="font-mono font-semibold text-[#ff7f41] tabular-nums">
                       {isRtl ? `ماژول ${prod.id}` : `Module ${prod.id}`}
                     </span>
@@ -249,8 +272,8 @@ const Inventory: React.FC<InventoryProps> = ({
 
                   {/* Description */}
                   <p
-                    className={`text-xs sm:text-[13px] text-[#b8b5be] mb-5 font-normal ${
-                      isRtl ? 'leading-[1.9]' : 'leading-relaxed'
+                    className={`text-xs sm:text-[13px] text-[#b8b5be] mb-6 font-normal ${
+                      isRtl ? 'leading-[1.92]' : 'leading-relaxed'
                     }`}
                   >
                     {prod.desc}
@@ -258,13 +281,10 @@ const Inventory: React.FC<InventoryProps> = ({
                 </div>
 
                 <div className="space-y-4">
-                  {/* Hairline-Separated Hardware Specifications (No Nested Box) */}
-                  <div className="pt-3.5 border-t border-white/8 space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                      <span className="text-[#7e7b86] font-medium">{t('INV_SPECS', lang)}</span>
-                      <span className="font-mono text-[#d4d1da] font-semibold tabular-nums dir-ltr" dir="ltr">
-                        {prod.nominalPower}
-                      </span>
+                  {/* Hairline-Separated Hardware Specifications */}
+                  <div className="pt-3.5 border-t border-white/[0.08] space-y-1.5">
+                    <div className="text-[11px] text-[#7e7b86] font-medium">
+                      {t('INV_SPECS', lang)}
                     </div>
                     <p
                       className={`text-[11px] text-[#9e9aa6] ${
@@ -276,8 +296,11 @@ const Inventory: React.FC<InventoryProps> = ({
                   </div>
 
                   {/* Footer Action Row */}
-                  <div className="pt-3.5 border-t border-white/8 flex items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] text-[#7e7b86] truncate max-w-[160px] dir-ltr" dir="ltr">
+                  <div className="pt-3.5 border-t border-white/[0.08] flex items-center justify-between gap-3">
+                    <span
+                      className="font-mono text-[10px] text-[#7e7b86] truncate max-w-[160px] dir-ltr"
+                      dir="ltr"
+                    >
                       {prod.stack}
                     </span>
 
@@ -293,7 +316,7 @@ const Inventory: React.FC<InventoryProps> = ({
                           heroEl?.scrollIntoView({ behavior: 'smooth' });
                         }
                       }}
-                      className={`h-8 px-3 rounded-sm text-xs font-medium transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] ${
+                      className={`h-8 px-3 rounded-sm text-xs font-medium transition-all duration-150 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] group ${
                         isSelected
                           ? 'bg-[#c1552c] text-white'
                           : 'border border-white/14 hover:border-[#ff7f41] text-[#d4d1da] hover:text-[#ff7f41]'
@@ -301,6 +324,7 @@ const Inventory: React.FC<InventoryProps> = ({
                     >
                       <Box className="w-3.5 h-3.5" />
                       <span>{t('INV_PROJECT_3D', lang)}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </button>
                   </div>
                 </div>
