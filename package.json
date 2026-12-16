@@ -10,7 +10,7 @@
     "start": "node server.ts",
     "seed": "tsx server/seed.ts",
     "test:unit": "tsx --test tests/unit/oxideMath.test.ts",
-    "test:api": "tsx --test tests/api/sla-and-pricing.test.ts",
+    "test:api": "tsx --test tests/api/sla-and-pricing.test.ts tests/api/production-hardening.test.ts",
     "test": "npm run test:unit && npm run test:api",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit"

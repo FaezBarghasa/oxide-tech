@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -36,23 +36,58 @@ import {
   Flame,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import UserManagementView from '../../components/portal/UserManagementView';
-import RoleMatrixView from '../../components/portal/RoleMatrixView';
-import { TodoHubView } from '../todos/TodoHubView';
-import { AccountingView } from '../accounting/AccountingView';
-import { PredictionsView } from '../predictions/PredictionsView';
-import { DynamicPricingView } from '../pricing/DynamicPricingView';
-import { CrmPipelineView } from '../crm/CrmPipelineView';
-import { CmsStudioView } from '../cms/CmsStudioView';
-import { CommsLogisticsView } from '../comms/CommsLogisticsView';
-import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
-import { CopilotIotView } from '../copilot/CopilotIotView';
-import { SystemControlCenterView } from '../settings/SystemControlCenterView';
-import { ProductionMesView } from '../production/ProductionMesView';
-import { HardwareTelemetryPanel } from './HardwareTelemetryPanel';
 import { getRouteForRole } from '../../lib/rbac';
 import { downloadCsvFile } from '../../lib/datasheet';
 import { formatMoney } from '../../../packages/shared/oxideMath';
+
+const UserManagementView = lazy(() => import('../../components/portal/UserManagementView'));
+const RoleMatrixView = lazy(() => import('../../components/portal/RoleMatrixView'));
+const TodoHubView = lazy(() =>
+  import('../todos/TodoHubView').then((m) => ({ default: m.TodoHubView }))
+);
+const AccountingView = lazy(() =>
+  import('../accounting/AccountingView').then((m) => ({ default: m.AccountingView }))
+);
+const PredictionsView = lazy(() =>
+  import('../predictions/PredictionsView').then((m) => ({ default: m.PredictionsView }))
+);
+const DynamicPricingView = lazy(() =>
+  import('../pricing/DynamicPricingView').then((m) => ({ default: m.DynamicPricingView }))
+);
+const CrmPipelineView = lazy(() =>
+  import('../crm/CrmPipelineView').then((m) => ({ default: m.CrmPipelineView }))
+);
+const CmsStudioView = lazy(() =>
+  import('../cms/CmsStudioView').then((m) => ({ default: m.CmsStudioView }))
+);
+const CommsLogisticsView = lazy(() =>
+  import('../comms/CommsLogisticsView').then((m) => ({ default: m.CommsLogisticsView }))
+);
+const VendorCalibAttendanceView = lazy(() =>
+  import('../vendor/VendorCalibAttendanceView').then((m) => ({
+    default: m.VendorCalibAttendanceView,
+  }))
+);
+const CopilotIotView = lazy(() =>
+  import('../copilot/CopilotIotView').then((m) => ({ default: m.CopilotIotView }))
+);
+const SystemControlCenterView = lazy(() =>
+  import('../settings/SystemControlCenterView').then((m) => ({
+    default: m.SystemControlCenterView,
+  }))
+);
+const ProductionMesView = lazy(() =>
+  import('../production/ProductionMesView').then((m) => ({ default: m.ProductionMesView }))
+);
+const HardwareTelemetryPanel = lazy(() =>
+  import('./HardwareTelemetryPanel').then((m) => ({ default: m.HardwareTelemetryPanel }))
+);
+
+const ExecutiveTabLoader: React.FC<{ isRtl: boolean }> = ({ isRtl }) => (
+  <div className="p-8 rounded-sm bg-[#0d0f16] border border-white/10 text-center text-xs font-mono text-[#8f7e74] animate-pulse">
+    {isRtl ? 'در حال بارگذاری زیرماژول مدیریتی...' : 'Loading executive module...'}
+  </div>
+);
 import type {
   AppRoute,
   AuditLogEntry,
@@ -237,26 +272,44 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
   };
 
   if (activeTab === 'todos') {
-    return <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />;
+    return (
+      <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+        <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />
+      </Suspense>
+    );
   }
 
   if (activeTab === 'accounting') {
-    return <AccountingView lang={lang} />;
+    return (
+      <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+        <AccountingView lang={lang} />
+      </Suspense>
+    );
   }
 
   if (activeTab === 'predictions') {
-    return <PredictionsView lang={lang} />;
+    return (
+      <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+        <PredictionsView lang={lang} />
+      </Suspense>
+    );
   }
 
   if (activeTab === 'mes') {
-    return <ProductionMesView lang={lang} />;
+    return (
+      <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+        <ProductionMesView lang={lang} />
+      </Suspense>
+    );
   }
 
   if (activeTab === 'telemetry') {
     return (
-      <div className="space-y-6 pb-20">
-        <HardwareTelemetryPanel lang={lang} />
-      </div>
+      <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+        <div className="space-y-6 pb-20">
+          <HardwareTelemetryPanel lang={lang} />
+        </div>
+      </Suspense>
     );
   }
 
@@ -883,13 +936,25 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
       )}
 
       {/* TAB 1B: Phase 11 Dynamic Macro-Index Pricing & Asymmetric Rules */}
-      {activeTab === 'pricing' && <DynamicPricingView lang={lang} />}
+      {activeTab === 'pricing' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <DynamicPricingView lang={lang} />
+        </Suspense>
+      )}
 
       {/* TAB 1C: Phase 8 Industrial OEM CRM Pipeline */}
-      {activeTab === 'crm' && <CrmPipelineView lang={lang} />}
+      {activeTab === 'crm' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <CrmPipelineView lang={lang} />
+        </Suspense>
+      )}
 
       {/* TAB 1D: Phase 7 Headless Bilingual CMS Studio */}
-      {activeTab === 'cms' && <CmsStudioView lang={lang} />}
+      {activeTab === 'cms' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <CmsStudioView lang={lang} />
+        </Suspense>
+      )}
 
       {/* TAB 2: CRC +15% Inflation Buffer Inbox & Master Pricing Controls */}
       {activeTab === 'crc' && (
@@ -1042,21 +1107,43 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
       )}
 
       {/* TAB 3: User Directory & Biometrics */}
-      {activeTab === 'users' && <UserManagementView lang={lang} />}
+      {activeTab === 'users' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <UserManagementView lang={lang} />
+        </Suspense>
+      )}
 
       {/* TAB 4: RBAC Matrix & Workspace Role Switcher */}
       {activeTab === 'roles' && (
-        <RoleMatrixView
-          lang={lang}
-          onRoleSwitched={(role: UserRole) => onNavigateRoute(getRouteForRole(role))}
-        />
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <RoleMatrixView
+            lang={lang}
+            onRoleSwitched={(role: UserRole) => onNavigateRoute(getRouteForRole(role))}
+          />
+        </Suspense>
       )}
 
       {/* Phase 15-18 Executive Command Views */}
-      {activeTab === 'copilot' && <CopilotIotView lang={lang} />}
-      {activeTab === 'logistics' && <CommsLogisticsView lang={lang} />}
-      {activeTab === 'vendor' && <VendorCalibAttendanceView lang={lang} />}
-      {activeTab === 'settings' && <SystemControlCenterView lang={lang} />}
+      {activeTab === 'copilot' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <CopilotIotView lang={lang} />
+        </Suspense>
+      )}
+      {activeTab === 'logistics' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <CommsLogisticsView lang={lang} />
+        </Suspense>
+      )}
+      {activeTab === 'vendor' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <VendorCalibAttendanceView lang={lang} />
+        </Suspense>
+      )}
+      {activeTab === 'settings' && (
+        <Suspense fallback={<ExecutiveTabLoader isRtl={isRtl} />}>
+          <SystemControlCenterView lang={lang} />
+        </Suspense>
+      )}
 
       {/* TAB 5: Phase 10 Immutable Audit Trail */}
       {activeTab === 'audit' && (

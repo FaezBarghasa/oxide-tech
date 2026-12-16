@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   Cpu,
   PackageCheck,
@@ -12,22 +12,63 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
-import { AltiumImporter } from './AltiumImporter';
-import { TodoHubView } from '../todos/TodoHubView';
-import { WmsView } from '../warehouse/WmsView';
-import { ProjectsPlmView } from '../projects/ProjectsPlmView';
-import { MrpPlannerView } from '../mrp/MrpPlannerView';
-import { SalesSlaView } from '../sales/SalesSlaView';
-import { PredictionsView } from '../predictions/PredictionsView';
-import { TimesheetView } from '../timetracker/TimesheetView';
-import { AccountingView } from '../accounting/AccountingView';
-import { CrmPipelineView } from '../crm/CrmPipelineView';
-import { CmsStudioView } from '../cms/CmsStudioView';
-import { CommsLogisticsView } from '../comms/CommsLogisticsView';
-import { VisualSopView } from '../sop/VisualSopView';
-import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
-import { CopilotIotView } from '../copilot/CopilotIotView';
-import { ProductionMesView } from '../production/ProductionMesView';
+
+const AltiumImporter = lazy(() =>
+  import('./AltiumImporter').then((m) => ({ default: m.AltiumImporter }))
+);
+const TodoHubView = lazy(() =>
+  import('../todos/TodoHubView').then((m) => ({ default: m.TodoHubView }))
+);
+const WmsView = lazy(() =>
+  import('../warehouse/WmsView').then((m) => ({ default: m.WmsView }))
+);
+const ProjectsPlmView = lazy(() =>
+  import('../projects/ProjectsPlmView').then((m) => ({ default: m.ProjectsPlmView }))
+);
+const MrpPlannerView = lazy(() =>
+  import('../mrp/MrpPlannerView').then((m) => ({ default: m.MrpPlannerView }))
+);
+const SalesSlaView = lazy(() =>
+  import('../sales/SalesSlaView').then((m) => ({ default: m.SalesSlaView }))
+);
+const PredictionsView = lazy(() =>
+  import('../predictions/PredictionsView').then((m) => ({ default: m.PredictionsView }))
+);
+const TimesheetView = lazy(() =>
+  import('../timetracker/TimesheetView').then((m) => ({ default: m.TimesheetView }))
+);
+const AccountingView = lazy(() =>
+  import('../accounting/AccountingView').then((m) => ({ default: m.AccountingView }))
+);
+const CrmPipelineView = lazy(() =>
+  import('../crm/CrmPipelineView').then((m) => ({ default: m.CrmPipelineView }))
+);
+const CmsStudioView = lazy(() =>
+  import('../cms/CmsStudioView').then((m) => ({ default: m.CmsStudioView }))
+);
+const CommsLogisticsView = lazy(() =>
+  import('../comms/CommsLogisticsView').then((m) => ({ default: m.CommsLogisticsView }))
+);
+const VisualSopView = lazy(() =>
+  import('../sop/VisualSopView').then((m) => ({ default: m.VisualSopView }))
+);
+const VendorCalibAttendanceView = lazy(() =>
+  import('../vendor/VendorCalibAttendanceView').then((m) => ({
+    default: m.VendorCalibAttendanceView,
+  }))
+);
+const CopilotIotView = lazy(() =>
+  import('../copilot/CopilotIotView').then((m) => ({ default: m.CopilotIotView }))
+);
+const ProductionMesView = lazy(() =>
+  import('../production/ProductionMesView').then((m) => ({ default: m.ProductionMesView }))
+);
+
+const OpsTabLoader: React.FC<{ isRtl: boolean }> = ({ isRtl }) => (
+  <div className="p-8 rounded-sm bg-[#0d0f16] border border-white/10 text-center text-xs font-mono text-[#8f7e74] animate-pulse">
+    {isRtl ? 'در حال بارگذاری ماژول عملیات...' : 'Loading operations module...'}
+  </div>
+);
 import type {
   BomRevision,
   IndustrialKit,
@@ -228,36 +269,38 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
       </div>
 
       {/* New Phase 1-8 Modular Views */}
-      {activeTab === 'todos' && <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />}
-      {activeTab === 'mes' && canOps && <ProductionMesView lang={lang} />}
-      {activeTab === 'wms' && canOps && <WmsView lang={lang} />}
-      {activeTab === 'projects' && canOps && (
-        <ProjectsPlmView
-          lang={lang}
-          kits={data.kits}
-          storesParts={data.storesParts}
-          bomRevisions={data.bomRevisions}
-          onRefreshOps={loadOps}
-        />
-      )}
-      {activeTab === 'mrp' && canOps && <MrpPlannerView lang={lang} />}
-      {activeTab === 'sales' && canOps && (
-        <SalesSlaView
-          lang={lang}
-          productionOrders={data.productionOrders}
-          rmaRepairs={data.rmaRepairs}
-          onRefresh={loadOps}
-        />
-      )}
-      {activeTab === 'predictions' && canOps && <PredictionsView lang={lang} />}
-      {activeTab === 'crm' && canOps && <CrmPipelineView lang={lang} />}
-      {activeTab === 'cms' && canOps && <CmsStudioView lang={lang} />}
-      {activeTab === 'logistics' && canOps && <CommsLogisticsView lang={lang} />}
-      {activeTab === 'sops' && canOps && <VisualSopView lang={lang} />}
-      {activeTab === 'vendor' && canOps && <VendorCalibAttendanceView lang={lang} />}
-      {activeTab === 'copilot' && canOps && <CopilotIotView lang={lang} />}
-      {activeTab === 'timesheet' && <TimesheetView lang={lang} />}
-      {activeTab === 'accounting' && <AccountingView lang={lang} />}
+      <Suspense fallback={<OpsTabLoader isRtl={isRtl} />}>
+        {activeTab === 'todos' && <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />}
+        {activeTab === 'mes' && canOps && <ProductionMesView lang={lang} />}
+        {activeTab === 'wms' && canOps && <WmsView lang={lang} />}
+        {activeTab === 'projects' && canOps && (
+          <ProjectsPlmView
+            lang={lang}
+            kits={data.kits}
+            storesParts={data.storesParts}
+            bomRevisions={data.bomRevisions}
+            onRefreshOps={loadOps}
+          />
+        )}
+        {activeTab === 'mrp' && canOps && <MrpPlannerView lang={lang} />}
+        {activeTab === 'sales' && canOps && (
+          <SalesSlaView
+            lang={lang}
+            productionOrders={data.productionOrders}
+            rmaRepairs={data.rmaRepairs}
+            onRefresh={loadOps}
+          />
+        )}
+        {activeTab === 'predictions' && canOps && <PredictionsView lang={lang} />}
+        {activeTab === 'crm' && canOps && <CrmPipelineView lang={lang} />}
+        {activeTab === 'cms' && canOps && <CmsStudioView lang={lang} />}
+        {activeTab === 'logistics' && canOps && <CommsLogisticsView lang={lang} />}
+        {activeTab === 'sops' && canOps && <VisualSopView lang={lang} />}
+        {activeTab === 'vendor' && canOps && <VendorCalibAttendanceView lang={lang} />}
+        {activeTab === 'copilot' && canOps && <CopilotIotView lang={lang} />}
+        {activeTab === 'timesheet' && <TimesheetView lang={lang} />}
+        {activeTab === 'accounting' && <AccountingView lang={lang} />}
+      </Suspense>
 
       {/* TAB 1: Hybrid MTS / MTO Production Engine */}
       {activeTab === 'buffer' && canOps && (
@@ -659,13 +702,15 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
 
       {/* TAB 3: 1-Click Altium Designer CSV BOM Importer */}
       {activeTab === 'altium' && canOps && (
-        <AltiumImporter
-          lang={lang}
-          kits={data.kits}
-          storesParts={data.storesParts}
-          bomRevisions={data.bomRevisions}
-          onImported={loadOps}
-        />
+        <Suspense fallback={<OpsTabLoader isRtl={isRtl} />}>
+          <AltiumImporter
+            lang={lang}
+            kits={data.kits}
+            storesParts={data.storesParts}
+            bomRevisions={data.bomRevisions}
+            onImported={loadOps}
+          />
+        </Suspense>
       )}
 
       {/* TAB 4: RMA Repairs & Rework */}

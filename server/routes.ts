@@ -21,7 +21,6 @@ import {
 import type { UserRow } from './db.ts';
 import { mountErpRoutes } from './erpRoutes.ts';
 import { mountPricingRoutes } from './routes/pricing.routes.ts';
-import { mountCrmRoutes } from './routes/crm.routes.ts';
 import { mountCmsRoutes } from './routes/cms.routes.ts';
 import { mountCartRoutes } from './routes/cart.routes.ts';
 import {
@@ -188,18 +187,26 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
 
 function requirePermission(permission: Permission) {
   return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    const checkPermission = () => {
+      if (!req.auth) {
+        res.status(401).json({ errorFa: 'احراز هویت الزامی است.', errorEn: 'Authentication required.' });
+        return;
+      }
+      if (!userHasPermission(req.auth.effectiveRole, req.auth.user.customPermissions, permission)) {
+        res.status(403).json({
+          errorFa: 'شما مجوز لازم برای دسترسی به این بخش را ندارید.',
+          errorEn: 'Insufficient role clearance for this protected resource.',
+        });
+        return;
+      }
+      next();
+    };
+
     if (!req.auth) {
-      res.status(401).json({ errorFa: 'احراز هویت الزامی است.', errorEn: 'Authentication required.' });
+      requireAuth(req, res, checkPermission);
       return;
     }
-    if (!userHasPermission(req.auth.effectiveRole, req.auth.user.customPermissions, permission)) {
-      res.status(403).json({
-        errorFa: 'شما مجوز لازم برای دسترسی به این بخش را ندارید.',
-        errorEn: 'Insufficient role clearance for this protected resource.',
-      });
-      return;
-    }
-    next();
+    checkPermission();
   };
 }
 
@@ -2389,7 +2396,6 @@ export function createApiRouter() {
 
   // Mount Phase 7, 8, 9 & 11 Modular Domain Routers
   mountPricingRoutes(router, requireAuth, requirePermission);
-  mountCrmRoutes(router, requireAuth, requirePermission);
   mountCmsRoutes(router, requireAuth, requirePermission);
   mountCartRoutes(router, requireAuth, requirePermission, scheduleHybridProductionOrder);
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import Navigation from './components/Navigation';
 import Hero from './components/Hero';
 import Manifesto from './components/Manifesto';
@@ -9,13 +9,32 @@ import OpenSource from './components/OpenSource';
 import FloatingContact from './components/FloatingContact';
 import Footer from './components/Footer';
 import PCBBackground from './components/PCBBackground';
-import { LoginView } from './modules/auth/LoginView';
 import { WorkspaceChrome, type WorkspaceTabItem } from './modules/layout/WorkspaceChrome';
-import { WorkbenchView } from './modules/workbench/WorkbenchView';
-import { OperationsView } from './modules/operations/OperationsView';
-import { ExecutiveView } from './modules/executive/ExecutiveView';
-import { VipPortalView } from './modules/vip/VipPortalView';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
+
+const LoginView = lazy(() =>
+  import('./modules/auth/LoginView').then((m) => ({ default: m.LoginView }))
+);
+const WorkbenchView = lazy(() =>
+  import('./modules/workbench/WorkbenchView').then((m) => ({ default: m.WorkbenchView }))
+);
+const OperationsView = lazy(() =>
+  import('./modules/operations/OperationsView').then((m) => ({ default: m.OperationsView }))
+);
+const ExecutiveView = lazy(() =>
+  import('./modules/executive/ExecutiveView').then((m) => ({ default: m.ExecutiveView }))
+);
+const VipPortalView = lazy(() =>
+  import('./modules/vip/VipPortalView').then((m) => ({ default: m.VipPortalView }))
+);
+
+const RouteLoadingFallback: React.FC<{ isRtl: boolean }> = ({ isRtl }) => (
+  <div className="min-h-[45vh] flex items-center justify-center p-8 text-xs font-mono text-[#8f7e74]">
+    <div className="px-4 py-3 rounded-sm bg-[#0d0f16] border border-white/10 animate-pulse">
+      {isRtl ? 'در حال بارگذاری ماژول...' : 'Loading Oxide-OS workspace module...'}
+    </div>
+  </div>
+);
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { canAccessRoute, getRouteForRole, getRoutePath, hasPermission } from './lib/rbac';
 import type { AppRoute } from './types/auth';
@@ -494,12 +513,14 @@ function OxideAppShell() {
       {guardedRoute === 'login' && (
         <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] font-sans selection:bg-[#c1552c] selection:text-white relative overflow-x-clip">
           <PCBBackground />
-          <LoginView
-            lang={lang}
-            setLang={setLang}
-            onBackToIndex={() => navigate('index')}
-            onAuthSuccess={(targetRoute) => navigate(targetRoute)}
-          />
+          <Suspense fallback={<RouteLoadingFallback isRtl={lang === 'fa'} />}>
+            <LoginView
+              lang={lang}
+              setLang={setLang}
+              onBackToIndex={() => navigate('index')}
+              onAuthSuccess={(targetRoute) => navigate(targetRoute)}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -515,32 +536,34 @@ function OxideAppShell() {
           onNavigateRoute={navigate}
           timerRefreshSignal={timerRefreshSignal}
         >
-          {guardedRoute === 'workbench' && (
-            <WorkbenchView
-              lang={lang}
-              activeTab={activeTab}
-              onTimerStarted={bumpTimerSignal}
-            />
-          )}
-          {guardedRoute === 'ops' && (
-            <OperationsView
-              lang={lang}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-              onTimerStarted={bumpTimerSignal}
-            />
-          )}
-          {guardedRoute === 'executive' && (
-            <ExecutiveView
-              lang={lang}
-              activeTab={activeTab}
-              onNavigateRoute={navigate}
-              onTimerStarted={bumpTimerSignal}
-            />
-          )}
-          {guardedRoute === 'vip-portal' && (
-            <VipPortalView lang={lang} activeTab={activeTab} />
-          )}
+          <Suspense fallback={<RouteLoadingFallback isRtl={lang === 'fa'} />}>
+            {guardedRoute === 'workbench' && (
+              <WorkbenchView
+                lang={lang}
+                activeTab={activeTab}
+                onTimerStarted={bumpTimerSignal}
+              />
+            )}
+            {guardedRoute === 'ops' && (
+              <OperationsView
+                lang={lang}
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                onTimerStarted={bumpTimerSignal}
+              />
+            )}
+            {guardedRoute === 'executive' && (
+              <ExecutiveView
+                lang={lang}
+                activeTab={activeTab}
+                onNavigateRoute={navigate}
+                onTimerStarted={bumpTimerSignal}
+              />
+            )}
+            {guardedRoute === 'vip-portal' && (
+              <VipPortalView lang={lang} activeTab={activeTab} />
+            )}
+          </Suspense>
         </WorkspaceChrome>
       )}
 

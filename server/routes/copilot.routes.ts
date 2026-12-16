@@ -400,15 +400,15 @@ export function mountCopilotIotRoutes(
   // ------------------------------------------------------------------
   // REAL-TIME HARDWARE POWER DRAW & THERMAL TELEMETRY (Executive SSE)
   // ------------------------------------------------------------------
-  router.get('/executive/telemetry/history', requirePermission('analytics:executive'), (_req, res) => {
+  router.get('/executive/telemetry/history', requireAuth, requirePermission('analytics:executive'), (_req, res) => {
     res.json(getHardwareTelemetrySnapshot());
   });
 
-  router.get('/executive/telemetry/stream', requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
+  router.get('/executive/telemetry/stream', requireAuth, requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
     subscribeHardwareTelemetrySse(req.auth!.user.id, res);
   });
 
-  router.post('/executive/telemetry/load-step', requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
+  router.post('/executive/telemetry/load-step', requireAuth, requirePermission('analytics:executive'), (req: AuthedRequest, res) => {
     const { nodeId, setpointTempC, pulseDutyBoostPct } = (req.body || {}) as {
       nodeId?: string;
       setpointTempC?: number;

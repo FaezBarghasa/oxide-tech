@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   Play,
   Pause,
@@ -12,20 +12,40 @@ import {
   CloudOff,
   Sliders,
   ShieldAlert,
+  Factory,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { OPERATION_RATES, formatMoney } from '../../../packages/shared/oxideMath';
-import { TodoHubView } from '../todos/TodoHubView';
-import { TimesheetView } from '../timetracker/TimesheetView';
-import { VisualSopView } from '../sop/VisualSopView';
-import { VendorCalibAttendanceView } from '../vendor/VendorCalibAttendanceView';
 import { TestJigBridgeCard } from './TestJigBridgeCard';
-import { ProductionMesView } from '../production/ProductionMesView';
 import type {
   QualityStrikeRecord,
   WorkOrderRecord,
   WorkshopTimerLog,
 } from '../../types/auth';
+
+const TodoHubView = lazy(() =>
+  import('../todos/TodoHubView').then((m) => ({ default: m.TodoHubView }))
+);
+const TimesheetView = lazy(() =>
+  import('../timetracker/TimesheetView').then((m) => ({ default: m.TimesheetView }))
+);
+const VisualSopView = lazy(() =>
+  import('../sop/VisualSopView').then((m) => ({ default: m.VisualSopView }))
+);
+const VendorCalibAttendanceView = lazy(() =>
+  import('../vendor/VendorCalibAttendanceView').then((m) => ({
+    default: m.VendorCalibAttendanceView,
+  }))
+);
+const ProductionMesView = lazy(() =>
+  import('../production/ProductionMesView').then((m) => ({ default: m.ProductionMesView }))
+);
+
+const WorkbenchLazyFallback: React.FC<{ isRtl: boolean }> = ({ isRtl }) => (
+  <div className="p-8 rounded-sm bg-[#0d0f16] border border-white/10 text-xs font-mono text-[#8f7e74]">
+    {isRtl ? 'در حال بارگذاری ماژول کارگاه...' : 'Loading shop-floor module...'}
+  </div>
+);
 
 interface WorkbenchViewProps {
   lang: 'fa' | 'en';
@@ -79,6 +99,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
     recentStrikes: [],
   });
   const [loading, setLoading] = useState(true);
+  const [floorMode, setFloorMode] = useState<'bench' | 'mes'>('bench');
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>('WO-881');
   const [selectedOpCode, setSelectedOpCode] = useState<string>(OPERATION_RATES[0].code);
@@ -275,24 +296,44 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   };
 
   if (activeTab === 'todos') {
-    return <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />;
+    return (
+      <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+        <TodoHubView lang={lang} onTimerStarted={onTimerStarted} />
+      </Suspense>
+    );
   }
   if (activeTab === 'timesheet') {
-    return <TimesheetView lang={lang} />;
+    return (
+      <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+        <TimesheetView lang={lang} />
+      </Suspense>
+    );
   }
   if (activeTab === 'sops') {
-    return <VisualSopView lang={lang} />;
+    return (
+      <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+        <VisualSopView lang={lang} />
+      </Suspense>
+    );
   }
   if (activeTab === 'attendance') {
-    return <VendorCalibAttendanceView lang={lang} initialTab="attendance" />;
+    return (
+      <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+        <VendorCalibAttendanceView lang={lang} initialTab="attendance" />
+      </Suspense>
+    );
   }
   if (activeTab === 'mes') {
-    return <ProductionMesView lang={lang} />;
+    return (
+      <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+        <ProductionMesView lang={lang} />
+      </Suspense>
+    );
   }
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Strict Role Isolation Notice */}
+      {/* Strict Role Isolation Notice + Unified Shop-Floor Mode Switcher */}
       <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#38bdf8]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2.5 text-[#c8bcb4]">
           <Lock className="w-4 h-4 text-[#38bdf8] shrink-0" />
@@ -302,10 +343,45 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               : `Workbench Isolation (${currentUser?.fullNameEn}): Strictly locked out of CRC pricing, customer lists, and financial ledgers.`}
           </span>
         </div>
-        <span className="font-mono text-[11px] text-[#38bdf8]">
-          {isKarenOrLead ? 'WS-BOARD-SOLDER · WS-FINAL-TEST' : 'WS-PICK-PLACE · WS-SENSOR-PREP'}
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center p-0.5 rounded-xs bg-[#06070b] border border-white/10">
+            <button
+              type="button"
+              onClick={() => setFloorMode('bench')}
+              className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                floorMode === 'bench'
+                  ? 'bg-[#c1552c] text-white'
+                  : 'text-[#9e9aa6] hover:text-white'
+              }`}
+            >
+              <Wrench className="w-3 h-3" />
+              <span>{isRtl ? 'تایمر کارمزدی و تریاژ QC' : 'Piecework & QC Bench'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFloorMode('mes')}
+              className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                floorMode === 'mes'
+                  ? 'bg-[#c1552c] text-white'
+                  : 'text-[#9e9aa6] hover:text-white'
+              }`}
+            >
+              <Factory className="w-3 h-3" />
+              <span>{isRtl ? 'مسیریابی ۵-مرحله‌ای MES و Andon' : '5-Stage MES & Andon'}</span>
+            </button>
+          </div>
+          <span className="font-mono text-[11px] text-[#38bdf8] hidden sm:inline">
+            {isKarenOrLead ? 'WS-BOARD-SOLDER · WS-FINAL-TEST' : 'WS-PICK-PLACE · WS-SENSOR-PREP'}
+          </span>
+        </div>
       </div>
+
+      {floorMode === 'mes' ? (
+        <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
+          <ProductionMesView lang={lang} />
+        </Suspense>
+      ) : (
+        <>
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -826,6 +902,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
 
       {/* Phase 17: USB/Serial Test-Jig Bridge (Karen / Final Test Bench) */}
       {isKarenOrLead && <TestJigBridgeCard lang={lang} workOrderId={selectedOrderId} />}
+        </>
+      )}
     </div>
   );
 };

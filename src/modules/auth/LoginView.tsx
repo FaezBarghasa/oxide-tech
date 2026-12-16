@@ -179,7 +179,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       }
       setSmsPhone(res.phone || smsPhone);
       setSmsSent(true);
-      setSmsPreviewCode(res.devPreviewCode || null);
+      setSmsPreviewCode(import.meta.env.DEV ? res.devPreviewCode || null : null);
       setNotice(
         res.sandboxMode
           ? isRtl

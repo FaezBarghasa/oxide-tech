@@ -1,0 +1,458 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+
+// Run production-hardening integration suite against an isolated temporary SQLite WAL database
+const TEST_DB_REL = `data/test-oxide-hardening-${Date.now()}.db`;
+process.env.SQLITE_DB_PATH = TEST_DB_REL;
+
+const {
+  db,
+  getSystemSettingBool,
+  postBalancedJournalEntry,
+  runInTransaction,
+} = await import('../../server/db.ts');
+const { runMasterFixtureSeed } = await import('../../server/seed.ts');
+const { runHourlyMaintenanceCycle } = await import('../../server/jobs/slaWorker.ts');
+const { createApiRouter } = await import('../../server/routes.ts');
+const {
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  roleHasPermission,
+  userHasPermission,
+  verifyPassword,
+} = await import('../../server/security.ts');
+const { calculateCashAdvanceRollover } = await import('../../packages/shared/oxideMath.ts');
+
+let baseUrl = '';
+let server: ReturnType<express.Express['listen']> | null = null;
+
+function createSessionForUser(userId: string): string {
+  const userRow = db
+    .prepare('SELECT role FROM users WHERE id = ?')
+    .get(userId) as { role: string };
+  const rawToken = generateSessionToken();
+  const tokenHash = hashSessionToken(rawToken);
+  const now = new Date();
+  const expires = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
+  db.prepare(
+    `INSERT INTO sessions (token_hash, user_id, effective_role, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(tokenHash, userId, userRow.role, now.toISOString(), expires);
+  return rawToken;
+}
+
+test.before(async () => {
+  runMasterFixtureSeed();
+  const app = express();
+  app.use(express.json({ limit: '256kb' }));
+  app.use('/api', createApiRouter());
+
+  await new Promise<void>((resolve) => {
+    server = app.listen(0, '127.0.0.1', () => {
+      const addr = server!.address() as AddressInfo;
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve();
+    });
+  });
+});
+
+test.after(async () => {
+  if (server) {
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+  }
+  try {
+    db.close();
+  } catch {
+    // ignore
+  }
+  for (const suffix of ['', '-wal', '-shm']) {
+    const p = path.resolve(process.cwd(), `${TEST_DB_REL}${suffix}`);
+    if (fs.existsSync(p)) {
+      fs.rmSync(p, { force: true });
+    }
+  }
+});
+
+test('Master fixture seeder is strictly idempotent with 7 VIP OEMs, 1400–1405 costs, and zero-hardcode toggles', () => {
+  const firstRun = runMasterFixtureSeed();
+  const secondRun = runMasterFixtureSeed();
+
+  assert.equal(secondRun.vipClients, firstRun.vipClients, 'VIP client count must remain idempotent');
+  assert.ok(secondRun.vipClients >= 7, `Expected >= 7 VIP OEMs, got ${secondRun.vipClients}`);
+  assert.equal(secondRun.historicalCosts, firstRun.historicalCosts, 'Historical board costs must remain idempotent');
+  assert.ok(secondRun.historicalCosts >= 6, 'Expected full 1400-1405 historical board cost series');
+
+  const oemCodes = (
+    db.prepare("SELECT employee_code FROM users WHERE role = 'vip_client'").all() as unknown as Array<{
+      employee_code: string;
+    }>
+  ).map((u) => u.employee_code);
+
+  for (const expectedCode of [
+    'VIP-101',
+    'VIP-102',
+    'VIP-103',
+    'VIP-104',
+    'VIP-105',
+    'VIP-106',
+    'VIP-108',
+  ]) {
+    assert.ok(oemCodes.includes(expectedCode), `Missing VIP OEM fixture code: ${expectedCode}`);
+  }
+
+  assert.equal(getSystemSettingBool('require_sms_verification', true), false);
+  assert.equal(getSystemSettingBool('enable_lot_qr_stickers', true), false);
+});
+
+test('Atomic runInTransaction rolls back completely on failure and nests cleanly inside BEGIN IMMEDIATE', () => {
+  const refTag = `ROLLBACK-QA-${Date.now()}`;
+  const partBefore = db
+    .prepare('SELECT part_code, stock_qty FROM stores_parts LIMIT 1')
+    .get() as { part_code: string; stock_qty: number };
+
+  assert.throws(() => {
+    runInTransaction(() => {
+      postBalancedJournalEntry({
+        voucherType: 'ROLLBACK_TEST',
+        referenceNo: refTag,
+        memo: 'Should be completely rolled back',
+        createdBy: 'QA Test',
+        lines: [
+          { accountCode: '1010', debitIrr: 2500000, creditIrr: 0 },
+          { accountCode: '4010', debitIrr: 0, creditIrr: 2500000 },
+        ],
+      });
+      db.prepare('UPDATE stores_parts SET stock_qty = stock_qty + 999 WHERE part_code = ?').run(
+        partBefore.part_code
+      );
+      throw new Error('SIMULATED_CRASH_MID_TRANSACTION');
+    });
+  }, /SIMULATED_CRASH_MID_TRANSACTION/);
+
+  const leakedJournal = db
+    .prepare('SELECT id FROM journal_entries WHERE reference_no = ?')
+    .get(refTag);
+  assert.equal(leakedJournal, undefined, 'Rolled-back journal entry must not persist');
+
+  const partAfter = db
+    .prepare('SELECT stock_qty FROM stores_parts WHERE part_code = ?')
+    .get(partBefore.part_code) as { stock_qty: number };
+  assert.equal(partAfter.stock_qty, partBefore.stock_qty, 'Rolled-back stock update must not persist');
+
+  // Verify nested SAVEPOINT inside legacy BEGIN IMMEDIATE commits atomically
+  const nestedRef = `NESTED-OK-${Date.now()}`;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    postBalancedJournalEntry({
+      voucherType: 'NESTED_TEST',
+      referenceNo: nestedRef,
+      memo: 'Nested SAVEPOINT journal inside BEGIN IMMEDIATE',
+      createdBy: 'QA Test',
+      lines: [
+        { accountCode: '1010', debitIrr: 500000, creditIrr: 0 },
+        { accountCode: '4010', debitIrr: 0, creditIrr: 500000 },
+      ],
+    });
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  const persistedNested = db
+    .prepare('SELECT id FROM journal_entries WHERE reference_no = ?')
+    .get(nestedRef);
+  assert.ok(persistedNested, 'Nested SAVEPOINT journal must commit with outer transaction');
+
+  // Verify Cash-Advance negative balance rollover math
+  const rollover = calculateCashAdvanceRollover({
+    earnedPieceworkIrr: 12_000_000,
+    penaltiesIrr: 1_000_000,
+    priorDebtIrr: 5_000_000,
+    newAdvanceIrr: 10_000_000,
+  });
+  assert.equal(rollover.netPayableIrr, 0);
+  assert.equal(rollover.nextDebtRolloverIrr, 4_000_000);
+});
+
+test('Two-Step Payment SLA Boundaries: Day 4 stays active (+warning) vs Day 6 auto-cancels; Day D+9 holds (+reminder) vs Day D+11 converts to Store Credit', () => {
+  const now = Date.now();
+  const h = 3600 * 1000;
+  const created = new Date(now - 4 * 24 * h).toISOString();
+  const kitId = (db.prepare('SELECT id FROM kits LIMIT 1').get() as { id: string }).id;
+
+  const insertOrder = db.prepare(
+    `INSERT INTO production_orders (
+      id, client_name, kit_id, qty, mode, status, sla_state,
+      prepayment_pct, deposit_paid, balance_paid,
+      deposit_due_at, hold_expires_at, total_irr, store_credit_irr, created_at
+    ) VALUES (?, ?, ?, 5, 'MTO_CASCADE', 'Pending', ?, 50, ?, 0, ?, ?, ?, 0, ?)`
+  );
+
+  // Day 4 (18h remaining before Day-5 deposit cutoff) -> MUST stay AWAITING_DEPOSIT & fire Day-4 warning
+  insertOrder.run(
+    'ORD-SLA-D4',
+    'Shakibaei Industrial',
+    kitId,
+    'AWAITING_DEPOSIT',
+    0,
+    new Date(now + 18 * h).toISOString(),
+    null,
+    80_000_000,
+    created
+  );
+
+  // Day 6 (24h past Day-5 deposit cutoff) -> MUST auto-cancel as CANCELLED_UNPAID
+  insertOrder.run(
+    'ORD-SLA-D6',
+    'Tashakor Industrial',
+    kitId,
+    'AWAITING_DEPOSIT',
+    0,
+    new Date(now - 24 * h).toISOString(),
+    null,
+    80_000_000,
+    created
+  );
+
+  // Day D+9 (24h remaining before Day D+10 delivery hold expiry) -> MUST stay DELIVERY_HOLD & fire Day-8 reminder
+  insertOrder.run(
+    'ORD-SLA-H9',
+    'Monzavi Industrial',
+    kitId,
+    'DELIVERY_HOLD',
+    1,
+    new Date(now - 10 * 24 * h).toISOString(),
+    new Date(now + 24 * h).toISOString(),
+    100_000_000,
+    created
+  );
+
+  // Day D+11 (24h past Day D+10 delivery hold expiry) -> MUST convert 50% deposit (50M IRR) to VIP Store Credit
+  insertOrder.run(
+    'ORD-SLA-H11',
+    'Kermani Industrial',
+    kitId,
+    'DELIVERY_HOLD',
+    1,
+    new Date(now - 12 * 24 * h).toISOString(),
+    new Date(now - 24 * h).toISOString(),
+    100_000_000,
+    created
+  );
+
+  runHourlyMaintenanceCycle('SLA Boundary QA');
+
+  const d4 = db
+    .prepare("SELECT sla_state FROM production_orders WHERE id = 'ORD-SLA-D4'")
+    .get() as { sla_state: string };
+  assert.equal(d4.sla_state, 'AWAITING_DEPOSIT', 'Day-4 order must NOT be cancelled early');
+
+  const d4Warn = db
+    .prepare(
+      "SELECT id FROM comms_notifications WHERE ref_entity_id = 'ORD-SLA-D4' AND event_type = 'DAY4_DEPOSIT_WARNING'"
+    )
+    .get();
+  assert.ok(d4Warn, 'Day-4 order must queue DAY4_DEPOSIT_WARNING notification');
+
+  const d6 = db
+    .prepare("SELECT sla_state FROM production_orders WHERE id = 'ORD-SLA-D6'")
+    .get() as { sla_state: string };
+  assert.equal(d6.sla_state, 'CANCELLED_UNPAID', 'Day-6 unpaid order must auto-cancel');
+
+  const h9 = db
+    .prepare("SELECT sla_state, store_credit_irr FROM production_orders WHERE id = 'ORD-SLA-H9'")
+    .get() as { sla_state: string; store_credit_irr: number };
+  assert.equal(h9.sla_state, 'DELIVERY_HOLD', 'Day D+9 order must stay in DELIVERY_HOLD');
+  assert.equal(h9.store_credit_irr, 0);
+
+  const h9Warn = db
+    .prepare(
+      "SELECT id FROM comms_notifications WHERE ref_entity_id = 'ORD-SLA-H9' AND event_type = 'DAY8_BALANCE_REMINDER'"
+    )
+    .get();
+  assert.ok(h9Warn, 'Day D+9 order must queue DAY8_BALANCE_REMINDER notification');
+
+  const h11 = db
+    .prepare("SELECT sla_state, store_credit_irr FROM production_orders WHERE id = 'ORD-SLA-H11'")
+    .get() as { sla_state: string; store_credit_irr: number };
+  assert.equal(h11.sla_state, 'CANCELLED_TO_CREDIT', 'Day D+11 order must convert to store credit');
+  assert.equal(h11.store_credit_irr, 50_000_000, 'Store credit must equal 50% prepayment deposit');
+});
+
+test('Dynamic Pricing Engine HTTP Rules #1 (Cheaper Buy -> GL 4300, Kits Unchanged) & #3 (Over-Ref Buy -> BOM Kit Reprice Cascade)', async () => {
+  const adminToken = createSessionForUser('usr-fateh-01');
+  const part = db
+    .prepare(
+      'SELECT part_code, reference_price_irr, unit_price_toman FROM stores_parts WHERE reference_price_irr > 100000 LIMIT 1'
+    )
+    .get() as { part_code: string; reference_price_irr: number; unit_price_toman: number };
+
+  assert.ok(part, 'Seeded stores part with reference_price_irr > 100,000 IRR required');
+
+  // Snapshot kit prices before Rule #1 cheaper purchase
+  const kitsBefore = db
+    .prepare('SELECT id, approved_price_toman FROM kits ORDER BY id')
+    .all() as unknown as Array<{ id: string; approved_price_toman: number }>;
+
+  const cheaperUnitIrr = Math.round(part.reference_price_irr * 0.8);
+  const qty = 50;
+  const expectedMarginIrr = (part.reference_price_irr - cheaperUnitIrr) * qty;
+
+  const gl4300Before =
+    (
+      db
+        .prepare("SELECT COALESCE(SUM(credit_irr), 0) AS total FROM journal_lines WHERE account_code = '4300'")
+        .get() as { total: number }
+    ).total || 0;
+
+  const resRule1 = await fetch(`${baseUrl}/api/pricing/purchase-evaluate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({
+      partCode: part.part_code,
+      qty,
+      buyUnitIrr: cheaperUnitIrr,
+    }),
+  });
+  assert.equal(resRule1.status, 201, 'Rule #1 purchase-evaluate must return 201 Created');
+  const bodyRule1 = (await resRule1.json()) as {
+    ok: boolean;
+    ruleTriggered: string;
+    marginCapturedIrr: number;
+  };
+  assert.equal(bodyRule1.ok, true);
+  assert.equal(bodyRule1.ruleTriggered, 'CHEAPER_BUY_MARGIN_CAPTURED');
+  assert.equal(bodyRule1.marginCapturedIrr, expectedMarginIrr);
+
+  const gl4300After =
+    (
+      db
+        .prepare("SELECT COALESCE(SUM(credit_irr), 0) AS total FROM journal_lines WHERE account_code = '4300'")
+        .get() as { total: number }
+    ).total || 0;
+  assert.equal(
+    gl4300After - gl4300Before,
+    expectedMarginIrr,
+    'GL 4300 Procurement Profit Margin must be credited by exact savings'
+  );
+
+  // Kits must remain 100% unchanged after cheaper buy
+  const kitsAfterRule1 = db
+    .prepare('SELECT id, approved_price_toman FROM kits ORDER BY id')
+    .all() as unknown as Array<{ id: string; approved_price_toman: number }>;
+  assert.deepEqual(kitsAfterRule1, kitsBefore, 'Cheaper buy must NEVER reduce board sale prices');
+
+  // Rule #3: Over-reference purchase with live BOM cascade
+  const overRefUnitIrr = Math.round(part.reference_price_irr * 1.35);
+  const resRule3 = await fetch(`${baseUrl}/api/pricing/purchase-evaluate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({
+      partCode: part.part_code,
+      qty: 20,
+      buyUnitIrr: overRefUnitIrr,
+      applyCascadeLive: true,
+    }),
+  });
+  assert.equal(resRule3.status, 201, 'Rule #3 purchase-evaluate must return 201 Created');
+  const bodyRule3 = (await resRule3.json()) as {
+    ok: boolean;
+    ruleTriggered: string;
+    affectedKitsCount: number;
+  };
+  assert.equal(bodyRule3.ruleTriggered, 'OVER_REF_BOARD_CASCADE');
+  assert.ok(bodyRule3.affectedKitsCount >= 1, 'Rule #3 must cascade to at least one BOM kit');
+
+  const updatedPart = db
+    .prepare('SELECT reference_price_irr FROM stores_parts WHERE part_code = ?')
+    .get(part.part_code) as { reference_price_irr: number };
+  assert.equal(updatedPart.reference_price_irr, overRefUnitIrr, 'Reference price must upgrade to buyUnitIrr');
+
+  const kitsAfterRule3 = db
+    .prepare('SELECT id, approved_price_toman FROM kits ORDER BY id')
+    .all() as unknown as Array<{ id: string; approved_price_toman: number }>;
+  const anyKitPriceIncreased = kitsAfterRule3.some((k, idx) => k.approved_price_toman > kitsBefore[idx].approved_price_toman);
+  assert.equal(anyKitPriceIncreased, true, 'Over-reference purchase cascade must reprice affected kit upward');
+});
+
+test('Consolidated CRM v2 routes, RBAC HTTP isolation (worker/vip_client 403), and scrypt password verification', async () => {
+  // Password hashing & verification
+  const hashed = hashPassword('OxideSecure#2026!');
+  assert.equal(verifyPassword('OxideSecure#2026!', hashed), true);
+  assert.equal(verifyPassword('wrong-password', hashed), false);
+
+  // Role matrix assertions
+  assert.equal(roleHasPermission('worker', 'workorders:execute'), true);
+  assert.equal(roleHasPermission('worker', 'pricing:master'), false);
+  assert.equal(roleHasPermission('worker', 'finance:manage'), false);
+  assert.equal(userHasPermission('operations', ['users:manage'], 'users:manage'), false, 'User management must remain super_admin only');
+  assert.equal(userHasPermission('super_admin', null, 'users:manage'), true);
+
+  const opsToken = createSessionForUser('usr-faez-01');
+  const workerToken = createSessionForUser('usr-karen-01');
+  const vipUser = db
+    .prepare("SELECT id FROM users WHERE role = 'vip_client' LIMIT 1")
+    .get() as { id: string };
+  const vipToken = createSessionForUser(vipUser.id);
+
+  // Consolidated CRM leads route works for Operations
+  const crmGet = await fetch(`${baseUrl}/api/crm/leads`, {
+    headers: { Authorization: `Bearer ${opsToken}` },
+  });
+  assert.equal(crmGet.status, 200, 'Consolidated GET /api/crm/leads must return 200 for operations');
+  const crmPayload = (await crmGet.json()) as { leads: unknown[] };
+  assert.ok(Array.isArray(crmPayload.leads), 'CRM leads response must contain leads array');
+
+  // Strict RBAC isolation: worker gets 403 on pricing, CRM, and executive analytics
+  for (const endpoint of [
+    { path: '/api/crm/leads', method: 'GET' },
+    { path: '/api/executive/telemetry/history', method: 'GET' },
+  ]) {
+    const workerRes = await fetch(`${baseUrl}${endpoint.path}`, {
+      method: endpoint.method,
+      headers: { Authorization: `Bearer ${workerToken}` },
+    });
+    assert.equal(
+      workerRes.status,
+      403,
+      `Worker must receive 403 Forbidden on ${endpoint.path}, got ${workerRes.status}`
+    );
+  }
+
+  const workerPriceRes = await fetch(`${baseUrl}/api/pricing/purchase-evaluate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${workerToken}`,
+    },
+    body: JSON.stringify({ partCode: 'STM32F407VET6', qty: 10, buyUnitIrr: 500000 }),
+  });
+  assert.equal(workerPriceRes.status, 403, 'Worker must be blocked from pricing engine');
+
+  const vipPriceRes = await fetch(`${baseUrl}/api/pricing/purchase-evaluate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${vipToken}`,
+    },
+    body: JSON.stringify({ partCode: 'STM32F407VET6', qty: 10, buyUnitIrr: 500000 }),
+  });
+  assert.equal(vipPriceRes.status, 403, 'VIP client must be blocked from internal pricing engine');
+
+  const vipCrmRes = await fetch(`${baseUrl}/api/crm/leads`, {
+    headers: { Authorization: `Bearer ${vipToken}` },
+  });
+  assert.equal(vipCrmRes.status, 403, 'VIP client must be blocked from internal CRM leads');
+});

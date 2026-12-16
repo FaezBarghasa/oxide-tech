@@ -297,7 +297,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
       }
       setSmsPhone(res.phone || smsPhone);
       setSmsSent(true);
-      setSmsPreviewCode(res.devPreviewCode || null);
+      setSmsPreviewCode(import.meta.env.DEV ? res.devPreviewCode || null : null);
       setSmsMsg({
         ok: true,
         text: res.sandboxMode
