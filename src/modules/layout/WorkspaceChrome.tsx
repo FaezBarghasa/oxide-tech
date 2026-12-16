@@ -17,8 +17,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
-  ChevronRight,
-  ChevronLeft,
   Command,
   Globe,
 } from 'lucide-react';
@@ -60,6 +58,55 @@ interface CommandItem {
   hint?: string;
   icon: React.ReactNode;
   action: () => void;
+}
+
+interface NavGroup {
+  key: string;
+  titleFa: string;
+  titleEn: string;
+  items: WorkspaceTabItem[];
+}
+
+const ROUTE_TITLES: Record<AppRoute, { fa: string; en: string }> = {
+  index: { fa: 'صفحه معرفی', en: 'Index' },
+  login: { fa: 'ورود', en: 'Sign In' },
+  executive: { fa: 'فرماندهی اجرایی', en: 'Executive' },
+  ops: { fa: 'عملیات تولید', en: 'Operations' },
+  workbench: { fa: 'ایستگاه کارگاه', en: 'Workbench' },
+  'vip-portal': { fa: 'پرتال VIP OEM', en: 'VIP Portal' },
+};
+
+function groupWorkspaceTabs(route: AppRoute, tabs: WorkspaceTabItem[]): NavGroup[] {
+  if (tabs.length <= 6 || route === 'vip-portal' || route === 'workbench') {
+    return [{ key: 'primary', titleFa: 'ماژول‌ها', titleEn: 'Workspace', items: tabs }];
+  }
+
+  const overviewIds = new Set(['analytics', 'telemetry', 'todos', 'predictions', 'copilot']);
+  const productionIds = new Set(['buffer', 'mes', 'wms', 'stores', 'projects', 'mrp', 'sops', 'logistics', 'vendor']);
+  const commercialIds = new Set(['pricing', 'crc', 'crm', 'cms', 'sales', 'accounting', 'finance', 'timesheet']);
+
+  const groups: NavGroup[] = [
+    { key: 'overview', titleFa: 'نمای کلان و هوشمند', titleEn: 'Overview & Telemetry', items: [] },
+    { key: 'production', titleFa: 'تولید، انبار و تامین', titleEn: 'Manufacturing & Supply', items: [] },
+    { key: 'commercial', titleFa: 'تجاری، قیمت‌گذاری و مالی', titleEn: 'Commercial & Ledger', items: [] },
+    { key: 'governance', titleFa: 'حاکمیت و سیستم', titleEn: 'System & Governance', items: [] },
+  ];
+
+  tabs.forEach((tab) => {
+    if (overviewIds.has(tab.id)) groups[0].items.push(tab);
+    else if (productionIds.has(tab.id)) groups[1].items.push(tab);
+    else if (commercialIds.has(tab.id)) groups[2].items.push(tab);
+    else groups[3].items.push(tab);
+  });
+
+  return groups.filter((g) => g.items.length > 0);
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'OX';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
@@ -136,6 +183,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
 
   const roleMeta = effectiveRole ? ROLES[effectiveRole] : null;
   const activeTabItem = tabs.find((t) => t.id === activeTab) ?? tabs[0];
+  const navGroups = useMemo(() => groupWorkspaceTabs(route, tabs), [route, tabs]);
 
   const commandItems = useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = tabs.map((tab) => ({
@@ -347,21 +395,22 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
     onNavigateRoute('login');
   };
 
+  const userInitials = getInitials(currentUser.fullNameEn || currentUser.username);
+
   const renderSidebarContent = (collapsed: boolean, onSelectTab?: () => void) => (
-    <div className="flex flex-col h-full bg-[#0c0c0f]">
-      {/* Brand Row */}
-      <div className="h-13 px-3.5 border-b border-white/8 flex items-center justify-between gap-2 shrink-0">
+    <div className="flex flex-col h-full bg-[#0a0a0d] select-none">
+      {/* Brand Row (Single-Element Wordmark) */}
+      <div className="h-14 px-4 border-b border-white/[0.075] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={onGoToIndex}
           className="flex items-center gap-2.5 min-w-0 cursor-pointer group"
-          title={isRtl ? 'صفحه اصلی اکساید تک' : 'Oxide Tech Index'}
+          title={isRtl ? 'بازگشت به صفحه معرفی اکسایدتک' : 'Return to Oxide Tech Index'}
         >
           <OxideLogo className="w-6 h-6 shrink-0" />
           {!collapsed && (
-            <span className="font-mono text-sm font-bold tracking-tight truncate dir-ltr" dir="ltr">
-              <span className="text-[#f8f8fa]">oxide</span>
-              <span className="text-[#ff7f41]">-os</span>
+            <span className="font-display text-[15px] font-semibold tracking-tight text-[#f5f5f7] whitespace-nowrap truncate">
+              {isRtl ? 'اکسایدتک' : 'Oxide-OS'}
             </span>
           )}
         </button>
@@ -369,7 +418,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
         <button
           type="button"
           onClick={() => setSidebarCollapsed((c) => !c)}
-          className="hidden lg:inline-flex w-7 h-7 items-center justify-center rounded-xs text-[#7e7b86] hover:text-[#f8f8fa] hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+          className="hidden lg:inline-flex w-7 h-7 items-center justify-center rounded-md text-[#6e6d78] hover:text-[#f5f5f7] hover:bg-white/[0.05] transition-colors cursor-pointer shrink-0"
           title={collapsed ? (isRtl ? 'باز کردن نوار کناری' : 'Expand sidebar') : (isRtl ? 'جمع کردن نوار کناری' : 'Collapse sidebar')}
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
@@ -378,14 +427,14 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
 
       {/* Super Admin Workspace Switcher */}
       {canSwitchPreviewRole && !collapsed && (
-        <div className="px-3 pt-3 pb-2 border-b border-white/6">
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#09090b] border border-white/8 rounded-sm">
+        <div className="px-3.5 pt-3.5 pb-3 border-b border-white/[0.06]">
+          <div className="ws-segmented grid grid-cols-2 gap-1">
             {(
               [
-                { r: 'executive', lbl: 'Executive' },
-                { r: 'ops', lbl: 'Operations' },
-                { r: 'workbench', lbl: 'Workbench' },
-                { r: 'vip-portal', lbl: 'VIP Portal' },
+                { r: 'executive', fa: 'اجرایی', en: 'Executive' },
+                { r: 'ops', fa: 'عملیات', en: 'Operations' },
+                { r: 'workbench', fa: 'کارگاه', en: 'Workbench' },
+                { r: 'vip-portal', fa: 'VIP', en: 'VIP Portal' },
               ] as const
             ).map((item) => (
               <button
@@ -395,86 +444,97 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                   onNavigateRoute(item.r);
                   if (onSelectTab) onSelectTab();
                 }}
-                className={`py-1 px-1.5 font-mono text-[10px] rounded-xs cursor-pointer transition-colors whitespace-nowrap truncate ${
+                className={`h-7 px-2 text-[11px] font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap truncate ${
                   route === item.r
-                    ? 'bg-[#c1552c] text-white font-semibold'
-                    : 'text-[#7e7b86] hover:text-[#f8f8fa]'
+                    ? 'bg-[#c1552c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                    : 'text-[#84828f] hover:text-[#f5f5f7] hover:bg-white/[0.04]'
                 }`}
               >
-                {item.lbl}
+                {isRtl ? item.fa : item.en}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* Vertical Navigation Modules */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5" aria-label="Workspace Modules">
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                if (onSelectTab) onSelectTab();
-              }}
-              title={collapsed ? (isRtl ? tab.labelFa : tab.labelEn) : undefined}
-              className={`relative w-full h-9 px-2.5 rounded-sm text-xs font-medium flex items-center gap-2.5 transition-colors duration-150 cursor-pointer ${
-                collapsed ? 'justify-center' : 'justify-between'
-              } ${
-                active
-                  ? 'text-[#f8f8fa] bg-white/[0.07]'
-                  : 'text-[#9e9aa6] hover:text-[#f8f8fa] hover:bg-white/[0.035]'
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="workspaceActiveRail"
-                  transition={SPRING_SNAPPY}
-                  className="absolute start-0 top-1.5 bottom-1.5 w-[2.5px] bg-[#ff7f41] rounded-full"
-                />
-              )}
-              <span className="flex items-center gap-2.5 min-w-0">
-                <span className={active ? 'text-[#ff7f41] shrink-0' : 'text-[#7e7b86] shrink-0'}>
-                  {tab.icon}
-                </span>
-                {!collapsed && (
-                  <span className="truncate whitespace-nowrap">
-                    {isRtl ? tab.labelFa : tab.labelEn}
-                  </span>
-                )}
-              </span>
-              {!collapsed && tab.badge !== undefined && (
-                <span className="font-mono text-[10px] text-[#ff7f41] tabular-nums shrink-0">
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Chapter-Grouped Vertical Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Workspace Modules">
+        {navGroups.map((group) => (
+          <div key={group.key} className="space-y-1">
+            {!collapsed && navGroups.length > 1 && (
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-[#64636e]">
+                {isRtl ? group.titleFa : group.titleEn}
+              </div>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      if (onSelectTab) onSelectTab();
+                    }}
+                    title={collapsed ? (isRtl ? tab.labelFa : tab.labelEn) : undefined}
+                    className={`relative w-full h-9 px-2.5 rounded-lg text-[13px] font-medium flex items-center gap-2.5 transition-colors duration-150 cursor-pointer ${
+                      collapsed ? 'justify-center' : 'justify-between'
+                    } ${
+                      active
+                        ? 'text-[#f5f5f7] bg-white/[0.065]'
+                        : 'text-[#9694a2] hover:text-[#f5f5f7] hover:bg-white/[0.035]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="workspaceActiveRail"
+                        transition={SPRING_SNAPPY}
+                        className="absolute start-0 top-2 bottom-2 w-[2.5px] bg-[#ff7f41] rounded-full"
+                      />
+                    )}
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className={active ? 'text-[#ff7f41] shrink-0' : 'text-[#6e6d78] shrink-0'}>
+                        {tab.icon}
+                      </span>
+                      {!collapsed && (
+                        <span className="truncate whitespace-nowrap">
+                          {isRtl ? tab.labelFa : tab.labelEn}
+                        </span>
+                      )}
+                    </span>
+                    {!collapsed && tab.badge !== undefined && (
+                      <span className="font-mono text-[11px] text-[#ff7f41] tabular-nums shrink-0">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      {/* Sidebar Account & Security Footer */}
-      <div className="p-3 border-t border-white/8 space-y-2.5 shrink-0">
+      {/* Account & Security Footer */}
+      <div className="p-3.5 border-t border-white/[0.075] space-y-3 shrink-0 bg-[#08080b]">
         {!collapsed && (
-          <div className="px-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#f8f8fa] truncate">
-                {isRtl ? currentUser.fullNameFa : currentUser.fullNameEn}
-              </span>
-              <span className="font-mono text-[10px] font-semibold shrink-0" style={{ color: roleMeta.accent }}>
-                {roleMeta.code}
-              </span>
+          <div className="flex items-center gap-2.5 px-0.5">
+            <div className="w-8 h-8 rounded-lg bg-[#15151b] border border-white/10 flex items-center justify-center font-mono text-[11px] font-semibold text-[#f5f5f7] shrink-0">
+              {userInitials}
             </div>
-            <div className="text-[11px] font-mono text-[#7e7b86] truncate">
-              @{currentUser.username}
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-[#f5f5f7] truncate">
+                {isRtl ? currentUser.fullNameFa : currentUser.fullNameEn}
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-[#7c7a86] truncate">
+                <span className="truncate">{isRtl ? roleMeta.titleFa : roleMeta.titleEn}</span>
+              </div>
             </div>
           </div>
         )}
 
-        <div className={`flex items-center gap-1 ${collapsed ? 'flex-col' : 'justify-between'}`}>
+        <div className={`flex items-center gap-1.5 ${collapsed ? 'flex-col' : 'justify-between'}`}>
           <button
             type="button"
             onClick={() => {
@@ -484,15 +544,15 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
               setSmsPreviewCode(null);
               setShowSmsModal(true);
             }}
-            className={`h-8 px-2 rounded-xs text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+            className={`h-8 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border whitespace-nowrap ${
               currentUser.phoneVerified
-                ? 'bg-[#111114] border-white/8 text-emerald-400 hover:border-emerald-500/40'
-                : 'bg-[#111114] border-amber-500/35 text-amber-300 hover:border-amber-400'
+                ? 'bg-[#111116] border-white/[0.08] text-emerald-400 hover:border-emerald-500/40'
+                : 'bg-[#111116] border-amber-500/35 text-amber-300 hover:border-amber-400/60'
             }`}
             title={isRtl ? 'تایید پیامکی شماره موبایل' : 'SMS Phone Verification'}
           >
             <Smartphone className="w-3.5 h-3.5 shrink-0" />
-            {!collapsed && <span>{currentUser.phoneVerified ? 'SMS' : (isRtl ? 'تایید' : 'Verify')}</span>}
+            {!collapsed && <span>{currentUser.phoneVerified ? 'SMS' : isRtl ? 'تایید' : 'Verify'}</span>}
           </button>
 
           {currentUser.role !== 'visitor' && (
@@ -502,7 +562,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                 setPasskeyMsg(null);
                 setShowPasskeyModal(true);
               }}
-              className="h-8 px-2 rounded-xs bg-[#111114] border border-white/8 hover:border-white/20 text-[#b8b5be] hover:text-[#f8f8fa] text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer transition-colors"
+              className="h-8 px-2.5 rounded-md bg-[#111116] border border-white/[0.08] hover:border-white/20 text-[#a8a6b3] hover:text-[#f5f5f7] text-[11px] font-mono inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
               title={isRtl ? 'مدیریت اثر انگشت' : 'Biometric Passkeys'}
             >
               <Fingerprint className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -513,22 +573,31 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
           <button
             type="button"
             onClick={handleLogout}
-            className="h-8 px-2 rounded-xs bg-[#111114] border border-white/8 hover:border-red-500/45 text-[#9e9aa6] hover:text-red-300 text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="h-8 px-2.5 rounded-md bg-[#111116] border border-white/[0.08] hover:border-red-500/45 text-[#8a8895] hover:text-red-300 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             title={isRtl ? 'خروج' : 'Sign Out'}
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
-            {!collapsed && <span>{isRtl ? 'خروج' : 'Out'}</span>}
+            {!collapsed && <span>{isRtl ? 'خروج' : 'Exit'}</span>}
           </button>
         </div>
       </div>
     </div>
   );
 
+  const routeLabel = isRtl ? ROUTE_TITLES[route].fa : ROUTE_TITLES[route].en;
+  const tabLabel = activeTabItem
+    ? isRtl
+      ? activeTabItem.labelFa
+      : activeTabItem.labelEn
+    : isRtl
+    ? roleMeta.titleFa
+    : roleMeta.titleEn;
+
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#f8f8fa] flex flex-col">
+    <div className="oxide-ws oxide-ws-canvas min-h-screen flex flex-col">
       {/* Super Admin Role Preview Notice */}
       {isAdminPreview && (
-        <div className="bg-[#c1552c]/15 border-b border-[#ff7f41]/35 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-[#c1552c]/12 border-b border-[#ff7f41]/30 px-4 sm:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[#ff7f41] font-medium">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -540,7 +609,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
           <button
             type="button"
             onClick={handleReturnToExecutive}
-            className="px-2.5 py-1 bg-[#c1552c] hover:bg-[#d9531e] text-white text-[11px] font-semibold rounded-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="ws-btn-primary h-7 px-3 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <ArrowLeftRight className="w-3 h-3" />
             <span>{isRtl ? 'بازگشت به مدیر کل' : 'Return to Executive'}</span>
@@ -548,46 +617,44 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
         </div>
       )}
 
-      {/* Desktop App Shell: Collapsible Sidebar + Breadcrumb Header + Main Viewport */}
+      {/* Desktop App Shell: Collapsible Sidebar + Editorial Breadcrumb Top Bar + Main Canvas */}
       <div className="flex-1 flex min-h-0">
         {/* Desktop Persistent Sidebar */}
         <aside
-          className={`hidden lg:block shrink-0 border-e border-white/8 sticky top-0 h-screen transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            sidebarCollapsed ? 'w-16' : 'w-[252px]'
+          className={`hidden lg:block shrink-0 border-e border-white/[0.075] sticky top-0 h-screen transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            sidebarCollapsed ? 'w-[68px]' : 'w-[264px]'
           }`}
         >
           {renderSidebarContent(sidebarCollapsed)}
         </aside>
 
-        {/* Main Column */}
+        {/* Main Viewport Column */}
         <div className="flex-1 min-w-0 flex flex-col">
-          {/* Razor-Sharp 52px Single-Row Breadcrumb Top Bar */}
-          <header className="sticky top-0 z-30 h-13 bg-[#09090b]/92 backdrop-blur-md border-b border-white/8 px-4 sm:px-6 flex items-center justify-between gap-4">
-            {/* Left/Start: Mobile Drawer Trigger + Contextual Breadcrumb */}
-            <div className="flex items-center gap-2.5 min-w-0">
+          {/* 56px Single-Row Contextual Breadcrumb Top Bar */}
+          <header className="sticky top-0 z-30 h-14 bg-[#070709]/88 backdrop-blur-xl border-b border-white/[0.075] px-4 sm:px-7 flex items-center justify-between gap-6">
+            {/* Start: Mobile Menu + Breadcrumb Trail */}
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
-                className="lg:hidden w-9 h-9 -ms-1.5 flex items-center justify-center rounded-sm text-[#b8b5be] hover:text-white cursor-pointer shrink-0"
+                className="lg:hidden w-9 h-9 -ms-1.5 flex items-center justify-center rounded-lg text-[#a1a0ab] hover:text-[#f5f5f7] hover:bg-white/[0.05] cursor-pointer shrink-0"
                 aria-label="Open Workspace Menu"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
-              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
-                <span className="text-[#7e7b86] font-mono hidden sm:inline whitespace-nowrap">
-                  {getRoutePath(route)}
+              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] min-w-0">
+                <span className="text-[#7c7a86] hidden sm:inline whitespace-nowrap shrink-0">
+                  {routeLabel}
                 </span>
-                <span className="text-[#56535e] hidden sm:inline">
-                  {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                <span aria-hidden="true" className="text-white/20 hidden sm:inline shrink-0">
+                  /
                 </span>
-                <span className="font-semibold text-[#f8f8fa] truncate">
-                  {activeTabItem ? (isRtl ? activeTabItem.labelFa : activeTabItem.labelEn) : roleMeta.titleEn}
-                </span>
+                <span className="font-medium text-[#f5f5f7] truncate">{tabLabel}</span>
               </nav>
             </div>
 
-            {/* Right/End: Command Palette + Quick To-Do + Language */}
+            {/* End: Command Palette + Quick To-Do + Language Switch */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -596,12 +663,15 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                   setCmdQuery('');
                   setCmdIndex(0);
                 }}
-                className="h-8 px-2.5 bg-[#111114] hover:bg-[#18181d] border border-white/10 rounded-sm text-xs text-[#9e9aa6] hover:text-[#f8f8fa] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                className="ws-btn-ghost h-9 px-3 text-xs text-[#9694a2] hover:text-[#f5f5f7] inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0"
                 title={isRtl ? 'جستجو و پرش سریع (Ctrl+K)' : 'Quick Jump Command Palette (Cmd+K)'}
               >
-                <Search className="w-3.5 h-3.5 text-[#7e7b86]" />
+                <Search className="w-3.5 h-3.5 text-[#7c7a86]" />
                 <span className="hidden md:inline">{isRtl ? 'پرش سریع...' : 'Jump to...'}</span>
-                <kbd className="hidden sm:inline-flex items-center gap-0.5 font-mono text-[10px] text-[#7e7b86] bg-[#09090b] border border-white/10 px-1.5 py-0.5 rounded-xs dir-ltr" dir="ltr">
+                <kbd
+                  className="hidden sm:inline-flex items-center gap-0.5 font-mono text-[10px] text-[#7c7a86] bg-[#070709] border border-white/10 px-1.5 py-0.5 rounded dir-ltr"
+                  dir="ltr"
+                >
                   <Command className="w-2.5 h-2.5" />K
                 </kbd>
               </button>
@@ -610,17 +680,17 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowTodoDrawer(true)}
-                  className="h-8 px-2.5 bg-[#111114] hover:bg-[#18181d] border border-white/10 hover:border-[#ff7f41]/45 text-[#d4d1da] hover:text-[#ff7f41] text-xs font-medium rounded-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                  className="ws-btn-ghost h-9 px-3 text-xs font-medium text-[#d4d2dd] hover:text-[#f5f5f7] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <CheckSquare className="w-3.5 h-3.5 text-[#ff7f41]" />
-                  <span className="hidden sm:inline">{isRtl ? 'کارها' : 'To-Do'}</span>
+                  <span className="hidden sm:inline">{isRtl ? 'کارها' : 'Tasks'}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setLang(lang === 'fa' ? 'en' : 'fa')}
-                className="h-8 px-2.5 bg-[#111114] hover:bg-[#18181d] border border-white/10 text-[#9e9aa6] hover:text-[#f8f8fa] text-xs font-mono rounded-sm cursor-pointer transition-colors whitespace-nowrap"
+                className="ws-btn-ghost h-9 px-3 text-xs font-mono text-[#a1a0ab] hover:text-[#f5f5f7] cursor-pointer whitespace-nowrap shrink-0"
               >
                 {lang === 'fa' ? 'EN' : 'فا'}
               </button>
@@ -628,19 +698,19 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
           </header>
 
           {/* Main Content Canvas */}
-          <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 text-start">
+          <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-7 lg:px-9 py-6 sm:py-8 pb-24 text-start">
             {children}
           </main>
         </div>
       </div>
 
-      {/* Persistent Bottom Time Tracker Bar */}
+      {/* Floating Precision Chronometer Dock */}
       <TimeTrackerBar lang={lang} refreshSignal={timerRefreshSignal} />
 
       {/* Mobile Navigation Drawer */}
       <AnimatePresence>
         {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex bg-black/70 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 lg:hidden flex bg-black/75 backdrop-blur-sm">
             <motion.div
               initial={{ x: isRtl ? '100%' : '-100%' }}
               animate={{ x: 0 }}
@@ -651,7 +721,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="absolute top-2.5 end-2.5 z-10 w-8 h-8 flex items-center justify-center rounded-xs text-[#9e9aa6] hover:text-white cursor-pointer"
+                className="absolute top-3 end-3 z-10 w-8 h-8 flex items-center justify-center rounded-md text-[#9694a2] hover:text-white hover:bg-white/[0.06] cursor-pointer"
                 aria-label="Close Menu"
               >
                 <X className="w-4 h-4" />
@@ -667,7 +737,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
       <AnimatePresence>
         {cmdOpen && (
           <div
-            className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/75 backdrop-blur-sm"
             onClick={() => setCmdOpen(false)}
           >
             <motion.div
@@ -676,10 +746,10 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
               exit={{ opacity: 0, scale: 0.97, y: -6 }}
               transition={{ duration: 0.16, ease: EASE_EXPO }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg surface-modal rounded-sm overflow-hidden text-start"
+              className="w-full max-w-lg ws-modal overflow-hidden text-start"
             >
-              <div className="flex items-center gap-2.5 px-4 h-12 border-b border-white/10">
-                <Search className="w-4 h-4 text-[#7e7b86] shrink-0" />
+              <div className="flex items-center gap-3 px-4 h-13 border-b border-white/[0.08]">
+                <Search className="w-4 h-4 text-[#7c7a86] shrink-0" />
                 <input
                   ref={cmdInputRef}
                   type="text"
@@ -700,17 +770,17 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                       filteredCommands[cmdIndex].action();
                     }
                   }}
-                  placeholder={isRtl ? 'نام ماژول، صفحه یا ابزار را تایپ کنید...' : 'Type a module, workspace, or action...'}
-                  className="flex-1 bg-transparent text-sm text-[#f8f8fa] placeholder-[#7e7b86] focus:outline-none"
+                  placeholder={isRtl ? 'نام ماژول، صفحه یا ابزار را تایپ کنید...' : 'Search modules, workspaces, or actions...'}
+                  className="flex-1 bg-transparent text-sm text-[#f5f5f7] placeholder-[#6e6d78] focus:outline-none focus:shadow-none"
                 />
-                <kbd className="font-mono text-[10px] text-[#7e7b86] border border-white/10 px-1.5 py-0.5 rounded-xs">
+                <kbd className="font-mono text-[10px] text-[#7c7a86] border border-white/10 px-1.5 py-0.5 rounded">
                   ESC
                 </kbd>
               </div>
 
               <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
                 {filteredCommands.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#7e7b86]">
+                  <div className="py-10 text-center text-xs text-[#7c7a86]">
                     {isRtl ? 'موردی یافت نشد.' : 'No matching commands.'}
                   </div>
                 ) : (
@@ -722,21 +792,21 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                         type="button"
                         onMouseEnter={() => setCmdIndex(idx)}
                         onClick={item.action}
-                        className={`w-full px-3 py-2.5 rounded-xs text-xs flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        className={`w-full px-3 py-2.5 rounded-lg text-xs flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                           selected
-                            ? 'bg-[#c1552c]/20 text-[#f8f8fa]'
-                            : 'text-[#b8b5be] hover:bg-white/5'
+                            ? 'bg-[#c1552c]/18 text-[#f5f5f7]'
+                            : 'text-[#a8a6b3] hover:bg-white/[0.04]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <span className={selected ? 'text-[#ff7f41]' : 'text-[#7e7b86]'}>
+                          <span className={selected ? 'text-[#ff7f41]' : 'text-[#7c7a86]'}>
                             {item.icon}
                           </span>
                           <span className="truncate font-medium">
                             {isRtl ? item.labelFa : item.labelEn}
                           </span>
                         </span>
-                        <span className="text-[10px] font-mono text-[#7e7b86] shrink-0">
+                        <span className="text-[11px] text-[#6e6d78] shrink-0">
                           {isRtl ? item.groupFa : item.groupEn}
                         </span>
                       </button>
@@ -752,30 +822,30 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
       {/* Slide-Over Persistent Smart To-Do Quick Drawer */}
       <AnimatePresence>
         {showTodoDrawer && (
-          <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
             <motion.div
               initial={{ x: isRtl ? '-100%' : '100%' }}
               animate={{ x: 0 }}
               exit={{ x: isRtl ? '-100%' : '100%' }}
               transition={{ duration: 0.22, ease: EASE_EXPO }}
-              className="w-full max-w-2xl h-full bg-[#0c0c0f] border-s border-white/10 flex flex-col shadow-2xl"
+              className="w-full max-w-2xl h-full bg-[#0a0a0d] border-s border-white/[0.09] flex flex-col shadow-2xl"
             >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
-                <div className="flex items-center gap-2 text-[#ff7f41]">
-                  <CheckSquare className="w-4 h-4" />
-                  <span className="font-display text-sm font-bold text-[#f8f8fa]">
-                    {isRtl ? 'کشوی سریع کارهای هوشمند (To-Do)' : 'Smart To-Do Quick Drawer'}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2.5">
+                  <CheckSquare className="w-4 h-4 text-[#ff7f41]" />
+                  <span className="font-display text-sm font-semibold text-[#f5f5f7]">
+                    {isRtl ? 'کشوی سریع کارهای هوشمند' : 'Smart Task Drawer'}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowTodoDrawer(false)}
-                  className="p-1.5 rounded-xs text-[#9e9aa6] hover:text-white cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center rounded-md text-[#8a8895] hover:text-white hover:bg-white/[0.06] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 text-start">
+              <div className="flex-1 overflow-y-auto p-5 text-start">
                 <TodoHubView lang={lang} />
               </div>
             </motion.div>
@@ -786,46 +856,46 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
       {/* SMS Phone Number Verification Modal */}
       <AnimatePresence>
         {showSmsModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.16, ease: EASE_EXPO }}
-              className="w-full max-w-md surface-modal rounded-sm p-6 space-y-4 text-start"
+              className="w-full max-w-md ws-modal p-6 space-y-5 text-start"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <Smartphone className="w-4 h-4 text-emerald-400" />
-                  <h3 className="font-display text-base font-bold text-[#f8f8fa]">
-                    {isRtl ? 'تایید شماره موبایل با پیامک (SMS)' : 'SMS Phone Number Verification'}
+                  <h3 className="font-display text-base font-semibold text-[#f5f5f7]">
+                    {isRtl ? 'تایید شماره موبایل با پیامک' : 'SMS Phone Verification'}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowSmsModal(false)}
-                  className="text-[#7e7b86] hover:text-white p-1 cursor-pointer"
+                  className="text-[#7c7a86] hover:text-white p-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="text-xs text-[#b8b5be] flex items-center justify-between py-2.5 border-y border-white/8">
-                <span>{isRtl ? 'وضعیت فعلی:' : 'Current Status:'}</span>
-                <span className={currentUser.phoneVerified ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+              <div className="text-xs text-[#a1a0ab] flex items-center justify-between py-2.5 border-y border-white/[0.08]">
+                <span>{isRtl ? 'وضعیت فعلی:' : 'Current status:'}</span>
+                <span className={currentUser.phoneVerified ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
                   {currentUser.phoneVerified
                     ? isRtl
                       ? `تاییدشده (${currentUser.phone})`
                       : `Verified (${currentUser.phone})`
                     : isRtl
                     ? 'تایید نشده'
-                    : 'Not Verified'}
+                    : 'Not verified'}
                 </span>
               </div>
 
               {smsMsg && (
                 <div
-                  className={`p-3 rounded-sm text-xs flex items-start gap-2 border ${
+                  className={`p-3 rounded-lg text-xs flex items-start gap-2 border ${
                     smsMsg.ok
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                       : 'bg-red-500/10 border-red-500/30 text-red-300'
@@ -841,9 +911,9 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
               )}
 
               {smsPreviewCode && (
-                <div className="p-3 rounded-sm bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between">
-                  <span>{isRtl ? 'کد پیامک محیط تست:' : 'Sandbox SMS OTP:'}</span>
-                  <span className="font-mono text-base font-bold tracking-widest text-amber-300" dir="ltr">
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between">
+                  <span>{isRtl ? 'کد محیط تست:' : 'Sandbox OTP:'}</span>
+                  <span className="font-mono text-base font-semibold tracking-widest text-amber-300 tabular-nums" dir="ltr">
                     {smsPreviewCode}
                   </span>
                 </div>
@@ -851,8 +921,8 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
 
               <form onSubmit={handleSendSms} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-[#b8b5be] mb-1">
-                    {isRtl ? 'شماره موبایل (ایران یا بین‌المللی)' : 'Mobile Phone Number'}
+                  <label className="block text-xs font-medium text-[#b8b6c2] mb-1.5">
+                    {isRtl ? 'شماره موبایل' : 'Mobile phone number'}
                   </label>
                   <input
                     type="tel"
@@ -861,13 +931,13 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                     value={smsPhone}
                     onChange={(e) => setSmsPhone(e.target.value)}
                     placeholder="09123456789 or +989123456789"
-                    className="w-full h-9 bg-[#09090b] border border-white/12 focus:border-emerald-400 rounded-sm px-3 text-xs font-mono text-white focus:outline-none dir-ltr"
+                    className="w-full h-10 bg-[#09090c] border border-white/12 px-3 text-xs font-mono text-white focus:outline-none dir-ltr"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={smsBusy}
-                  className="w-full h-9 px-4 bg-[#18181d] hover:bg-[#222229] border border-emerald-500/35 text-emerald-300 text-xs font-semibold rounded-sm cursor-pointer disabled:opacity-50 transition-colors"
+                  className="ws-btn-ghost w-full h-10 px-4 border-emerald-500/35 text-emerald-300 text-xs font-medium cursor-pointer disabled:opacity-50"
                 >
                   {smsBusy
                     ? isRtl
@@ -875,15 +945,15 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                       : 'Sending...'
                     : isRtl
                     ? 'ارسال کد ۶ رقمی پیامکی'
-                    : 'Send 6-Digit SMS Code'}
+                    : 'Send 6-digit SMS code'}
                 </button>
               </form>
 
               {smsSent && (
-                <form onSubmit={handleVerifySms} className="space-y-3 pt-3 border-t border-white/10">
+                <form onSubmit={handleVerifySms} className="space-y-3 pt-3 border-t border-white/[0.08]">
                   <div>
-                    <label className="block text-[11px] font-medium text-[#b8b5be] mb-1">
-                      {isRtl ? 'کد ۶ رقمی دریافت‌شده' : 'Enter 6-Digit SMS Code'}
+                    <label className="block text-xs font-medium text-[#b8b6c2] mb-1.5">
+                      {isRtl ? 'کد ۶ رقمی دریافت‌شده' : 'Enter 6-digit SMS code'}
                     </label>
                     <input
                       type="text"
@@ -894,15 +964,15 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                       value={smsCode}
                       onChange={(e) => setSmsCode(e.target.value)}
                       placeholder="123456"
-                      className="w-full h-10 bg-[#09090b] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 text-center font-mono text-base tracking-[0.35em] text-white focus:outline-none dir-ltr"
+                      className="w-full h-11 bg-[#09090c] border border-white/12 px-3 text-center font-mono text-base tracking-[0.35em] text-white focus:outline-none dir-ltr tabular-nums"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={smsBusy || smsCode.trim().length < 6}
-                    className="w-full h-9 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold rounded-sm cursor-pointer transition-colors"
+                    className="ws-btn-primary w-full h-10 px-4 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {isRtl ? 'تایید نهایی شماره موبایل' : 'Confirm SMS Code'}
+                    {isRtl ? 'تایید نهایی شماره موبایل' : 'Confirm SMS code'}
                   </button>
                 </form>
               )}
@@ -914,31 +984,31 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
       {/* Biometric Passkey Enrollment Modal */}
       <AnimatePresence>
         {showPasskeyModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.16, ease: EASE_EXPO }}
-              className="w-full max-w-md surface-modal rounded-sm p-6 space-y-5 text-start"
+              className="w-full max-w-md ws-modal p-6 space-y-5 text-start"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <Fingerprint className="w-4 h-4 text-[#ff7f41]" />
-                  <h3 className="font-display text-base font-bold text-[#f8f8fa]">
+                  <h3 className="font-display text-base font-semibold text-[#f5f5f7]">
                     {isRtl ? 'مدیریت اثر انگشت و FaceID' : 'Device Biometric Passkeys'}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowPasskeyModal(false)}
-                  className="text-[#7e7b86] hover:text-white p-1 cursor-pointer"
+                  className="text-[#7c7a86] hover:text-white p-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <p className="text-xs text-[#b8b5be] leading-relaxed">
+              <p className="text-xs text-[#a1a0ab] leading-relaxed">
                 {isRtl
                   ? 'با ثبت سنسور بیومتریک گوشی یا لپ‌تاپ فعلی، دفعه بعد در صفحه ورود فقط با یک لمس وارد میز کار خود می‌شوید.'
                   : 'Enroll this phone or workstation’s Fingerprint / FaceID to unlock 1-tap sign-in on future visits.'}
@@ -946,7 +1016,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
 
               {passkeyMsg && (
                 <div
-                  className={`p-3 rounded-sm text-xs flex items-start gap-2 border ${
+                  className={`p-3 rounded-lg text-xs flex items-start gap-2 border ${
                     passkeyMsg.ok
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                       : 'bg-red-500/10 border-red-500/30 text-red-300'
@@ -963,21 +1033,21 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
 
               <form onSubmit={handleEnrollPasskey} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-[#b8b5be] mb-1">
-                    {isRtl ? 'نام دستگاه (اختیاری)' : 'Device Label'}
+                  <label className="block text-xs font-medium text-[#b8b6c2] mb-1.5">
+                    {isRtl ? 'نام دستگاه (اختیاری)' : 'Device label'}
                   </label>
                   <input
                     type="text"
                     value={passkeyLabel}
                     onChange={(e) => setPasskeyLabel(e.target.value)}
-                    className="w-full h-9 bg-[#09090b] border border-white/12 focus:border-[#ff7f41] rounded-sm px-3 text-xs text-white focus:outline-none"
+                    className="w-full h-10 bg-[#09090c] border border-white/12 px-3 text-xs text-white focus:outline-none"
                     placeholder="Galaxy A54 / iPhone 15"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={authLoading || !webAuthnSupported}
-                  className="w-full h-9 px-4 bg-[#c1552c] hover:bg-[#d9531e] disabled:opacity-50 text-white text-xs font-semibold rounded-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="ws-btn-primary w-full h-10 px-4 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>
@@ -987,31 +1057,31 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                         : 'Waiting for biometric prompt...'
                       : isRtl
                       ? 'ثبت اثر انگشت / FaceID این دستگاه'
-                      : 'Enroll This Device Passkey'}
+                      : 'Enroll this device passkey'}
                   </span>
                 </button>
               </form>
 
-              <div className="space-y-2 pt-3 border-t border-white/10">
-                <div className="text-[11px] font-mono text-[#7e7b86]">
-                  {isRtl ? 'دستگاه‌های ثبت‌شده:' : 'Enrolled Devices:'}
+              <div className="space-y-2 pt-3 border-t border-white/[0.08]">
+                <div className="text-xs font-medium text-[#7c7a86]">
+                  {isRtl ? 'دستگاه‌های ثبت‌شده' : 'Enrolled devices'}
                 </div>
                 {webAuthnCredentials.length === 0 ? (
-                  <div className="text-xs text-[#7e7b86] py-2">
+                  <div className="text-xs text-[#6e6d78] py-2">
                     {isRtl ? 'هنوز کلید بیومتریکی ثبت نشده است.' : 'No passkeys registered yet.'}
                   </div>
                 ) : (
-                  <div className="divide-y divide-white/8 max-h-44 overflow-y-auto">
+                  <div className="divide-y divide-white/[0.07] max-h-44 overflow-y-auto">
                     {webAuthnCredentials.map((cred) => (
                       <div
                         key={cred.id}
                         className="py-2.5 flex items-center justify-between gap-2 text-xs"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
                           <div className="min-w-0">
-                            <div className="font-medium text-[#f8f8fa] truncate">{cred.label}</div>
-                            <div className="font-mono text-[10px] text-[#7e7b86]">
+                            <div className="font-medium text-[#f5f5f7] truncate">{cred.label}</div>
+                            <div className="font-mono text-[11px] text-[#7c7a86]">
                               {cred.deviceType} · {new Date(cred.createdAt).toLocaleDateString()}
                             </div>
                           </div>
@@ -1019,7 +1089,7 @@ export const WorkspaceChrome: React.FC<WorkspaceChromeProps> = ({
                         <button
                           type="button"
                           onClick={() => deleteWebAuthnCredential(cred.id)}
-                          className="p-1.5 text-[#7e7b86] hover:text-red-400 cursor-pointer"
+                          className="p-1.5 text-[#7c7a86] hover:text-red-400 cursor-pointer"
                           title={isRtl ? 'حذف کلید' : 'Remove passkey'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
+import { EditorialPageHeader, MetricLedgerStrip } from '../layout/WorkspacePrimitives';
 
 const AltiumImporter = lazy(() =>
   import('./AltiumImporter').then((m) => ({ default: m.AltiumImporter }))
@@ -252,21 +253,30 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
   const openAlerts = data.purchaseAlerts.filter((a) => a.status === 'open');
 
   return (
-    <div className="space-y-6">
-      {/* Scope Isolation Banner */}
-      <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#eab308]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-[#c8bcb4]">
-          <Lock className="w-4 h-4 text-[#eab308] shrink-0" />
-          <span>
-            {isRtl
-              ? 'پنل عملیات تولید (فائز و منیب): کنترل بافر ۱۰۰ بردی MTS/MTO، ایمپورت BOM آلتیوم و خرید بسته‌ای ۱۰۰-۵۰۰ (بدون دسترسی به تنظیمات حاشیه سود فاتح).'
-              : 'Operations Command (Faez & Monib): Hybrid MTS/MTO buffer, Altium CSV BOMs, 100–500 pack purchasing & RMA (Fateh master CRC pricing locked).'}
-          </span>
-        </div>
-        <span className="font-mono text-[11px] text-[#eab308]">
-          {loading ? 'SYNC...' : `${openAlerts.length} OPEN PACK ALERTS`}
-        </span>
-      </div>
+    <div className="space-y-7">
+      <EditorialPageHeader
+        kicker={isRtl ? 'عملیات و زنجیره تامین' : 'Operations & Supply Chain'}
+        title={
+          isRtl
+            ? 'برنامه‌ریزی تولید هیبرید، انبار ۷-گانه و تدارکات'
+            : 'Hybrid Production, 7-Warehouse WMS & Procurement'
+        }
+        subtitle={
+          isRtl
+            ? 'کنترل بافر ۱۰۰ بردی MTS/MTO، ایمپورت BOM آلتیوم، خرید بسته‌ای ۱۰۰–۵۰۰ و پیگیری تعمیرات RMA.'
+            : 'Manage 100-board MTS/MTO sub-assembly buffers, Altium CSV BOM revisions, 100–500 pack purchasing, and RMA workflows.'
+        }
+        metaItems={[
+          loading
+            ? isRtl
+              ? 'در حال همگام‌سازی...'
+              : 'Syncing...'
+            : isRtl
+            ? `${openAlerts.length} هشدار خرید بسته باز`
+            : `${openAlerts.length} open pack alerts`,
+          isRtl ? `${data.productionOrders.length} سفارش فعال` : `${data.productionOrders.length} active orders`,
+        ]}
+      />
 
       {/* New Phase 1-8 Modular Views */}
       <Suspense fallback={<OpsTabLoader isRtl={isRtl} />}>
@@ -305,50 +315,24 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
       {/* TAB 1: Hybrid MTS / MTO Production Engine */}
       {activeTab === 'buffer' && canOps && (
         <div className="space-y-6">
-          {/* 100-Board Monthly Buffer Gauges */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {data.kits.map((kit) => {
+          {/* Architectural Hairline 100-Board Monthly Buffer Ledger */}
+          <MetricLedgerStrip
+            columns={4}
+            items={data.kits.map((kit) => {
               const pct = Math.min(
                 100,
                 Math.round((kit.subAssemblyStock / kit.monthlyBufferTarget) * 100)
               );
               const healthy = pct >= 40;
-              return (
-                <div
-                  key={kit.id}
-                  className="p-4 rounded-sm bg-[#0d0f16] border border-white/10 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[#ff7f41]">
-                      {kit.code}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8f7e74]">{kit.bomRevision}</span>
-                  </div>
-                  <div className="text-sm font-bold text-[#fbfbfb]">
-                    {isRtl ? kit.nameFa : kit.nameEn}
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-[#8f7e74]">
-                        {isRtl ? 'بافر نیمه‌ساخته:' : 'Sub-Assembly Buffer:'}
-                      </span>
-                      <span className={healthy ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                        {kit.subAssemblyStock} / {kit.monthlyBufferTarget}
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-[#06070b] rounded-full overflow-hidden border border-white/8">
-                      <div
-                        className={`h-full transition-all ${
-                          healthy ? 'bg-emerald-500' : 'bg-amber-500'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
+              return {
+                label: `${kit.code} · ${isRtl ? kit.nameFa : kit.nameEn}`,
+                value: `${kit.subAssemblyStock} / ${kit.monthlyBufferTarget}`,
+                detail: `${kit.bomRevision} · ${pct}% ${isRtl ? 'پوشش بافر' : 'buffer fill'}`,
+                tone: healthy ? 'positive' : 'warning',
+                progressPct: pct,
+              };
             })}
-          </div>
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Hybrid MTS / MTO Order Scheduler */}
@@ -463,32 +447,31 @@ export const OperationsView: React.FC<OperationsViewProps> = ({
                 </h3>
               </div>
 
-              <div className="space-y-2.5 max-h-[420px] overflow-y-auto">
+              <div className="divide-y divide-white/[0.075] max-h-[420px] overflow-y-auto">
                 {data.productionOrders.map((ord) => (
                   <div
                     key={ord.id}
-                    className="p-3 rounded-sm bg-[#080a0f] border border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[#ff7f41]">{ord.id}</span>
-                        <span className="text-[#fbfbfb] font-semibold">
+                        <span className="font-mono font-semibold text-[#ff7f41]">{ord.id}</span>
+                        <span aria-hidden="true" className="text-white/20">·</span>
+                        <span className="text-[#f5f5f7] font-medium">
                           {isRtl ? ord.kitNameFa : ord.kitNameEn}
                         </span>
-                        <span className="font-mono text-[#c8bcb4]">×{ord.qty}</span>
+                        <span className="font-mono text-[#a1a0ab] tabular-nums">×{ord.qty}</span>
                       </div>
-                      <div className="text-[11px] text-[#8f7e74] mt-0.5">
+                      <div className="text-[11px] text-[#7c7a86] mt-0.5">
                         {ord.clientName} · {ord.status}
                       </div>
                     </div>
                     <span
-                      className={`font-mono text-[10px] font-bold px-2 py-1 rounded-xs shrink-0 self-start sm:self-center ${
-                        ord.mode === 'MTS_BUFFER'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-amber-500/15 text-amber-300'
+                      className={`font-mono text-[11px] font-medium shrink-0 self-start sm:self-center ${
+                        ord.mode === 'MTS_BUFFER' ? 'text-emerald-400' : 'text-amber-400'
                       }`}
                     >
-                      {ord.mode}
+                      {ord.mode === 'MTS_BUFFER' ? 'MTS Buffer' : 'MTO Cascade'}
                     </span>
                   </div>
                 ))}

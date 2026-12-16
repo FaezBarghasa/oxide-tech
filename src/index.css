@@ -344,3 +344,216 @@ a[href^="mailto:"],
     transition: none !important;
   }
 }
+
+/* ============================================================================
+   OXIDE-OS LATE Q4 2026 AWWWARDS WORKSPACE DESIGN SYSTEM
+   Strictly scoped to `.oxide-ws` & `.oxide-auth` — ZERO impact on Index Page.
+   60% Obsidian Graphite (#08080a) · 30% Machined Carbon (#101014) · 10% Copper
+   ============================================================================ */
+.oxide-ws,
+.oxide-auth {
+  --ws-canvas: #070709;
+  --ws-surface: #0e0e12;
+  --ws-surface-raised: #14141a;
+  --ws-well: #09090c;
+  --ws-hairline: rgba(255, 255, 255, 0.075);
+  --ws-hairline-strong: rgba(255, 255, 255, 0.14);
+  --ws-copper: #ff7f41;
+  --ws-copper-deep: #c1552c;
+  --ws-ink-primary: #f5f5f7;
+  --ws-ink-secondary: #a1a0ab;
+  --ws-ink-muted: #6e6d78;
+  background-color: var(--ws-canvas);
+  color: var(--ws-ink-primary);
+}
+
+/* Architectural subtle ambient depth for workspace canvas */
+.oxide-ws-canvas {
+  background-image:
+    radial-gradient(900px 420px at 82% -8%, rgba(255, 127, 65, 0.055), transparent 62%),
+    radial-gradient(700px 380px at 12% 0%, rgba(255, 255, 255, 0.02), transparent 55%);
+}
+
+/* Single-elevation machined carbon panels (no nested drop-shadow stacks) */
+.ws-panel {
+  background-color: var(--ws-surface);
+  border: 1px solid var(--ws-hairline);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.ws-panel-interactive {
+  background-color: var(--ws-surface);
+  border: 1px solid var(--ws-hairline);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  transition:
+    border-color 180ms var(--ease-spring),
+    background-color 180ms var(--ease-spring),
+    transform 180ms var(--ease-spring);
+}
+
+.ws-panel-interactive:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+  background-color: #111116;
+}
+
+.ws-modal {
+  background-color: rgba(14, 14, 18, 0.94);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 32px 80px -20px rgba(0, 0, 0, 0.85);
+}
+
+/* Editorial full-width KPI ledger strip (divided by 1px hairlines, never card soup) */
+.ws-ledger-strip {
+  background-color: var(--ws-surface);
+  border: 1px solid var(--ws-hairline);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+/* Tactile segmented control rail */
+.ws-segmented {
+  background-color: var(--ws-well);
+  border: 1px solid var(--ws-hairline);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+/* Primary anodized copper button */
+.ws-btn-primary {
+  background: linear-gradient(180deg, #d65e2d 0%, #b84a21 100%);
+  border: 1px solid rgba(255, 160, 114, 0.28);
+  color: #ffffff;
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+  transition:
+    filter 150ms var(--ease-spring),
+    transform 140ms var(--ease-spring),
+    border-color 150ms var(--ease-spring);
+}
+
+.ws-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: rgba(255, 160, 114, 0.45);
+}
+
+.ws-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Secondary architectural ghost button */
+.ws-btn-ghost {
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--ws-hairline);
+  color: var(--ws-ink-primary);
+  border-radius: 7px;
+  transition:
+    background-color 150ms var(--ease-spring),
+    border-color 150ms var(--ease-spring),
+    color 150ms var(--ease-spring);
+}
+
+.ws-btn-ghost:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.065);
+  border-color: var(--ws-hairline-strong);
+}
+
+/* Unified precision form controls across all 23 internal modules */
+.oxide-ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.oxide-ws select,
+.oxide-ws textarea,
+.oxide-auth input:not([type="checkbox"]):not([type="radio"]),
+.oxide-auth select,
+.oxide-auth textarea {
+  border-radius: 7px;
+  transition:
+    border-color 160ms var(--ease-spring),
+    background-color 160ms var(--ease-spring),
+    box-shadow 160ms var(--ease-spring);
+}
+
+.oxide-ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.oxide-ws select:focus,
+.oxide-ws textarea:focus,
+.oxide-auth input:not([type="checkbox"]):not([type="radio"]):focus {
+  border-color: rgba(255, 127, 65, 0.65);
+  box-shadow: 0 0 0 3px rgba(255, 127, 65, 0.12);
+}
+
+/* Harmonize legacy navy-tinted sub-module surfaces across all 23 views into Q4-2026 Obsidian Graphite */
+.oxide-ws .bg-\[\#0d0f16\],
+.oxide-ws .bg-\[\#0d1018\] {
+  background-color: #0e0e12;
+  border-color: rgba(255, 255, 255, 0.075);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.038);
+}
+
+.oxide-ws .bg-\[\#080a0f\],
+.oxide-ws .bg-\[\#06070b\] {
+  background-color: #09090c;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.oxide-ws .bg-\[\#121622\],
+.oxide-ws .bg-\[\#121521\],
+.oxide-ws .bg-\[\#141824\] {
+  background-color: #14141a;
+}
+
+/* High-density editorial data tables across all workspace modules */
+.oxide-ws table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.oxide-ws thead th {
+  font-weight: 500;
+  color: #84828f;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+.oxide-ws tbody tr {
+  transition: background-color 140ms var(--ease-spring);
+}
+
+.oxide-ws tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+
+.oxide-ws tbody td {
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
+}
+
+/* Subtle Recharts editorial polish inside workspaces */
+.oxide-ws .recharts-cartesian-grid line {
+  stroke: rgba(255, 255, 255, 0.055);
+}
+
+.oxide-ws .recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: rgba(14, 14, 18, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 8px !important;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-panel-interactive,
+  .ws-btn-primary,
+  .ws-btn-ghost {
+    transition: none !important;
+  }
+}
+

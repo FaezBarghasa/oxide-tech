@@ -146,117 +146,128 @@ export const TimeTrackerBar: React.FC<TimeTrackerBarProps> = ({ lang, refreshSig
   };
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-40 bg-[#0b0d15]/95 backdrop-blur-xl border-t border-[#ff7f41]/35 px-3 sm:px-6 py-2.5 shadow-[0_-8px_32px_rgba(0,0,0,0.6)]">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 text-xs">
-        {activeOwn ? (
-          <>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <span className="font-mono text-base sm:text-lg font-bold text-[#ff7f41] tabular-nums dir-ltr">
-                {formatHms(elapsedSec)}
-              </span>
-              <span className="font-mono text-[10px] px-2 py-0.5 rounded-xs bg-[#c1552c]/25 text-[#ff7f41] shrink-0">
-                {activeOwn.category}
-              </span>
-              <span className="text-[#fbfbfb] font-semibold truncate max-w-[180px] sm:max-w-[320px]">
-                {activeOwn.label}
-              </span>
-            </div>
+    <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none px-0 sm:px-5 sm:pb-3.5">
+      <div
+        className={`pointer-events-auto max-w-5xl mx-auto bg-[#0c0c10]/92 backdrop-blur-xl border-t sm:border sm:rounded-xl px-3.5 sm:px-4 py-2 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.85)] transition-colors ${
+          activeOwn ? 'border-[#ff7f41]/40' : 'border-white/[0.10]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2.5 text-xs">
+          {activeOwn ? (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="font-mono text-sm sm:text-base font-semibold text-[#ff7f41] tabular-nums dir-ltr">
+                  {formatHms(elapsedSec)}
+                </span>
+                <span aria-hidden="true" className="text-white/20 hidden sm:inline">
+                  ·
+                </span>
+                <span className="font-mono text-[11px] text-[#8f8d9a] shrink-0 hidden sm:inline">
+                  {activeOwn.category}
+                </span>
+                <span className="text-[#f5f5f7] font-medium truncate max-w-[140px] sm:max-w-[300px]">
+                  {activeOwn.label}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-2">
-              {activeOwn.category === 'PRODUCTION' && (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-[#8f7e74] hidden sm:inline">
-                    {isRtl ? 'تعداد:' : 'Qty:'}
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={250}
-                    value={completedQty}
-                    onChange={(e) => setCompletedQty(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-16 bg-[#06070b] border border-white/15 rounded-xs px-2 py-1 text-xs font-mono text-white"
-                  />
-                </div>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {activeOwn.category === 'PRODUCTION' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-[#7c7a86] hidden sm:inline">
+                      {isRtl ? 'تعداد:' : 'Qty:'}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={250}
+                      value={completedQty}
+                      onChange={(e) => setCompletedQty(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-14 h-8 bg-[#070709] border border-white/12 px-2 text-xs font-mono text-white tabular-nums"
+                    />
+                  </div>
+                )}
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleStop}
-                className="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold rounded-xs inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span>{isRtl ? 'توقف و ثبت' : 'Stop & Log'}</span>
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-              <Clock className="w-4 h-4 text-[#ff7f41] shrink-0" />
-              <select
-                value={quickCategory}
-                onChange={(e) => setQuickCategory(e.target.value as TimeCategory)}
-                className="bg-[#121622] border border-white/12 rounded-xs px-2 py-1 text-[11px] font-mono text-[#fbfbfb]"
-              >
-                <option value="PRODUCTION">PRODUCTION</option>
-                <option value="R_AND_D">R_AND_D</option>
-                <option value="RMA_REPAIR">RMA_REPAIR</option>
-                <option value="ADMIN">ADMIN</option>
-                <option value="TODO">TODO</option>
-              </select>
-
-              {quickCategory === 'PRODUCTION' ? (
-                <select
-                  value={quickOpCode}
-                  onChange={(e) => setQuickOpCode(e.target.value)}
-                  className="bg-[#121622] border border-white/12 rounded-xs px-2 py-1 text-[11px] text-[#fbfbfb] max-w-[240px]"
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleStop}
+                  className="h-8 px-3.5 bg-red-600/90 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-semibold rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  {OPERATION_RATES.map((op) => (
-                    <option key={op.code} value={op.code}>
-                      {op.code} — {isRtl ? op.labelFa : op.labelEn}
-                    </option>
-                  ))}
+                  <Square className="w-3 h-3 fill-current" />
+                  <span>{isRtl ? 'توقف و ثبت' : 'Stop & Log'}</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <Clock className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
+                <select
+                  value={quickCategory}
+                  onChange={(e) => setQuickCategory(e.target.value as TimeCategory)}
+                  className="h-8 bg-[#121217] border border-white/[0.09] px-2 text-[11px] font-mono text-[#e5e4ec] shrink-0"
+                >
+                  <option value="PRODUCTION">PRODUCTION</option>
+                  <option value="R_AND_D">R_AND_D</option>
+                  <option value="RMA_REPAIR">RMA_REPAIR</option>
+                  <option value="ADMIN">ADMIN</option>
+                  <option value="TODO">TODO</option>
                 </select>
-              ) : (
-                <input
-                  type="text"
-                  value={quickLabel}
-                  onChange={(e) => setQuickLabel(e.target.value)}
-                  placeholder={isRtl ? 'شرح فعالیت...' : 'What are you working on?'}
-                  className="flex-1 min-w-[140px] max-w-[260px] bg-[#06070b] border border-white/12 rounded-xs px-2.5 py-1 text-xs text-white"
-                />
-              )}
 
-              {lastEarnedToast && (
-                <span className="text-emerald-400 font-mono text-[11px] inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {lastEarnedToast}
-                </span>
-              )}
-            </div>
+                {quickCategory === 'PRODUCTION' ? (
+                  <select
+                    value={quickOpCode}
+                    onChange={(e) => setQuickOpCode(e.target.value)}
+                    className="h-8 bg-[#121217] border border-white/[0.09] px-2.5 text-[11px] text-[#e5e4ec] max-w-[220px] truncate"
+                  >
+                    {OPERATION_RATES.map((op) => (
+                      <option key={op.code} value={op.code}>
+                        {op.code} — {isRtl ? op.labelFa : op.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={quickLabel}
+                    onChange={(e) => setQuickLabel(e.target.value)}
+                    placeholder={isRtl ? 'شرح فعالیت...' : 'What are you working on?'}
+                    className="h-8 flex-1 min-w-[120px] max-w-[260px] bg-[#070709] border border-white/[0.09] px-2.5 text-xs text-white placeholder-[#5e5d68]"
+                  />
+                )}
 
-            <div className="flex items-center gap-3">
-              {activePresence.length > 0 && (
-                <span className="hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-xs">
-                  <Users className="w-3.5 h-3.5" />
-                  {activePresence.length} {isRtl ? 'نفر فعال' : 'LIVE NOW'}
-                </span>
-              )}
+                {lastEarnedToast && (
+                  <span className="text-emerald-400 font-mono text-[11px] inline-flex items-center gap-1 truncate">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{lastEarnedToast}</span>
+                  </span>
+                )}
+              </div>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleStart}
-                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xs inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isRtl ? 'شروع تایمر' : 'Start Timer'}</span>
-              </button>
-            </div>
-          </>
-        )}
+              <div className="flex items-center gap-3 shrink-0">
+                {activePresence.length > 0 && (
+                  <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-[#9694a2] font-mono tabular-nums">
+                    <Users className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>
+                      {activePresence.length} {isRtl ? 'نفر فعال' : 'active'}
+                    </span>
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleStart}
+                  className="ws-btn-primary h-8 px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>{isRtl ? 'شروع تایمر' : 'Start Timer'}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

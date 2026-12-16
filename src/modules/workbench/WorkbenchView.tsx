@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { OPERATION_RATES, formatMoney } from '../../../packages/shared/oxideMath';
 import { TestJigBridgeCard } from './TestJigBridgeCard';
+import { EditorialPageHeader, MetricLedgerStrip } from '../layout/WorkspacePrimitives';
 import type {
   QualityStrikeRecord,
   WorkOrderRecord,
@@ -332,49 +333,52 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
   }
 
   return (
-    <div className="space-y-6 pb-20">
-      {/* Strict Role Isolation Notice + Unified Shop-Floor Mode Switcher */}
-      <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#38bdf8]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-[#c8bcb4]">
-          <Lock className="w-4 h-4 text-[#38bdf8] shrink-0" />
-          <span>
-            {isRtl
-              ? `ایستگاه کارگاه ${currentUser?.fullNameFa}: دسترسی کاملاً ایزوله از قیمت‌گذاری CRC، فهرست مشتریان OEM و اسناد مالی.`
-              : `Workbench Isolation (${currentUser?.fullNameEn}): Strictly locked out of CRC pricing, customer lists, and financial ledgers.`}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center p-0.5 rounded-xs bg-[#06070b] border border-white/10">
+    <div className="space-y-7 pb-16">
+      <EditorialPageHeader
+        kicker={isRtl ? 'ایستگاه کارگاه و کنترل کیفیت' : 'Shop-Floor Workbench'}
+        title={
+          isRtl
+            ? `میز کار اختصاصی ${currentUser?.fullNameFa || 'اپراتور'}`
+            : `Assembly & QC Station — ${currentUser?.fullNameEn || 'Operator'}`
+        }
+        subtitle={
+          isRtl
+            ? 'ثبت دقیق کارمزد مونتاژ، همگام‌سازی آفلاین تایمر، تریاژ پس از تست و مسیریابی ۵-مرحله‌ای MES.'
+            : 'Piecework chronometer, offline PWA sync queue, 3-strike post-test QC triage, and 5-stage MES routing.'
+        }
+        metaItems={[
+          isKarenOrLead ? 'WS-BOARD-SOLDER · WS-FINAL-TEST' : 'WS-PICK-PLACE · WS-SENSOR-PREP',
+          isOnline ? (isRtl ? 'متصل' : 'Online') : isRtl ? 'آفلاین' : 'Offline',
+        ]}
+        actions={
+          <div className="ws-segmented inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setFloorMode('bench')}
-              className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`h-8 px-3 rounded-md text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                 floorMode === 'bench'
-                  ? 'bg-[#c1552c] text-white'
-                  : 'text-[#9e9aa6] hover:text-white'
+                  ? 'bg-[#c1552c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                  : 'text-[#9694a2] hover:text-[#f5f5f7]'
               }`}
             >
-              <Wrench className="w-3 h-3" />
-              <span>{isRtl ? 'تایمر کارمزدی و تریاژ QC' : 'Piecework & QC Bench'}</span>
+              <Wrench className="w-3.5 h-3.5" />
+              <span>{isRtl ? 'تایمر و تریاژ QC' : 'Piecework & QC'}</span>
             </button>
             <button
               type="button"
               onClick={() => setFloorMode('mes')}
-              className={`px-2.5 py-1 rounded-xs text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`h-8 px-3 rounded-md text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                 floorMode === 'mes'
-                  ? 'bg-[#c1552c] text-white'
-                  : 'text-[#9e9aa6] hover:text-white'
+                  ? 'bg-[#c1552c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                  : 'text-[#9694a2] hover:text-[#f5f5f7]'
               }`}
             >
-              <Factory className="w-3 h-3" />
-              <span>{isRtl ? 'مسیریابی ۵-مرحله‌ای MES و Andon' : '5-Stage MES & Andon'}</span>
+              <Factory className="w-3.5 h-3.5" />
+              <span>{isRtl ? 'مسیریابی MES' : '5-Stage MES'}</span>
             </button>
           </div>
-          <span className="font-mono text-[11px] text-[#38bdf8] hidden sm:inline">
-            {isKarenOrLead ? 'WS-BOARD-SOLDER · WS-FINAL-TEST' : 'WS-PICK-PLACE · WS-SENSOR-PREP'}
-          </span>
-        </div>
-      </div>
+        }
+      />
 
       {floorMode === 'mes' ? (
         <Suspense fallback={<WorkbenchLazyFallback isRtl={isRtl} />}>
@@ -382,58 +386,57 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
         </Suspense>
       ) : (
         <>
-
-      {/* KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10">
-          <div className="text-[11px] text-[#8f7e74]">
-            {isRtl ? 'تولید تاییدشده کارمزدی (تعداد برد)' : 'Piecework Output (Completed Units)'}
-          </div>
-          <div className="font-mono text-2xl font-bold text-[#fbfbfb] mt-1 tabular-nums">
-            {data.metric.pieceworkUnits}
-          </div>
-        </div>
-        <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10">
-          <div className="text-[11px] text-[#8f7e74]">
-            {isRtl ? 'شاخص کیفیت ۳-اخطاره (اخطار ۱ تا ۳ آموزشی)' : '3-Strike Quality Standing (1–3 Warning)'}
-          </div>
-          <div
-            className={`font-mono text-2xl font-bold mt-1 tabular-nums ${
-              data.metric.strikes === 0
-                ? 'text-emerald-400'
-                : data.metric.strikes <= 3
-                ? 'text-amber-400'
-                : 'text-red-400'
-            }`}
-          >
-            {data.metric.strikes} / 3
-          </div>
-        </div>
-        <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10">
-          <div className="text-[11px] text-[#8f7e74]">
-            {isRtl ? 'صف همگام‌سازی آفلاین تایمر' : 'Background Sync Timer Queue'}
-          </div>
-          <div className="flex items-center justify-between mt-1">
-            <span
-              className={`font-mono text-xl font-bold tabular-nums ${
-                pendingTimerCount > 0 ? 'text-amber-400' : 'text-emerald-400'
-              }`}
-            >
-              {pendingTimerCount} {isRtl ? 'در صف' : 'queued'}
-            </span>
-            {pendingTimerCount > 0 && isOnline && (
-              <button
-                type="button"
-                onClick={handleManualSync}
-                className="px-2.5 py-1 bg-[#c1552c] text-white text-[11px] font-semibold rounded-xs inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>{isRtl ? 'ارسال' : 'Sync'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+          {/* Architectural Hairline KPI Ledger */}
+          <MetricLedgerStrip
+            columns={3}
+            items={[
+              {
+                label: isRtl ? 'تولید تاییدشده کارمزدی' : 'Piecework Output (Completed Units)',
+                value: `${data.metric.pieceworkUnits}`,
+                detail: isRtl ? 'برد ثبت‌شده در سیستم' : 'verified boards logged',
+                tone: 'default',
+              },
+              {
+                label: isRtl ? 'شاخص کیفیت ۳-اخطاره' : '3-Strike Quality Standing',
+                value: `${data.metric.strikes} / 3`,
+                detail: isRtl ? 'اخطار ۱ تا ۳ صرفاً آموزشی' : 'strikes 1–3 training warnings',
+                tone:
+                  data.metric.strikes === 0
+                    ? 'positive'
+                    : data.metric.strikes <= 3
+                    ? 'warning'
+                    : 'danger',
+              },
+              {
+                label: isRtl ? 'صف همگام‌سازی آفلاین تایمر' : 'Background Sync Timer Queue',
+                value: (
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {pendingTimerCount} {isRtl ? 'در صف' : 'queued'}
+                    </span>
+                    {pendingTimerCount > 0 && isOnline && (
+                      <button
+                        type="button"
+                        onClick={handleManualSync}
+                        className="ws-btn-primary h-7 px-2.5 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>{isRtl ? 'ارسال' : 'Sync'}</span>
+                      </button>
+                    )}
+                  </div>
+                ),
+                detail: isOnline
+                  ? isRtl
+                    ? 'همگام‌سازی خودکار فعال'
+                    : 'auto-sync connected'
+                  : isRtl
+                  ? 'ذخیره محلی در مرورگر'
+                  : 'storing locally in browser',
+                tone: pendingTimerCount > 0 ? 'warning' : 'positive',
+              },
+            ]}
+          />
 
       {/* Main Workshop Timer Panel & Work Orders Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -488,14 +491,14 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             </div>
           </div>
 
-          {/* Digital Stopwatch Display */}
-          <div className="py-4 px-4 rounded-sm bg-[#06070b] border border-white/10 text-center">
-            <div className="font-mono text-4xl font-bold tracking-wider text-[#ff7f41] tabular-nums dir-ltr">
+          {/* Anodized Precision Chronometer Readout */}
+          <div className="py-6 px-5 rounded-lg bg-[#060608] border border-white/[0.09] shadow-[inset_0_2px_12px_rgba(0,0,0,0.75)] text-center space-y-1.5">
+            <div className="font-mono text-4xl sm:text-[2.75rem] font-semibold tracking-wider text-[#ff7f41] tabular-nums dir-ltr leading-none">
               {formatDuration(elapsedSec)}
             </div>
-            <div className="text-[11px] text-emerald-400 font-mono mt-1">
-              {isRtl ? 'دستمزد تخمینی این دسته:' : 'Estimated Batch Piecework:'}{' '}
-              {formatMoney(activeOp.rateIrr * unitsInput, 'TOMAN')} ({unitsInput}×)
+            <div className="text-xs text-emerald-400/90 font-mono tabular-nums">
+              {isRtl ? 'دستمزد تخمینی:' : 'Estimated piecework:'}{' '}
+              {formatMoney(activeOp.rateIrr * unitsInput, 'TOMAN')} · {unitsInput}×
             </div>
           </div>
 

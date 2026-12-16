@@ -39,6 +39,8 @@ import { useAuth } from '../../context/AuthContext';
 import { getRouteForRole } from '../../lib/rbac';
 import { downloadCsvFile } from '../../lib/datasheet';
 import { formatMoney } from '../../../packages/shared/oxideMath';
+import { EditorialPageHeader, MetricLedgerStrip } from '../layout/WorkspacePrimitives';
+import executiveCommandImg from '../../assets/images/executive_command_visual_1797423052763.jpg';
 
 const UserManagementView = lazy(() => import('../../components/portal/UserManagementView'));
 const RoleMatrixView = lazy(() => import('../../components/portal/RoleMatrixView'));
@@ -324,42 +326,55 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
   const pendingProposals = data.priceProposals.filter((p) => p.status === 'pending');
 
   return (
-    <div className="space-y-6 pb-20">
-      {/* Executive Header Strip */}
-      <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#ff7f41]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-[#fbfbfb]">
-          <ShieldCheck className="w-4 h-4 text-[#ff7f41] shrink-0" />
-          <span className="font-semibold">
-            {isRtl
-              ? 'مرکز فرماندهی اجرایی فاتح برق‌آسا — هوش تجاری ۶-بُعدی، CRC +۱۵٪ و حسابرسی'
-              : 'Fateh Executive Command Center — 6-View Visual BI Suite, CRC +15% & Audit Trail'}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportBiCsv}
-            className="px-2.5 py-1 bg-[#141824] hover:bg-[#1e2436] border border-white/15 text-[#fbfbfb] font-mono text-[11px] rounded-xs inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-[#ff7f41]" />
-            <span>CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-2.5 py-1 bg-[#141824] hover:bg-[#1e2436] border border-white/15 text-[#fbfbfb] font-mono text-[11px] rounded-xs inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{isRtl ? 'چاپ گزارش' : 'Print PDF'}</span>
-          </button>
-          <span className="font-mono text-[11px] text-[#ff7f41] hidden sm:inline">
-            {loading ? 'LOADING...' : `${pendingProposals.length} CRC PENDING`}
-          </span>
-        </div>
-      </div>
+    <div className="space-y-7 pb-16">
+      <EditorialPageHeader
+        kicker={isRtl ? 'مرکز فرماندهی اجرایی' : 'Executive Intelligence'}
+        title={
+          isRtl
+            ? 'هوش تجاری ۶-بُعدی، کنترل تورم و تله‌متری زنده'
+            : 'Executive BI, Inflation Lab & Live Telemetry'
+        }
+        subtitle={
+          isRtl
+            ? 'پایش لحظه‌ای سود خالص دوبل، سلامت بافر ۱۰۰ بردی، قیمت‌گذاری CRC +۱۵٪ و ممیزی امنیتی.'
+            : 'Real-time double-entry profit, 100-board buffer coverage, CRC +15% inflation pricing proposals, and security audit.'
+        }
+        metaItems={[
+          loading
+            ? isRtl
+              ? 'در حال همگام‌سازی...'
+              : 'Syncing...'
+            : isRtl
+            ? `${pendingProposals.length} پیشنهاد قیمت در انتظار`
+            : `${pendingProposals.length} pending CRC proposals`,
+          isRtl ? `${data.kits.length} کیت فعال` : `${data.kits.length} active kits`,
+        ]}
+        visualSrc={executiveCommandImg}
+        visualAlt={isRtl ? 'ابزار دقیق و برد صنعتی اکسایدتک' : 'Precision anodized industrial hardware & instrumentation'}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleExportBiCsv}
+              className="ws-btn-ghost h-9 px-3.5 text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-[#ff7f41]" />
+              <span>{isRtl ? 'خروجی CSV' : 'Export CSV'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="ws-btn-ghost h-9 px-3.5 text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isRtl ? 'چاپ گزارش' : 'Print Report'}</span>
+            </button>
+          </>
+        }
+      />
 
       {actionNotice && (
-        <div className="p-3 rounded-sm bg-emerald-500/12 border border-emerald-500/35 text-emerald-300 text-xs">
+        <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
           {actionNotice}
         </div>
       )}
@@ -367,91 +382,60 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
       {/* TAB 1: Phase 9 — 6-View Executive Visual BI Suite */}
       {activeTab === 'analytics' && (
         <div className="space-y-6">
-          {/* Top Mobile-First KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-sm bg-[#0d0f16] border border-emerald-500/30 space-y-1">
-              <div className="text-[11px] text-[#8f7e74]">
-                {isRtl ? 'سود خالص تراز (حسابداری دوبل)' : 'Net Operating Profit (GL)'}
-              </div>
-              <div className="font-mono text-2xl font-bold text-emerald-400 tabular-nums">
-                {formatMoney(bi?.accounting.statements.netProfitIrr ?? 0, 'TOMAN')}
-              </div>
-              <div className="font-mono text-[10px] text-[#8f7e74]">
-                Rev: {formatMoney(bi?.accounting.statements.totalRevenueIrr ?? 0, 'TOMAN')}
-              </div>
-            </div>
+          {/* Architectural Full-Width Hairline KPI Ledger */}
+          <MetricLedgerStrip
+            columns={4}
+            items={[
+              {
+                label: isRtl ? 'سود خالص تراز (حسابداری دوبل)' : 'Net Operating Profit (GL)',
+                value: formatMoney(bi?.accounting.statements.netProfitIrr ?? 0, 'TOMAN'),
+                detail: `${isRtl ? 'درآمد کل' : 'Revenue'}: ${formatMoney(bi?.accounting.statements.totalRevenueIrr ?? 0, 'TOMAN')}`,
+                tone: 'positive',
+              },
+              {
+                label: isRtl ? 'سلامت بافر ۱۰۰ بردی در برابر تقاضای VIP' : '100-Board Buffer vs VIP Demand',
+                value: `${bufferHealthPct}%`,
+                detail: `${totalBufferStock}/${totalBufferTarget} pcs · ${totalVipDemand} ord`,
+                tone: 'accent',
+                progressPct: bufferHealthPct,
+              },
+              {
+                label: isRtl ? 'خالص درآمد تعمیرات RMA' : 'Net Paid RMA Profit',
+                value: `${netRmaProfit.toLocaleString()} T`,
+                detail: `+${totalRmaRevenue.toLocaleString()} / -${totalRmaRework.toLocaleString()} T`,
+                tone: netRmaProfit >= 0 ? 'positive' : 'danger',
+              },
+              {
+                label: isRtl ? 'زیان ضایعات ماه جاری' : 'Current Month Scrap Loss',
+                value: `${(data.scrapMetrics[data.scrapMetrics.length - 1]?.scrapValueToman ?? 0).toLocaleString()} T`,
+                detail: `${(data.scrapMetrics[data.scrapMetrics.length - 1]?.scrapValueIrr ?? 0).toLocaleString()} IRR`,
+                tone: 'warning',
+              },
+            ]}
+          />
 
-            <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10 space-y-2">
-              <div className="text-[11px] text-[#8f7e74]">
-                {isRtl ? 'سلامت بافر ۱۰۰ بردی در برابر تقاضای VIP' : '100-Board Buffer Health vs VIP Demand'}
-              </div>
-              <div className="flex items-baseline justify-between">
-                <span className="font-mono text-2xl font-bold text-[#ff7f41] tabular-nums">
-                  {bufferHealthPct}%
-                </span>
-                <span className="font-mono text-xs text-[#c8bcb4]">
-                  {totalBufferStock}/{totalBufferTarget} vs {totalVipDemand} ord
-                </span>
-              </div>
-              <div className="w-full h-2 bg-[#06070b] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#c1552c] to-emerald-400"
-                  style={{ width: `${Math.min(100, bufferHealthPct)}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-sm bg-[#0d0f16] border border-white/10 space-y-1">
-              <div className="text-[11px] text-[#8f7e74]">
-                {isRtl ? 'خالص درآمد تعمیرات RMA' : 'Net Paid RMA Profit'}
-              </div>
-              <div
-                className={`font-mono text-2xl font-bold tabular-nums ${
-                  netRmaProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
-                }`}
-              >
-                {netRmaProfit.toLocaleString()} T
-              </div>
-              <div className="font-mono text-[11px] text-[#8f7e74]">
-                +{totalRmaRevenue.toLocaleString()} / -{totalRmaRework.toLocaleString()} T
-              </div>
-            </div>
-
-            <div className="p-4 rounded-sm bg-[#0d0f16] border border-[#ff7f41]/30 space-y-1">
-              <div className="text-[11px] text-[#8f7e74]">
-                {isRtl ? 'زیان ضایعات ماه جاری' : 'Current Month Scrap Loss'}
-              </div>
-              <div className="font-mono text-2xl font-bold text-amber-400 tabular-nums">
-                {(data.scrapMetrics[data.scrapMetrics.length - 1]?.scrapValueToman ?? 0).toLocaleString()} T
-              </div>
-              <div className="font-mono text-[10px] text-[#8f7e74]">
-                {(data.scrapMetrics[data.scrapMetrics.length - 1]?.scrapValueIrr ?? 0).toLocaleString()} IRR
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive BI & Live Hardware Telemetry Selector */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {/* Tactile Segmented BI & Live Hardware Telemetry Selector */}
+          <div className="ws-segmented flex items-center gap-1 overflow-x-auto">
             {(
               [
-                { id: 'pulse', fa: '۱. نبض مالی، توان و دما', en: '1. Pulse & Live Telemetry' },
-                { id: 'telemetry', fa: '۲. مانیتورینگ زنده توان و حرارت', en: '2. Live Power & Thermal' },
-                { id: 'inflation', fa: '۳. آزمایشگاه تورم ۱۴۰۰–۱۴۰۵', en: '3. 1400–1405 Inflation Lab' },
-                { id: 'pareto', fa: '۴. پارتو ضایعات و کیفیت', en: '4. Scrap & Defect Pareto' },
-                { id: 'oem', fa: '۵. سودآوری مشتریان OEM', en: '5. OEM Profitability' },
-                { id: 'team', fa: '۶. کارگاه و ۳-اخطاره', en: '6. Workshop & 3-Strike' },
-                { id: 'runway', fa: '۷. نقشه حرارتی انبار', en: '7. Runway Heatmap' },
-                { id: 'custom', fa: '۸. استودیو نمودار و پلات دلخواه ادمین', en: '8. Admin Custom Plot Studio' },
+                { id: 'pulse', fa: '۰۱. نبض مالی و تله‌متری', en: '01. Pulse & Telemetry' },
+                { id: 'telemetry', fa: '۰۲. مانیتور توان و دما', en: '02. Power & Thermal' },
+                { id: 'inflation', fa: '۰۳. آزمایشگاه تورم ۱۴۰۵', en: '03. Inflation Lab' },
+                { id: 'pareto', fa: '۰۴. پارتو کیفیت', en: '04. Defect Pareto' },
+                { id: 'oem', fa: '۰۵. سودآوری OEM', en: '05. OEM Scorecard' },
+                { id: 'team', fa: '۰۶. کارگاه و ۳-اخطاره', en: '06. Workshop QC' },
+                { id: 'runway', fa: '۰۷. نقشه انبار', en: '07. Runway Map' },
+                { id: 'custom', fa: '۰۸. استودیو نمودار', en: '08. Plot Studio' },
               ] as const
             ).map((v) => (
               <button
                 key={v.id}
                 type="button"
                 onClick={() => setBiSubView(v.id)}
-                className={`px-3 py-1.5 rounded-xs text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   biSubView === v.id
-                    ? 'bg-[#c1552c] text-white'
-                    : 'bg-[#121622] text-[#c8bcb4] hover:text-white border border-white/8'
+                    ? 'bg-[#c1552c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                    : 'text-[#9694a2] hover:text-[#f5f5f7] hover:bg-white/[0.04]'
                 }`}
               >
                 {isRtl ? v.fa : v.en}

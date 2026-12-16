@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Package,
   Lock,
-  Sparkles,
   Sliders,
   Trash2,
   RotateCcw,
@@ -15,6 +14,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
 import { formatMoney } from '../../../packages/shared/oxideMath';
+import { EditorialPageHeader } from '../layout/WorkspacePrimitives';
+import vipOemBannerImg from '../../assets/images/vip_oem_banner_1797423051272.jpg';
 import type {
   IndustrialKit,
   ProductionOrderRecord,
@@ -51,32 +52,32 @@ const CLEAN_CLIENT_STATUS: Record<string, { fa: string; en: string; color: strin
   AWAITING_DEPOSIT: {
     fa: 'در انتظار پیش‌پرداخت ۵۰٪ (مهلت ۵ روز)',
     en: 'Awaiting 50% Deposit (5-Day SLA)',
-    color: 'bg-amber-500/15 text-amber-300',
+    color: 'text-amber-400',
   },
   IN_PRODUCTION: {
     fa: 'در حال تولید و تست کنترل کیفیت',
     en: 'In Production & Calibration',
-    color: 'bg-[#38bdf8]/15 text-[#38bdf8]',
+    color: 'text-[#ff7f41]',
   },
   DELIVERY_HOLD: {
     fa: 'آماده تحویل — در انتظار تسویه مانده (مهلت ۱۰ روز)',
     en: 'Ready for Dispatch — Awaiting Final Balance (10-Day Hold)',
-    color: 'bg-red-500/15 text-red-300',
+    color: 'text-red-400',
   },
   SHIPPED: {
     fa: 'تسویه کامل و ارسال‌شده',
     en: 'Paid in Full & Dispatched',
-    color: 'bg-emerald-500/15 text-emerald-300',
+    color: 'text-emerald-400',
   },
   CANCELLED_UNPAID: {
     fa: 'لغوشده به دلیل عدم واریز پیش‌پرداخت',
     en: 'Cancelled (Deposit SLA Expired)',
-    color: 'bg-white/10 text-[#8f7e74]',
+    color: 'text-[#7c7a86]',
   },
   CONVERTED_STORE_CREDIT: {
     fa: 'پیش‌پرداخت به اعتبار فروشگاه تبدیل شد',
     en: 'Deposit Converted to Open Store Credit',
-    color: 'bg-purple-500/15 text-purple-300',
+    color: 'text-[#d4d2dd]',
   },
 };
 
@@ -245,21 +246,30 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      <div className="p-3.5 rounded-sm bg-[#0d1018] border border-[#c1552c]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-[#c8bcb4]">
-          <Sparkles className="w-4 h-4 text-[#ff7f41] shrink-0" />
-          <span>
-            {isRtl
-              ? `پرتال اختصاصی مشتریان VIP OEM (${currentUser?.fullNameFa}): پیکربندی واریانت‌های سخت‌افزاری (Option B)، قیمت نهایی بدون ارزش‌افزوده (Non-VAT) و پیگیری تحویل.`
-              : `VIP OEM Portal (${currentUser?.fullNameEn}): Option B hardware variant configurator, Fateh-approved Non-VAT pricing & clean delivery tracking.`}
-          </span>
-        </div>
-        <span className="font-mono text-[11px] text-[#ff7f41]">/vip-portal · NON-VAT B2B</span>
-      </div>
+    <div className="space-y-7 pb-12">
+      <EditorialPageHeader
+        kicker={isRtl ? 'پرتال اختصاصی شرکای OEM' : 'VIP OEM Hardware Atelier'}
+        title={
+          isRtl
+            ? `خوش آمدید، ${currentUser?.fullNameFa || 'شریک صنعتی'}`
+            : `Direct OEM Procurement — ${currentUser?.fullNameEn || 'Partner'}`
+        }
+        subtitle={
+          isRtl
+            ? 'پیکربندی دقیق واریانت‌های سخت‌افزاری (Option B)، قیمت‌گذاری مستقیم کارخانه بدون ارزش‌افزوده (۰٪) و رهگیری شفاف تحویل.'
+            : 'Configure Option-B hardware variants directly against ready sub-assembly buffers with factory Non-VAT (0%) pricing and live SLA dispatch tracking.'
+        }
+        metaItems={[
+          isRtl ? `${data.catalog.length} کیت آماده` : `${data.catalog.length} industrial kits`,
+          isRtl ? `${cartItems.length} قلم در سبد` : `${cartItems.length} in cart`,
+          isRtl ? 'معاف از ارزش‌افزوده ۰٪' : 'Non-VAT 0%',
+        ]}
+        visualSrc={vipOemBannerImg}
+        visualAlt={isRtl ? 'کیت‌های صنعتی اکسایدتک' : 'Oxide Tech precision industrial controller kits'}
+      />
 
       {orderBanner && (
-        <div className="p-3.5 rounded-sm bg-emerald-500/12 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+        <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{orderBanner}</span>
         </div>
@@ -267,7 +277,7 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
 
       {/* TAB 1: VIP Custom Hardware Kit Catalog with Option B Variant Configurator */}
       {activeTab === 'catalog' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {data.catalog.map((kit) => {
             const qty = orderQtyMap[kit.id] ?? 10;
             const custom = Boolean(customMap[kit.id]);
@@ -275,46 +285,56 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
             return (
               <div
                 key={kit.id}
-                className="p-5 rounded-sm bg-[#0d0f16] border border-white/10 hover:border-[#ff7f41]/40 transition-colors flex flex-col justify-between gap-4"
+                className="ws-panel-interactive p-6 flex flex-col justify-between gap-6"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-[#ff7f41]">{kit.code}</span>
-                    <span className="font-mono text-[11px] text-[#8f7e74]">
-                      {kit.category} · {kit.bomRevision}
-                    </span>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-[#8f8d9a] font-mono">
+                      <span className="text-[#ff7f41] font-medium">{kit.code}</span>
+                      <span aria-hidden="true" className="text-white/20">·</span>
+                      <span>{kit.category}</span>
+                      <span aria-hidden="true" className="text-white/20">·</span>
+                      <span>{kit.bomRevision}</span>
+                    </div>
                   </div>
-                  <h3 className="font-display text-lg font-bold text-[#fbfbfb]">
-                    {isRtl ? kit.nameFa : kit.nameEn}
-                  </h3>
-                  <div className="flex items-center justify-between pt-2 text-xs">
-                    <span className="text-[#8f7e74]">
-                      {isRtl ? 'آماده تحویل فوری از بافر:' : 'Immediate Ready Buffer:'}{' '}
-                      <strong className="font-mono text-emerald-400">
-                        {kit.subAssemblyStock} pcs
-                      </strong>
-                    </span>
-                    <span className="font-mono text-base font-bold text-[#fbfbfb]">
-                      {kit.approvedPriceToman.toLocaleString()} T
+
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="font-display text-lg font-semibold text-[#f5f5f7] leading-snug">
+                      {isRtl ? kit.nameFa : kit.nameEn}
+                    </h3>
+                    <div className="text-end shrink-0">
+                      <div className="font-mono text-lg font-semibold text-[#f5f5f7] tabular-nums">
+                        {kit.approvedPriceToman.toLocaleString()} T
+                      </div>
+                      <div className="text-[11px] text-[#7c7a86]">
+                        {isRtl ? 'فی واحد (بدون مالیات)' : 'per unit · 0% VAT'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-[#8f8d9a] pt-1">
+                    <span>{isRtl ? 'بافر آماده تحویل فوری:' : 'Immediate ready buffer:'}</span>
+                    <span className="font-mono font-medium text-emerald-400 tabular-nums">
+                      {kit.subAssemblyStock} pcs
                     </span>
                   </div>
                 </div>
 
                 {canOrder ? (
-                  <div className="pt-3 border-t border-white/8 space-y-3">
-                    {/* Option B Variant Configurator */}
-                    <div className="p-3 rounded-xs bg-[#080a0f] border border-white/8 space-y-2">
-                      <div className="text-[10px] font-mono text-[#ff7f41] flex items-center gap-1">
-                        <Sliders className="w-3 h-3" />
-                        <span>{isRtl ? 'پیکربندی واریانت (Option B):' : 'Option B Kit Variant:'}</span>
+                  <div className="pt-5 border-t border-white/[0.075] space-y-4">
+                    {/* Option B Variant Configurator (Clean Inline Surface, Zero Nested Card Clutter) */}
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-medium text-[#a1a0ab] flex items-center gap-2">
+                        <Sliders className="w-3.5 h-3.5 text-[#ff7f41]" />
+                        <span>{isRtl ? 'پیکربندی سخت‌افزاری (Option B)' : 'Option B Hardware Configuration'}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                         <select
                           value={v.orientation}
                           onChange={(e) =>
                             updateVariant(kit.id, 'orientation', e.target.value as VariantOptions['orientation'])
                           }
-                          className="bg-[#121622] border border-white/10 rounded-xs px-2 py-1 text-[#fbfbfb]"
+                          className="h-9 bg-[#09090c] border border-white/[0.09] px-2.5 text-[#f5f5f7]"
                         >
                           <option value="Horizontal">Horizontal Display</option>
                           <option value="Vertical">Vertical Display</option>
@@ -324,7 +344,7 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
                           onChange={(e) =>
                             updateVariant(kit.id, 'sensor', e.target.value as VariantOptions['sensor'])
                           }
-                          className="bg-[#121622] border border-white/10 rounded-xs px-2 py-1 text-[#fbfbfb]"
+                          className="h-9 bg-[#09090c] border border-white/[0.09] px-2.5 text-[#f5f5f7]"
                         >
                           <option value="1S NTC 75cm">1S NTC 75cm</option>
                           <option value="2S Dual NTC 120cm">2S Dual NTC 120cm</option>
@@ -335,7 +355,7 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
                           onChange={(e) =>
                             updateVariant(kit.id, 'powerStage', e.target.value as VariantOptions['powerStage'])
                           }
-                          className="bg-[#121622] border border-white/10 rounded-xs px-2 py-1 text-[#fbfbfb]"
+                          className="h-9 bg-[#09090c] border border-white/[0.09] px-2.5 text-[#f5f5f7]"
                         >
                           <option value="BT139-600E Triac">BT139-600E Triac</option>
                           <option value="BTA16-600B Heavy Triac">BTA16-600B Heavy Triac</option>
@@ -345,7 +365,7 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
                           onChange={(e) =>
                             updateVariant(kit.id, 'standoffs', e.target.value as VariantOptions['standoffs'])
                           }
-                          className="bg-[#121622] border border-white/10 rounded-xs px-2 py-1 text-[#fbfbfb]"
+                          className="h-9 bg-[#09090c] border border-white/[0.09] px-2.5 text-[#f5f5f7]"
                         >
                           <option value="10mm Brass Standoffs">10mm Brass Standoffs</option>
                           <option value="15mm Insulated Nylon">15mm Insulated Nylon</option>
@@ -353,58 +373,64 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        value={qty}
-                        onChange={(e) =>
-                          setOrderQtyMap((prev) => ({
-                            ...prev,
-                            [kit.id]: Math.max(1, Number(e.target.value) || 1),
-                          }))
-                        }
-                        className="w-24 bg-[#06070b] border border-white/15 rounded-sm px-3 py-2 text-xs font-mono text-white"
-                      />
-                      <label className="flex items-center gap-1.5 text-xs text-[#c8bcb4] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={custom}
-                          onChange={(e) =>
-                            setCustomMap((prev) => ({ ...prev, [kit.id]: e.target.checked }))
-                          }
-                          className="accent-[#c1552c]"
-                        />
-                        <span>{isRtl ? 'سفارشی‌سازی PCB' : 'Custom PCB'}</span>
-                      </label>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-[#8f8d9a]">{isRtl ? 'تعداد:' : 'Qty:'}</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={200}
+                            value={qty}
+                            onChange={(e) =>
+                              setOrderQtyMap((prev) => ({
+                                ...prev,
+                                [kit.id]: Math.max(1, Number(e.target.value) || 1),
+                              }))
+                            }
+                            className="w-20 h-9 bg-[#09090c] border border-white/12 px-2.5 text-xs font-mono text-white tabular-nums"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-[#b8b6c2] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={custom}
+                            onChange={(e) =>
+                              setCustomMap((prev) => ({ ...prev, [kit.id]: e.target.checked }))
+                            }
+                            className="accent-[#c1552c]"
+                          />
+                          <span>{isRtl ? 'سفارشی‌سازی PCB' : 'Custom PCB'}</span>
+                        </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => void handleAddToCart(kit)}
-                        className="py-2.5 bg-[#121622] hover:bg-[#1b2234] border border-[#ff7f41]/45 text-[#ff7f41] text-xs font-bold rounded-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                        className="ws-btn-ghost h-10 px-4 text-xs font-medium text-[#f5f5f7] inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                       >
-                        <ShoppingCart className="w-4 h-4" />
+                        <ShoppingCart className="w-3.5 h-3.5 text-[#ff7f41]" />
                         <span>{isRtl ? 'افزودن به سبد خرید' : 'Add to Cart'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handlePlaceOrder(kit)}
-                        className="py-2.5 bg-[#c1552c] hover:bg-[#d9531e] text-white text-xs font-bold rounded-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                        className="ws-btn-primary h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                       >
-                        <ShoppingBag className="w-4 h-4" />
-                        <span>
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span className="tabular-nums">
                           {isRtl
                             ? `سفارش فوری (${(qty * kit.approvedPriceToman).toLocaleString()} T)`
-                            : `Instant Order (${(qty * kit.approvedPriceToman).toLocaleString()} T)`}
+                            : `Order (${(qty * kit.approvedPriceToman).toLocaleString()} T)`}
                         </span>
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="pt-3 border-t border-white/8 text-[11px] text-[#8f7e74] flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-[#ff7f41]" />
+                  <div className="pt-4 border-t border-white/[0.075] text-xs text-[#7c7a86] flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                     <span>
                       {isRtl
                         ? 'ثبت سفارش مستقیم ویژه حساب‌های VIP OEM است؛ از تب استعلام پیام ارسال کنید.'
@@ -584,43 +610,52 @@ export const VipPortalView: React.FC<VipPortalViewProps> = ({ lang, activeTab })
               {isRtl ? 'هنوز سفارشی ثبت نشده است.' : 'No orders placed yet.'}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-white/[0.075]">
               {data.orders.map((ord) => {
-                const badge = CLEAN_CLIENT_STATUS[ord.slaState] || CLEAN_CLIENT_STATUS.IN_PRODUCTION;
+                const statusMeta = CLEAN_CLIENT_STATUS[ord.slaState] || CLEAN_CLIENT_STATUS.IN_PRODUCTION;
                 return (
                   <div
                     key={ord.id}
-                    className="p-4 rounded-sm bg-[#080a0f] border border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
-                    <div className="space-y-1">
-                      <div className="font-mono font-bold text-[#ff7f41]">
-                        {ord.id} · {isRtl ? ord.kitNameFa : ord.kitNameEn} (×{ord.qty})
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-semibold text-[#ff7f41]">{ord.id}</span>
+                        <span aria-hidden="true" className="text-white/20">·</span>
+                        <span className="font-medium text-[#f5f5f7]">
+                          {isRtl ? ord.kitNameFa : ord.kitNameEn}
+                        </span>
+                        <span className="font-mono text-[#a1a0ab] tabular-nums">×{ord.qty}</span>
                       </div>
                       {ord.variantSpec && (
-                        <div className="font-mono text-[11px] text-[#38bdf8]">{ord.variantSpec}</div>
+                        <div className="font-mono text-[11px] text-[#8f8d9a]">{ord.variantSpec}</div>
                       )}
-                      <div className="font-mono text-[11px] text-[#c8bcb4]">
-                        {isRtl ? 'مبلغ کل (بدون ارزش‌افزوده):' : 'Non-VAT Total:'}{' '}
-                        <strong>{formatMoney(ord.totalIrr || 0, 'TOMAN')}</strong>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#a1a0ab] tabular-nums">
+                        <span>
+                          {isRtl ? 'مبلغ کل:' : 'Non-VAT Total:'}{' '}
+                          <strong className="text-[#f5f5f7]">
+                            {formatMoney(ord.totalIrr || 0, 'TOMAN')}
+                          </strong>
+                        </span>
                         {ord.storeCreditIrr > 0 && (
-                          <span className="text-purple-300 ms-3">
-                            Store Credit: {formatMoney(ord.storeCreditIrr, 'TOMAN')}
+                          <span className="text-emerald-400">
+                            {isRtl ? 'اعتبار:' : 'Credit:'} {formatMoney(ord.storeCreditIrr, 'TOMAN')}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <span className={`text-xs font-medium ${statusMeta.color}`}>
+                        {isRtl ? statusMeta.fa : statusMeta.en}
+                      </span>
                       <button
                         type="button"
                         onClick={() => void handleReorder(ord.id)}
-                        className="inline-flex items-center gap-1 rounded-xs border border-[#ff7f41]/40 bg-[#ff7f41]/10 hover:bg-[#ff7f41]/20 px-2.5 py-1 text-[11px] font-semibold text-[#ff7f41] cursor-pointer"
+                        className="ws-btn-ghost h-8 px-3 text-[11px] font-medium text-[#f5f5f7] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>{isRtl ? 'سفارش مجدد تک‌کلیکی' : '1-Click Reorder'}</span>
+                        <RotateCcw className="w-3 h-3 text-[#ff7f41]" />
+                        <span>{isRtl ? 'سفارش مجدد' : 'Reorder'}</span>
                       </button>
-                      <span className={`font-mono text-[11px] font-bold px-2.5 py-1 rounded-xs ${badge.color}`}>
-                        {isRtl ? badge.fa : badge.en}
-                      </span>
                     </div>
                   </div>
                 );
