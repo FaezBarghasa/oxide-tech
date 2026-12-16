@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
-import HologramViewer from './HologramViewer';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   motion,
   AnimatePresence,
@@ -17,7 +16,9 @@ import {
 } from 'lucide-react';
 import { telemetry } from '../lib/analytics';
 import { EASE_EXPO, SPRING_SNAPPY } from './MotionPrimitives';
-import { DEVICE_CATALOG } from '../lib/three/deviceBuilders';
+import { DEVICE_CATALOG } from '../lib/three/deviceCatalog';
+
+const HologramViewer = lazy(() => import('./HologramViewer'));
 
 interface HeroProps {
   lang: 'fa' | 'en';
@@ -244,14 +245,22 @@ const Hero: React.FC<HeroProps> = ({
               </div>
             </div>
 
-            {/* 3D PBR Studio Canvas */}
+            {/* 3D PBR Studio Canvas (Lazy-loaded so critical UI paints instantly) */}
             <div className="flex-1 relative min-h-[340px]">
               <div className="absolute inset-0">
-                <HologramViewer
-                  activeProductIndex={activeProductIndex}
-                  isPaused={is3DHovered}
-                  lang={lang}
-                />
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex items-center justify-center bg-[#0d0d11] text-[11px] font-mono text-[#7e7b86]">
+                      {isRtl ? 'بارگذاری موتور سه‌بعدی...' : 'Initializing 3D PBR Stage...'}
+                    </div>
+                  }
+                >
+                  <HologramViewer
+                    activeProductIndex={activeProductIndex}
+                    isPaused={is3DHovered}
+                    lang={lang}
+                  />
+                </Suspense>
               </div>
             </div>
 

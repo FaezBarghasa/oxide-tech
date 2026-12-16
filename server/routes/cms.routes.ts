@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { db, insertAuditLog } from '../db.ts';
+import { sanitizeHostHeader, sanitizeProtoHeader } from '../securityMiddleware.ts';
 import type {
   AuthedRequest,
   RequireAuthMiddleware,
@@ -65,8 +66,11 @@ export function mountCmsRoutes(
 
   // Auto-generated XML Sitemap (SEO)
   router.get('/cms/sitemap.xml', (req, res) => {
-    const host = req.get('x-forwarded-host') || req.get('host') || 'oxide-tech.com';
-    const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+    const host =
+      sanitizeHostHeader(req.get('x-forwarded-host')) ||
+      sanitizeHostHeader(req.get('host')) ||
+      'oxide-tech.com';
+    const proto = sanitizeProtoHeader(req.get('x-forwarded-proto') || req.protocol);
     const baseUrl = `${proto}://${host}`;
     const published = db
       .prepare("SELECT slug, entry_type, updated_at FROM cms_entries WHERE status = 'published' ORDER BY updated_at DESC")

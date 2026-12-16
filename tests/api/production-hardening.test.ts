@@ -5,19 +5,28 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 
-// Run production-hardening integration suite against an isolated temporary SQLite WAL database
-const TEST_DB_REL = `data/test-oxide-hardening-${Date.now()}.db`;
-process.env.SQLITE_DB_PATH = TEST_DB_REL;
+// Run production-hardening integration suite against an isolated in-memory SurrealDB instance
+process.env.SURREALDB_URL = 'mem://';
 
 const {
   db,
+  flushSurrealSync,
   getSystemSettingBool,
+  initSurrealPersistence,
   postBalancedJournalEntry,
   runInTransaction,
+  shutdownDatabase,
+  surrealCacheDelete,
+  surrealCacheGet,
+  surrealCacheSet,
+  surrealQuery,
+  surrealRateLimitHit,
+  syncAllTablesToSurreal,
 } = await import('../../server/db.ts');
 const { runMasterFixtureSeed } = await import('../../server/seed.ts');
 const { runHourlyMaintenanceCycle } = await import('../../server/jobs/slaWorker.ts');
 const { createApiRouter } = await import('../../server/routes.ts');
+const { oxideEventBus } = await import('../../server/kernel/eventBus.ts');
 const {
   generateSessionToken,
   hashPassword,
@@ -47,7 +56,9 @@ function createSessionForUser(userId: string): string {
 }
 
 test.before(async () => {
+  await initSurrealPersistence();
   runMasterFixtureSeed();
+  await syncAllTablesToSurreal();
   const app = express();
   app.use(express.json({ limit: '256kb' }));
   app.use('/api', createApiRouter());
@@ -65,17 +76,7 @@ test.after(async () => {
   if (server) {
     await new Promise<void>((resolve) => server!.close(() => resolve()));
   }
-  try {
-    db.close();
-  } catch {
-    // ignore
-  }
-  for (const suffix of ['', '-wal', '-shm']) {
-    const p = path.resolve(process.cwd(), `${TEST_DB_REL}${suffix}`);
-    if (fs.existsSync(p)) {
-      fs.rmSync(p, { force: true });
-    }
-  }
+  await shutdownDatabase();
 });
 
 test('Master fixture seeder is strictly idempotent with 7 VIP OEMs, 1400–1405 costs, and zero-hardcode toggles', () => {
@@ -455,4 +456,70 @@ test('Consolidated CRM v2 routes, RBAC HTTP isolation (worker/vip_client 403), a
     headers: { Authorization: `Bearer ${vipToken}` },
   });
   assert.equal(vipCrmRes.status, 403, 'VIP client must be blocked from internal CRM leads');
+});
+
+test('SurrealDB replaces SQLite & Redis: native SurrealQL tables, Live Query EventBus fan-out, TTL KV cache, rate limiter & health endpoints', async () => {
+  await flushSurrealSync();
+
+  // 1. Native SurrealQL query directly against synced domain tables
+  const [vipRows] = await surrealQuery<Array<{ employee_code: string }>>(
+    `SELECT employee_code FROM users WHERE role = 'vip_client';`
+  );
+  assert.ok(Array.isArray(vipRows) && vipRows.length >= 7, 'SurrealDB users table must hold >= 7 VIP OEM records');
+
+  // 2. Redis Cache Replacement: SurrealDB TTL KV store
+  await surrealCacheSet('qa:pricing:usd', { usdIrr: 695000 }, 60);
+  const cached = await surrealCacheGet<{ usdIrr: number }>('qa:pricing:usd');
+  assert.equal(cached?.usdIrr, 695000);
+  await surrealCacheDelete('qa:pricing:usd');
+  assert.equal(await surrealCacheGet('qa:pricing:usd'), null);
+
+  // 3. Redis Rate-Limit Replacement: SurrealDB atomic bucket counter
+  const r1 = await surrealRateLimitHit('qa-login-bucket', 2, 60);
+  const r2 = await surrealRateLimitHit('qa-login-bucket', 2, 60);
+  const r3 = await surrealRateLimitHit('qa-login-bucket', 2, 60);
+  assert.equal(r1.allowed, true);
+  assert.equal(r2.allowed, true);
+  assert.equal(r3.allowed, false, '3rd request above limit 2 must be rate-limited by SurrealDB');
+
+  // 4. Redis Pub/Sub Replacement: SurrealDB Live Query EventBus delivery
+  const liveDelivered = new Promise<{ summary?: string }>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('SurrealDB Live Query event timed out')), 2000);
+    oxideEventBus.on('order:created', (payload) => {
+      if (payload.entityId === 'ORD-SURREAL-LIVE-1') {
+        clearTimeout(timer);
+        resolve(payload);
+      }
+    });
+  });
+
+  oxideEventBus.emit('order:created', {
+    entityId: 'ORD-SURREAL-LIVE-1',
+    actor: 'SurrealDB QA',
+    summary: 'Live Query pub/sub fan-out verified',
+  });
+
+  const delivered = await liveDelivered;
+  assert.equal(delivered.summary, 'Live Query pub/sub fan-out verified');
+
+  // 5. HTTP /api/health & /api/system/scale-readiness report SurrealDB engine
+  const healthRes = await fetch(`${baseUrl}/api/health`);
+  assert.equal(healthRes.status, 200);
+  const health = (await healthRes.json()) as { engine: string; connected: boolean };
+  assert.equal(health.engine, 'surrealdb');
+  assert.equal(health.connected, true);
+
+  const opsToken = createSessionForUser('usr-faez-01');
+  const scaleRes = await fetch(`${baseUrl}/api/system/scale-readiness`, {
+    headers: { Authorization: `Bearer ${opsToken}` },
+  });
+  assert.equal(scaleRes.status, 200);
+  const scale = (await scaleRes.json()) as {
+    liveQueryActive: boolean;
+    tableCount: number;
+    eventStreamCount: number;
+  };
+  assert.equal(scale.liveQueryActive, true);
+  assert.ok(scale.tableCount >= 20);
+  assert.ok(scale.eventStreamCount >= 1);
 });

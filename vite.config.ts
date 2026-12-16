@@ -117,11 +117,20 @@ export default defineConfig(() => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
     build: {
+      target: 'es2022',
+      sourcemap: false,
+      cssCodeSplit: true,
       chunkSizeWarningLimit: 900,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
+              if (id.includes('/three/')) {
+                return 'vendor-three';
+              }
+              if (id.includes('@simplewebauthn')) {
+                return 'vendor-webauthn';
+              }
               if (id.includes('recharts') || id.includes('d3-')) {
                 return 'vendor-charts';
               }

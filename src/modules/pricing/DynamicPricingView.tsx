@@ -582,15 +582,15 @@ export const DynamicPricingView: React.FC<DynamicPricingViewProps> = ({ lang }) 
                           placeholder="https://robochip.ir/..."
                           className="mt-1 w-full rounded border border-white/15 bg-[#06070b] px-2 py-1 text-[11px] font-mono text-white"
                         />
-                      ) : p.referenceUrl ? (
+                      ) : p.referenceUrl && /^https?:\/\//i.test(p.referenceUrl.trim()) ? (
                         <a
-                          href={p.referenceUrl}
+                          href={p.referenceUrl.trim()}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[11px] text-[#ff7f41] hover:underline font-mono"
                         >
                           <ExternalLink className="w-3 h-3" />
-                          <span>{p.referenceUrl.replace(/^https?:\/\//, '').slice(0, 34)}</span>
+                          <span>{p.referenceUrl.trim().replace(/^https?:\/\//i, '').slice(0, 34)}</span>
                         </a>
                       ) : (
                         <span className="text-[11px] text-slate-500">—</span>

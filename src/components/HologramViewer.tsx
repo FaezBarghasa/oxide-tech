@@ -361,14 +361,48 @@ const HologramViewer: React.FC<HologramViewerProps> = ({
     });
     ro.observe(container);
 
-    // Software-GL GPU completion pacing helper
+    // Software-GL GPU completion pacing + offscreen/background tab auto-pause (0% idle GPU)
     const gl = renderer.getContext();
     let disposed = false;
     let rafId = 0;
     let timerId = 0;
+    let isInViewport = true;
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+
+    const resumeLoopIfNeeded = () => {
+      if (disposed || !isInViewport || !isTabVisible) return;
+      if (!rafId && !timerId) {
+        prevTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = Boolean(entries[0]?.isIntersecting);
+              isInViewport = visible;
+              if (visible) resumeLoopIfNeeded();
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+    io?.observe(container);
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) resumeLoopIfNeeded();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const afterDraw = (next: () => void) => {
       if (disposed) return;
+      if (!isInViewport || !isTabVisible) {
+        rafId = 0;
+        timerId = 0;
+        return;
+      }
       if (!isSoftwareGl) {
         rafId = requestAnimationFrame(next);
         return;
@@ -408,7 +442,9 @@ const HologramViewer: React.FC<HologramViewerProps> = ({
     let elapsed = 0;
 
     const animate = () => {
-      if (disposed) return;
+      rafId = 0;
+      timerId = 0;
+      if (disposed || !isInViewport || !isTabVisible) return;
       const now = performance.now();
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
@@ -507,6 +543,8 @@ const HologramViewer: React.FC<HologramViewerProps> = ({
       if (timerId) clearTimeout(timerId);
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       ro.disconnect();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       controls.removeEventListener('start', onControlStart);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);

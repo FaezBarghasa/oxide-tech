@@ -3,7 +3,37 @@ import { normalizePhone, normalizeUsername } from './security.ts';
 import { db, ensureColumn, runInTransaction } from './db/connection.ts';
 import { postBalancedJournalEntry } from './db/accounting.repo.ts';
 import { recordStockLedger, runThresholdPurchaseWorker } from './db/wms.repo.ts';
-export { db, DB_FILE, ensureColumn, resolveDbPath, runInTransaction } from './db/connection.ts';
+export {
+  bumpDbGeneration,
+  db,
+  DB_FILE,
+  ensureColumn,
+  flushSurrealSync,
+  getDbGeneration,
+  initSurrealPersistence,
+  resolveDbPath,
+  runInTransaction,
+  shutdownDatabase,
+  syncAllTablesToSurreal,
+} from './db/connection.ts';
+export {
+  closeSurrealEngine,
+  getSurrealConfigSummary,
+  getSurrealEngineStatus,
+  initSurrealEngine,
+  isSurrealReady,
+  onSurrealLiveEvent,
+  surrealCacheDelete,
+  surrealCacheGet,
+  surrealCacheSet,
+  surrealPublishEvent,
+  surrealQuery,
+  surrealRateLimitHit,
+  surrealStoreTelemetryFrame,
+  type SurrealEngineMode,
+  type SurrealEngineStatus,
+  type SurrealLiveEventMessage,
+} from './db/surreal.ts';
 export { mapUserRow, type UserRow } from './db/auth.repo.ts';
 export {
   getAllSystemSettings,

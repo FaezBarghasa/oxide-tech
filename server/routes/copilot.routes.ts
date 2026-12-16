@@ -1,6 +1,6 @@
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { db } from '../db.ts';
+import { db, getSurrealEngineStatus } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 import { recordImmutableDiffAudit } from '../kernel/auditLogger.ts';
 import {
@@ -212,10 +212,10 @@ export function mountCopilotIotRoutes(
         snapshot: factorySnapshot,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gemini upstream request failed';
+      console.error('[Copilot] Upstream request failed:', err instanceof Error ? err.message : err);
       res.status(502).json({
-        errorFa: `خطا در ارتباط با سرویس هوش مصنوعی: ${msg}`,
-        errorEn: `AI Copilot upstream error: ${msg}`,
+        errorFa: 'خطا در ارتباط با سرویس هوش مصنوعی. لطفاً کمی بعد دوباره تلاش کنید.',
+        errorEn: 'AI Copilot service is temporarily unavailable. Please try again shortly.',
         snapshot: factorySnapshot,
       });
     }
@@ -449,27 +449,32 @@ export function mountCopilotIotRoutes(
   });
 
   // ------------------------------------------------------------------
-  // PHASE 17D: SQLite WAL Health & PostgreSQL 16 Scale-Out Readiness
+  // PHASE 17D: SurrealDB Multi-Model Engine Health & TiKV Scale-Out Readiness
   // ------------------------------------------------------------------
-  router.get('/system/scale-readiness', requirePermission('ops:inventory'), (_req, res) => {
-    const journalMode = (db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode;
-    const busyTimeout = (db.prepare('PRAGMA busy_timeout').get() as { timeout?: number; busy_timeout?: number });
+  router.get('/system/scale-readiness', requirePermission('ops:inventory'), async (_req, res) => {
+    const status = await getSurrealEngineStatus();
     const schemaVersion = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    const tableList = db
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-      .all() as unknown as Array<{ name: string }>;
 
     res.json({
-      engine: 'SQLite WAL (Production v1 — Optimal for <= 100 concurrent users on 4GB VPS)',
-      journalMode,
-      busyTimeoutMs: busyTimeout.timeout ?? busyTimeout.busy_timeout ?? 5000,
+      engine: `SurrealDB v3 (${status.mode === 'remote' ? 'Cluster Remote RPC' : 'Embedded SurrealKV'} — Unified Multi-Model DB + Live Queries + TTL KV Cache)`,
+      mode: status.mode,
+      endpointDisplay: status.endpointDisplay,
+      namespace: status.namespace,
+      database: status.database,
+      liveQueryActive: status.liveQueryActive,
+      kvCacheCount: status.kvCacheCount,
+      eventStreamCount: status.eventStreamCount,
+      telemetryFrameCount: status.telemetryFrameCount,
+      journalMode: status.mode === 'remote' ? 'CLUSTER' : 'SURREALKV',
+      busyTimeoutMs: 0,
       schemaVersion,
-      tableCount: tableList.length,
-      tables: tableList.map((t) => t.name),
-      postgresMigrationPath: {
-        recommendedThreshold: '100+ concurrent users or multi-node active-active hosting',
-        targetEngine: 'PostgreSQL 16 + Drizzle ORM',
-        readiness: 'Schema v6 uses standard ANSI SQL types (TEXT/INTEGER/REAL/FK) with zero SQLite-only extensions.',
+      tableCount: status.tableCount,
+      tables: status.tables,
+      scaleOutPath: {
+        recommendedThreshold: 'Multi-region or > 500 concurrent operators (zero application code change)',
+        targetEngine: 'SurrealDB Distributed Cluster (TiKV / FoundationDB Storage Engine)',
+        readiness:
+          'Active storage, Redis-replacement KV cache (oxide_kv_cache), and Live Query pub/sub (oxide_events) run natively on SurrealDB. Point SURREALDB_URL to ws://cluster:8000/rpc to scale horizontally.',
       },
     });
   });

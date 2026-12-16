@@ -3,6 +3,7 @@ import { db } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 import { recordImmutableDiffAudit } from '../kernel/auditLogger.ts';
 import { dispatchOmnichannelAlert } from '../sms.ts';
+import { escapeSqlLike } from '../securityMiddleware.ts';
 import type { AuthedRequest, RequireAuthMiddleware, RequirePermissionMiddleware } from './types.ts';
 
 function isSafePhotoUrl(url: string | undefined | null): boolean {
@@ -32,10 +33,30 @@ export function mountLogisticsRoutes(
     }
 
     if (role === 'vip_client') {
-      const companyKey = req.auth!.user.fullNameEn.split('(')[0].trim();
-      const shipments = db
-        .prepare('SELECT * FROM shipments WHERE client_name LIKE ? ORDER BY dispatched_at DESC')
-        .all(`%${companyKey}%`);
+      // Strict tenant isolation: match shipments linked to this VIP user's own production orders,
+      // plus exact/escaped non-empty company name match (immune to % / _ LIKE wildcard injection)
+      const rawKey = req.auth!.user.fullNameEn.split('(')[0].trim();
+      const safeKey = rawKey.length >= 3 ? escapeSqlLike(rawKey) : '';
+      const shipments = safeKey
+        ? db
+            .prepare(
+              `SELECT DISTINCT s.*
+               FROM shipments s
+               LEFT JOIN production_orders o ON o.id = s.order_id
+               WHERE o.client_user_id = ?
+                  OR (o.client_user_id IS NULL AND s.client_name LIKE ? ESCAPE '\\')
+               ORDER BY s.dispatched_at DESC`
+            )
+            .all(req.auth!.user.id, `%${safeKey}%`)
+        : db
+            .prepare(
+              `SELECT DISTINCT s.*
+               FROM shipments s
+               JOIN production_orders o ON o.id = s.order_id
+               WHERE o.client_user_id = ?
+               ORDER BY s.dispatched_at DESC`
+            )
+            .all(req.auth!.user.id);
       res.json({ shipments });
       return;
     }

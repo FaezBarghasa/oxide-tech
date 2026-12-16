@@ -21,18 +21,66 @@ export function isAllowedExternalHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+
+    const rawHost = parsed.hostname.toLowerCase();
+    const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+    if (!host) return false;
+
+    // Block localhost, internal suffixes, and cloud metadata domains
     if (
       host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '::1' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === 'metadata.google.internal' ||
+      host === 'metadata'
     ) {
       return false;
     }
+
+    // Block numeric-only / hex / octal IPv4 obfuscations (e.g. 2130706433 or 0x7f000001)
+    if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) {
+      return false;
+    }
+
+    // Block IPv4 loopback (127.0.0.0/8), unspecified (0.0.0.0/8), RFC1918 private,
+    // link-local/cloud metadata (169.254.0.0/16), and CGNAT (100.64.0.0/10)
+    const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4Match) {
+      const a = Number(ipv4Match[1]);
+      const b = Number(ipv4Match[2]);
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 100 && b >= 64 && b <= 127)
+      ) {
+        return false;
+      }
+    }
+
+    // Block IPv6 loopback (::1), unspecified (::), IPv4-mapped (::ffff:), link-local (fe80:), and ULA (fc/fd)
+    if (host.includes(':')) {
+      const normalizedV6 = host.toLowerCase();
+      if (
+        normalizedV6 === '::1' ||
+        normalizedV6 === '::' ||
+        normalizedV6.startsWith('::ffff:') ||
+        normalizedV6.startsWith('fe8') ||
+        normalizedV6.startsWith('fe9') ||
+        normalizedV6.startsWith('fea') ||
+        normalizedV6.startsWith('feb') ||
+        normalizedV6.startsWith('fc') ||
+        normalizedV6.startsWith('fd')
+      ) {
+        return false;
+      }
+    }
+
     return true;
   } catch {
     return false;
@@ -74,6 +122,7 @@ export async function dispatchSmsOtp(
     const timeout = setTimeout(() => controller.abort(), 8000);
     const response = await fetch(providerUrl, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
@@ -146,6 +195,7 @@ export async function dispatchOmnichannelAlert(params: {
       const timeout = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(providerUrl, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
@@ -193,6 +243,7 @@ export async function dispatchOmnichannelAlert(params: {
       const timeout = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text: combinedMessage }),
         signal: controller.signal,
@@ -241,6 +292,7 @@ export async function dispatchOmnichannelAlert(params: {
     const timeout = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(webhookUrl, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         recipient: params.recipient,

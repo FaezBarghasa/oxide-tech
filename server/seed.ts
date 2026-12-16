@@ -1,8 +1,12 @@
 import {
   db,
+  getSurrealEngineStatus,
   getSystemSettingBool,
+  initSurrealPersistence,
   runInTransaction,
   seedMasterEnterpriseData,
+  shutdownDatabase,
+  syncAllTablesToSurreal,
 } from './db.ts';
 
 /**
@@ -204,31 +208,56 @@ export function runMasterFixtureSeed() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const summary = runMasterFixtureSeed();
-  const verifyMode = process.argv.includes('--verify');
+  (async () => {
+    await initSurrealPersistence();
+    const summary = runMasterFixtureSeed();
+    await syncAllTablesToSurreal();
+    const surrealStatus = await getSurrealEngineStatus();
+    const verifyMode = process.argv.includes('--verify');
 
-  if (verifyMode) {
-    const missingInternal = REQUIRED_INTERNAL_CODES.filter(
-      (code) => !db.prepare('SELECT id FROM users WHERE employee_code = ?').get(code)
+    if (verifyMode) {
+      const missingInternal = REQUIRED_INTERNAL_CODES.filter(
+        (code) => !db.prepare('SELECT id FROM users WHERE employee_code = ?').get(code)
+      );
+      const errors: string[] = [];
+      if (missingInternal.length > 0) {
+        errors.push(`Missing internal roster codes: ${missingInternal.join(', ')}`);
+      }
+      if (summary.vipClients < 7) {
+        errors.push(`Expected >= 7 VIP OEM clients, found ${summary.vipClients}`);
+      }
+      if (summary.historicalCosts < 6) {
+        errors.push(`Expected 1400–1405 (6 years) historical costs, found ${summary.historicalCosts}`);
+      }
+      if (!db.prepare("SELECT code FROM accounts WHERE code = '4300'").get()) {
+        errors.push('Missing GL account 4300 (Procurement Profit Margin)');
+      }
+      if (!surrealStatus.connected || surrealStatus.tableCount < 20) {
+        errors.push(
+          `SurrealDB verification failed (connected=${surrealStatus.connected}, tables=${surrealStatus.tableCount})`
+        );
+      }
+      if (errors.length > 0) {
+        console.error('[Oxide-OS Seed Verify FAILED]:', errors.join(' | '));
+        await shutdownDatabase();
+        process.exit(1);
+      }
+    }
+
+    console.log(
+      '[Oxide-OS Seed] SurrealDB master fixtures verified:',
+      JSON.stringify({
+        ...summary,
+        storageEngine: surrealStatus.engine,
+        surrealMode: surrealStatus.mode,
+        surrealTables: surrealStatus.tableCount,
+        liveQueryActive: surrealStatus.liveQueryActive,
+      })
     );
-    const errors: string[] = [];
-    if (missingInternal.length > 0) {
-      errors.push(`Missing internal roster codes: ${missingInternal.join(', ')}`);
-    }
-    if (summary.vipClients < 7) {
-      errors.push(`Expected >= 7 VIP OEM clients, found ${summary.vipClients}`);
-    }
-    if (summary.historicalCosts < 6) {
-      errors.push(`Expected 1400–1405 (6 years) historical costs, found ${summary.historicalCosts}`);
-    }
-    if (!db.prepare("SELECT code FROM accounts WHERE code = '4300'").get()) {
-      errors.push('Missing GL account 4300 (Procurement Profit Margin)');
-    }
-    if (errors.length > 0) {
-      console.error('[Oxide-OS Seed Verify FAILED]:', errors.join(' | '));
-      process.exit(1);
-    }
-  }
-
-  console.log('[Oxide-OS Seed] Master fixtures verified:', JSON.stringify(summary));
+    await shutdownDatabase();
+  })().catch(async (err) => {
+    console.error('[Oxide-OS Seed Error]:', err);
+    await shutdownDatabase();
+    process.exit(1);
+  });
 }

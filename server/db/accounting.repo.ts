@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { db, runInTransaction } from './connection.ts';
 
 export function isFiscalPeriodLocked(isoDate: string): boolean {
@@ -10,7 +11,7 @@ export function isFiscalPeriodLocked(isoDate: string): boolean {
 
 /**
  * Atomic Double-Entry Journal Helper (Enforces SUM(debit) === SUM(credit) + Fiscal Period Lock).
- * Wrapped in an atomic SQLite transaction so header and all lines commit or rollback together.
+ * Wrapped in an atomic transaction so header and all lines commit or rollback together.
  */
 export function postBalancedJournalEntry(params: {
   voucherType: string;
@@ -32,7 +33,7 @@ export function postBalancedJournalEntry(params: {
     throw new Error(`UNBALANCED_JOURNAL: debit=${sumDebit} credit=${sumCredit}`);
   }
 
-  const jeId = `JE-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+  const jeId = `JE-${Date.now().toString().slice(-6)}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const postingDate = params.postingDate || new Date().toISOString();
   if (isFiscalPeriodLocked(postingDate)) {
     throw new Error(`FISCAL_PERIOD_LOCKED: ${postingDate.slice(0, 7)}`);

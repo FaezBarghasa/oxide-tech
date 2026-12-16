@@ -63,6 +63,14 @@ export function mountErpRoutes(
   // REAL-TIME SSE STREAM (Live timer presence, stock moves & alerts)
   // ------------------------------------------------------------------
   router.get('/realtime/stream', requireAuth, (req: AuthedRequest, res) => {
+    const role = req.auth!.effectiveRole;
+    if (role === 'vip_client' || role === 'visitor') {
+      res.status(403).json({
+        errorFa: 'جریان زنده کارگاه فقط برای پرسنل داخلی مجاز است.',
+        errorEn: 'Internal factory realtime stream is restricted to staff accounts.',
+      });
+      return;
+    }
     registerSseClient(req.auth!.user.id, res);
   });
 
@@ -142,6 +150,13 @@ export function mountErpRoutes(
   // ------------------------------------------------------------------
   router.get('/timetracker/overview', requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
+    if (auth.effectiveRole === 'vip_client' || auth.effectiveRole === 'visitor') {
+      res.status(403).json({
+        errorFa: 'تایم‌ترکر فقط برای پرسنل داخلی فعال است.',
+        errorEn: 'Time tracker is restricted to internal staff.',
+      });
+      return;
+    }
     const entries = db
       .prepare(
         `SELECT id, user_id AS userId, user_name AS userName, category,
@@ -190,6 +205,13 @@ export function mountErpRoutes(
 
   router.post('/timetracker/start', requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
+    if (auth.effectiveRole === 'vip_client' || auth.effectiveRole === 'visitor') {
+      res.status(403).json({
+        errorFa: 'تایم‌ترکر فقط برای پرسنل داخلی فعال است.',
+        errorEn: 'Time tracker is restricted to internal staff.',
+      });
+      return;
+    }
     const category = ['PRODUCTION', 'R_AND_D', 'RMA_REPAIR', 'ADMIN', 'TODO'].includes(
       req.body?.category
     )
@@ -264,8 +286,15 @@ export function mountErpRoutes(
 
   router.post('/timetracker/stop', requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
-    const entryId = typeof req.body?.entryId === 'string' ? req.body.entryId : '';
-    const completedQty = Math.max(0, Math.round(Number(req.body?.completedQty) || 0));
+    if (auth.effectiveRole === 'vip_client' || auth.effectiveRole === 'visitor') {
+      res.status(403).json({
+        errorFa: 'تایم‌ترکر فقط برای پرسنل داخلی فعال است.',
+        errorEn: 'Time tracker is restricted to internal staff.',
+      });
+      return;
+    }
+    const entryId = typeof req.body?.entryId === 'string' ? req.body.entryId.trim() : '';
+    const completedQty = Math.min(500, Math.max(0, Math.round(Number(req.body?.completedQty) || 0)));
 
     const row = (entryId
       ? db
@@ -279,6 +308,7 @@ export function mountErpRoutes(
       | {
           id: string;
           started_at: string;
+          ended_at: string | null;
           category: string;
           operation_code: string | null;
           project_task_id: string | null;
@@ -288,6 +318,14 @@ export function mountErpRoutes(
 
     if (!row) {
       res.status(404).json({ errorFa: 'تایمر فعالی یافت نشد.', errorEn: 'No active timer found.' });
+      return;
+    }
+
+    if (row.ended_at) {
+      res.status(409).json({
+        errorFa: 'این تایمر قبلاً متوقف و ثبت شده است.',
+        errorEn: 'This timer entry has already been stopped and settled.',
+      });
       return;
     }
 
@@ -302,11 +340,22 @@ export function mountErpRoutes(
 
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(
-        `UPDATE time_entries
-         SET ended_at = ?, duration_sec = ?, completed_qty = ?, earned_wage_irr = ?
-         WHERE id = ?`
-      ).run(now, durationSec, completedQty, earnedWageIrr, row.id);
+      const stopResult = db
+        .prepare(
+          `UPDATE time_entries
+           SET ended_at = ?, duration_sec = ?, completed_qty = ?, earned_wage_irr = ?
+           WHERE id = ? AND user_id = ? AND ended_at IS NULL`
+        )
+        .run(now, durationSec, completedQty, earnedWageIrr, row.id, auth.user.id);
+
+      if (stopResult.changes === 0) {
+        db.exec('ROLLBACK');
+        res.status(409).json({
+          errorFa: 'این تایمر قبلاً متوقف شده است.',
+          errorEn: 'Timer entry was already stopped.',
+        });
+        return;
+      }
 
       if (earnedWageIrr > 0) {
         const earnedToman = Math.round(earnedWageIrr / 10);
@@ -377,7 +426,6 @@ export function mountErpRoutes(
       userId: auth.user.id,
       durationSec,
       completedQty,
-      earnedWageIrr,
     });
 
     res.json({ ok: true, durationSec, earnedWageIrr });
@@ -1268,21 +1316,54 @@ export function mountErpRoutes(
     (req: AuthedRequest, res) => {
       const auth = req.auth!;
       const id = String(req.params.id);
-      const bankRef = typeof req.body?.bankRef === 'string' ? req.body.bankRef.trim() : `PAYA-${Date.now().toString().slice(-5)}`;
+      const bankRef = typeof req.body?.bankRef === 'string' && req.body.bankRef.trim()
+        ? req.body.bankRef.trim().slice(0, 64)
+        : `PAYA-${Date.now().toString().slice(-5)}`;
       const ord = db.prepare('SELECT * FROM production_orders WHERE id = ?').get(id) as
-        | { id: string; client_name: string; total_irr: number; prepayment_pct: number }
+        | {
+            id: string;
+            client_name: string;
+            total_irr: number;
+            prepayment_pct: number;
+            deposit_paid: number;
+            sla_state: string;
+          }
         | undefined;
       if (!ord) {
         res.status(404).json({ errorFa: 'سفارش یافت نشد.', errorEn: 'Order not found.' });
+        return;
+      }
+      if (ord.deposit_paid === 1) {
+        res.status(409).json({
+          errorFa: 'پیش‌پرداخت این سفارش قبلاً تایید و در دفتر کل ثبت شده است.',
+          errorEn: 'Order deposit has already been verified and posted to GL.',
+        });
+        return;
+      }
+      if (ord.sla_state === 'CANCELLED_UNPAID' || ord.sla_state === 'CONVERTED_STORE_CREDIT') {
+        res.status(409).json({
+          errorFa: 'سفارش لغوشده یا تبدیل‌شده به اعتبار قابل تایید نیست.',
+          errorEn: 'Cancelled or store-credit converted orders cannot be verified.',
+        });
         return;
       }
 
       const depositIrr = Math.round((ord.total_irr * ord.prepayment_pct) / 100);
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare(
-          "UPDATE production_orders SET deposit_paid = 1, sla_state = 'IN_PRODUCTION', status = 'Deposit Verified via Bank Transfer — In Production' WHERE id = ?"
-        ).run(id);
+        const upd = db
+          .prepare(
+            "UPDATE production_orders SET deposit_paid = 1, sla_state = 'IN_PRODUCTION', status = 'Deposit Verified via Bank Transfer — In Production' WHERE id = ? AND deposit_paid = 0"
+          )
+          .run(id);
+        if (upd.changes === 0) {
+          db.exec('ROLLBACK');
+          res.status(409).json({
+            errorFa: 'پیش‌پرداخت قبلاً تایید شده است.',
+            errorEn: 'Order deposit already verified.',
+          });
+          return;
+        }
         postBalancedJournalEntry({
           voucherType: 'BANK_TRANSFER',
           referenceNo: bankRef,
@@ -1313,12 +1394,35 @@ export function mountErpRoutes(
     (req: AuthedRequest, res) => {
       const auth = req.auth!;
       const id = String(req.params.id);
-      const bankRef = typeof req.body?.bankRef === 'string' ? req.body.bankRef.trim() : `SATNA-${Date.now().toString().slice(-5)}`;
+      const bankRef = typeof req.body?.bankRef === 'string' && req.body.bankRef.trim()
+        ? req.body.bankRef.trim().slice(0, 64)
+        : `SATNA-${Date.now().toString().slice(-5)}`;
       const ord = db.prepare('SELECT * FROM production_orders WHERE id = ?').get(id) as
-        | { id: string; client_name: string; total_irr: number; prepayment_pct: number }
+        | {
+            id: string;
+            client_name: string;
+            total_irr: number;
+            prepayment_pct: number;
+            balance_paid: number;
+            sla_state: string;
+          }
         | undefined;
       if (!ord) {
         res.status(404).json({ errorFa: 'سفارش یافت نشد.', errorEn: 'Order not found.' });
+        return;
+      }
+      if (ord.balance_paid === 1) {
+        res.status(409).json({
+          errorFa: 'تسویه نهایی این سفارش قبلاً ثبت شده است.',
+          errorEn: 'Final balance for this order has already been verified and posted to GL.',
+        });
+        return;
+      }
+      if (ord.sla_state === 'CANCELLED_UNPAID' || ord.sla_state === 'CONVERTED_STORE_CREDIT') {
+        res.status(409).json({
+          errorFa: 'سفارش لغوشده قابل تسویه نیست.',
+          errorEn: 'Cancelled or store-credit converted orders cannot be settled.',
+        });
         return;
       }
 
@@ -1326,9 +1430,19 @@ export function mountErpRoutes(
       const balanceIrr = Math.max(0, ord.total_irr - depositIrr);
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare(
-          "UPDATE production_orders SET deposit_paid = 1, balance_paid = 1, sla_state = 'SHIPPED', status = 'Paid in Full (Non-VAT) & Dispatched' WHERE id = ?"
-        ).run(id);
+        const upd = db
+          .prepare(
+            "UPDATE production_orders SET deposit_paid = 1, balance_paid = 1, sla_state = 'SHIPPED', status = 'Paid in Full (Non-VAT) & Dispatched' WHERE id = ? AND balance_paid = 0"
+          )
+          .run(id);
+        if (upd.changes === 0) {
+          db.exec('ROLLBACK');
+          res.status(409).json({
+            errorFa: 'تسویه نهایی قبلاً انجام شده است.',
+            errorEn: 'Final balance already verified.',
+          });
+          return;
+        }
 
         postBalancedJournalEntry({
           voucherType: 'INVOICE',

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import {
   db,
@@ -915,7 +916,9 @@ export function mountCrmV2Routes(
       }
 
       const tempPassword =
-        rawPassword.length >= 6 ? rawPassword : `OxideVip#${Date.now().toString().slice(-4)}`;
+        rawPassword.length >= 6
+          ? rawPassword
+          : `OxideVip#${crypto.randomBytes(9).toString('base64url')}`;
       const normalizedPhone = normalizePhone(lead.phone);
       const safePhone = normalizedPhone && isValidPhoneNumber(normalizedPhone) ? normalizedPhone : null;
       const email =

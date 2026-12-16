@@ -367,14 +367,33 @@ export default function PCBBackground() {
       });
     };
 
-    const render = () => {
+    let lastFrameTime = 0;
+    let lastFilterPct = -1;
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+
+    const render = (now = 0) => {
+      if (!isTabVisible) {
+        animationFrameId = 0;
+        return;
+      }
+
+      // Pace ambient PCB backdrop to ~30fps to cut idle GPU/CPU usage in half
+      if (lastFrameTime !== 0 && now - lastFrameTime < 32) {
+        if (!prefersReducedMotion) {
+          animationFrameId = requestAnimationFrame(render);
+        }
+        return;
+      }
+      lastFrameTime = now;
+
       ctx.clearRect(0, 0, cssWidth, cssHeight);
 
       // Smooth scroll interpolation (Lerp)
       scrollState.currentY += (scrollState.targetY - scrollState.currentY) * 0.08;
 
-      // Apply dynamic CSS filter properties to the canvas based on scroll depth
-      if (canvasRef.current) {
+      // Apply dynamic CSS filter only when scroll progress actually changes
+      if (canvasRef.current && Math.abs(scrollState.progress - lastFilterPct) > 0.002) {
+        lastFilterPct = scrollState.progress;
         const hueShift = scrollState.progress * 25;
         const saturateBoost = 100 + scrollState.progress * 45;
         const brightnessBoost = 100 + scrollState.progress * 10;
@@ -408,49 +427,43 @@ export default function PCBBackground() {
       ambientGlow.addColorStop(1, 'rgba(11, 9, 8, 0)');
       
       ctx.fillStyle = ambientGlow;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-      // 2. Dual-Layer Technical blueprint grid overlay - Scrolls vertically with varied parallax multipliers!
+      // 2. Dual-Layer Technical blueprint grid overlay (batched into 2 stroke calls)
       
-      // Layer A: Deep grid (extremely faint, crawls slowly for distant perspective)
+      // Layer A: Deep grid
       const stepDeep = 90;
       const gridDeepOffset = (scrollState.currentY * 0.05) % stepDeep;
       ctx.strokeStyle = 'rgba(0, 212, 255, 0.007)';
       ctx.lineWidth = 0.5;
-
-      for (let x = 0; x < canvas.width; x += stepDeep) {
-        ctx.beginPath();
+      ctx.beginPath();
+      for (let x = 0; x < cssWidth; x += stepDeep) {
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
+        ctx.lineTo(x, cssHeight);
       }
-      for (let y = -stepDeep; y < canvas.height + stepDeep; y += stepDeep) {
+      for (let y = -stepDeep; y < cssHeight + stepDeep; y += stepDeep) {
         const displacedY = y - gridDeepOffset;
-        ctx.beginPath();
         ctx.moveTo(0, displacedY);
-        ctx.lineTo(canvas.width, displacedY);
-        ctx.stroke();
+        ctx.lineTo(cssWidth, displacedY);
       }
+      ctx.stroke();
 
-      // Layer B: Midgrid (higher frequency grid lines, scrolls slightly faster to pop foreground)
+      // Layer B: Midgrid
       const stepMid = 45;
       const gridMidOffset = (scrollState.currentY * 0.12) % stepMid;
       ctx.strokeStyle = 'rgba(0, 255, 159, 0.011)';
       ctx.lineWidth = 0.5;
-
-      for (let x = 0; x < canvas.width; x += stepMid) {
-        ctx.beginPath();
+      ctx.beginPath();
+      for (let x = 0; x < cssWidth; x += stepMid) {
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
+        ctx.lineTo(x, cssHeight);
       }
-      for (let y = -stepMid; y < canvas.height + stepMid; y += stepMid) {
+      for (let y = -stepMid; y < cssHeight + stepMid; y += stepMid) {
         const displacedY = y - gridMidOffset;
-        ctx.beginPath();
         ctx.moveTo(0, displacedY);
-        ctx.lineTo(canvas.width, displacedY);
-        ctx.stroke();
+        ctx.lineTo(cssWidth, displacedY);
       }
+      ctx.stroke();
 
       // 1.5 Periodically spawn floating digital coordinate telemetry packets
       if (Math.random() > 0.94 && dataPackets.length < 35) {
@@ -771,14 +784,26 @@ export default function PCBBackground() {
       }
     };
 
+    const handleVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible && !prefersReducedMotion && !animationFrameId) {
+        lastFrameTime = 0;
+        animationFrameId = requestAnimationFrame(render);
+      } else if (!isTabVisible && animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    };
+
     compilePCBLayout();
     render();
 
     window.addEventListener('resize', compilePCBLayout);
     window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
     window.addEventListener('mouseleave', handleMouseLeave);
     window.addEventListener('click', handleWindowClick);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('resize', compilePCBLayout);
@@ -786,6 +811,7 @@ export default function PCBBackground() {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseleave', handleMouseLeave);
       window.removeEventListener('click', handleWindowClick);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       cancelAnimationFrame(animationFrameId);
     };
   }, []);

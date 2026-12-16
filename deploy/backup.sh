@@ -1,36 +1,48 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Oxide-OS Online SQLite WAL Backup & Optional Encrypted Offsite Sync
+# Oxide-OS SurrealDB Snapshot Backup & Optional Encrypted Offsite Sync
+# Replaces legacy SQLite WAL and Redis snapshot scripts.
 # Configure BACKUP_ENCRYPTION_PASSPHRASE and BACKUP_REMOTE_TARGET in .env for offsite sync.
 
 APP_DIR="${OXIDE_APP_DIR:-/opt/oxide-tech}"
-DB_PATH="${SQLITE_DB_PATH:-$APP_DIR/data/oxide.db}"
+SURREAL_URL="${SURREALDB_URL:-surrealkv://$APP_DIR/data/oxide.surrealkv}"
+SURREAL_NS="${SURREALDB_NS:-oxide}"
+SURREAL_DB="${SURREALDB_DB:-erp}"
 BACKUP_DIR="$APP_DIR/backups"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-SNAPSHOT="$BACKUP_DIR/oxide-$STAMP.db"
 
 mkdir -p "$BACKUP_DIR"
 
-if [[ ! -f "$DB_PATH" ]]; then
-  echo "[oxide-backup] Database not found at $DB_PATH" >&2
-  exit 1
-fi
-
-# Atomic online snapshot safe under active WAL traffic
-if command -v sqlite3 >/dev/null 2>&1; then
-  sqlite3 "$DB_PATH" ".timeout 5000" ".backup '$SNAPSHOT'"
+if [[ "$SURREAL_URL" =~ ^(ws|wss|http|https):// ]]; then
+  # Remote SurrealDB cluster logical export via surreal CLI
+  SNAPSHOT="$BACKUP_DIR/oxide-surreal-$STAMP.surql"
+  if ! command -v surreal >/dev/null 2>&1; then
+    echo "[oxide-backup] 'surreal' CLI is required to export remote SurrealDB cluster ($SURREAL_URL)" >&2
+    exit 1
+  fi
+  surreal export \
+    --conn "$SURREAL_URL" \
+    --user "${SURREALDB_USER:?SURREALDB_USER required for remote export}" \
+    --pass "${SURREALDB_PASS:?SURREALDB_PASS required for remote export}" \
+    --ns "$SURREAL_NS" \
+    --db "$SURREAL_DB" \
+    "$SNAPSHOT"
+  gzip -f "$SNAPSHOT"
+  ARCHIVE="${SNAPSHOT}.gz"
 else
-  node -e "
-    const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(process.argv[1]);
-    db.exec('PRAGMA busy_timeout = 5000;');
-    db.exec(\"VACUUM INTO '\" + process.argv[2].replace(/'/g, \"''\") + \"'\");
-  " "$DB_PATH" "$SNAPSHOT"
+  # Embedded SurrealKV directory snapshot
+  KV_DIR="${SURREAL_URL#surrealkv://}"
+  if [[ "$KV_DIR" != /* ]]; then
+    KV_DIR="$APP_DIR/$KV_DIR"
+  fi
+  if [[ ! -d "$KV_DIR" ]]; then
+    echo "[oxide-backup] Embedded SurrealKV directory not found at $KV_DIR" >&2
+    exit 1
+  fi
+  ARCHIVE="$BACKUP_DIR/oxide-surrealkv-$STAMP.tar.gz"
+  tar -czf "$ARCHIVE" -C "$(dirname "$KV_DIR")" "$(basename "$KV_DIR")"
 fi
-
-gzip -f "$SNAPSHOT"
-ARCHIVE="${SNAPSHOT}.gz"
 
 # Optional AES-256-CBC encrypted copy for offsite storage (only when passphrase is set in env)
 if [[ -n "${BACKUP_ENCRYPTION_PASSPHRASE:-}" ]]; then
@@ -49,5 +61,5 @@ if [[ -n "${BACKUP_REMOTE_TARGET:-}" ]]; then
 fi
 
 # Retain last 72 hourly snapshots locally
-find "$BACKUP_DIR" -maxdepth 1 -name 'oxide-*.db.gz*' -mtime +3 -delete
-echo "[oxide-backup] Snapshot complete: $ARCHIVE"
+find "$BACKUP_DIR" -maxdepth 1 \( -name 'oxide-surreal-*.gz*' -o -name 'oxide-surrealkv-*.tar.gz*' \) -mtime +3 -delete
+echo "[oxide-backup] SurrealDB snapshot complete: $ARCHIVE"

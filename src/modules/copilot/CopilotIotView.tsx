@@ -18,11 +18,18 @@ interface Props {
 
 interface ScaleReadiness {
   engine: string;
+  mode: string;
+  endpointDisplay: string;
+  namespace: string;
+  database: string;
+  liveQueryActive: boolean;
+  kvCacheCount: number;
+  eventStreamCount: number;
+  telemetryFrameCount: number;
   journalMode: string;
-  busyTimeoutMs: number;
   schemaVersion: number;
   tableCount: number;
-  postgresMigrationPath: {
+  scaleOutPath: {
     recommendedThreshold: string;
     targetEngine: string;
     readiness: string;
@@ -422,40 +429,58 @@ export const CopilotIotView: React.FC<Props> = ({ lang }) => {
       {tab === 'scale' && readiness && (
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-2xl border border-emerald-500/30 bg-[#0d1018] p-5">
-            <h3 className="text-sm font-black text-emerald-300">Active Storage Engine</h3>
+            <h3 className="text-sm font-black text-emerald-300">
+              {lang === 'fa' ? 'موتور یکپارچه SurrealDB (جایگزین SQLite و Redis)' : 'Active SurrealDB Engine (Replaces SQLite & Redis)'}
+            </h3>
             <p className="mt-1 text-xs text-slate-200">{readiness.engine}</p>
             <div className="mt-4 grid grid-cols-2 gap-3 font-mono text-xs">
               <div className="rounded-lg bg-[#06070b] p-3">
-                <div className="text-slate-400">Journal Mode</div>
+                <div className="text-slate-400">Storage Mode</div>
                 <div className="mt-1 text-sm font-black uppercase text-white">{readiness.journalMode}</div>
               </div>
               <div className="rounded-lg bg-[#06070b] p-3">
-                <div className="text-slate-400">Schema Version</div>
-                <div className="mt-1 text-sm font-black text-white">v{readiness.schemaVersion}</div>
+                <div className="text-slate-400">Namespace / DB</div>
+                <div className="mt-1 text-sm font-black text-white">
+                  {readiness.namespace} / {readiness.database}
+                </div>
               </div>
               <div className="rounded-lg bg-[#06070b] p-3">
-                <div className="text-slate-400">Busy Timeout</div>
-                <div className="mt-1 text-sm font-black text-white">{readiness.busyTimeoutMs} ms</div>
+                <div className="text-slate-400">Live Query Pub/Sub</div>
+                <div
+                  className={`mt-1 text-sm font-black ${
+                    readiness.liveQueryActive ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                >
+                  {readiness.liveQueryActive ? 'ACTIVE' : 'STANDBY'} · {readiness.eventStreamCount} ev
+                </div>
               </div>
               <div className="rounded-lg bg-[#06070b] p-3">
-                <div className="text-slate-400">Total Tables</div>
-                <div className="mt-1 text-sm font-black text-white">{readiness.tableCount}</div>
+                <div className="text-slate-400">Tables / KV Cache</div>
+                <div className="mt-1 text-sm font-black text-white">
+                  {readiness.tableCount} tbl · {readiness.kvCacheCount} kv
+                </div>
               </div>
             </div>
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-[#0d1018] p-5">
-            <h3 className="text-sm font-black text-[#ff7f41]">Optional PostgreSQL 16 Scale-Out Path</h3>
+            <h3 className="text-sm font-black text-[#ff7f41]">
+              {lang === 'fa' ? 'مسیر مقیاس‌پذیری کلاستر SurrealDB (TiKV)' : 'SurrealDB Horizontal Cluster Scale-Out'}
+            </h3>
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
-              {readiness.postgresMigrationPath.readiness}
+              {readiness.scaleOutPath.readiness}
             </p>
             <div className="mt-4 space-y-2 text-xs text-slate-400">
               <div>
-                <span className="font-bold text-white">Target Engine:</span> {readiness.postgresMigrationPath.targetEngine}
+                <span className="font-bold text-white">Target Engine:</span> {readiness.scaleOutPath.targetEngine}
               </div>
               <div>
-                <span className="font-bold text-white">Migration Threshold:</span>{' '}
-                {readiness.postgresMigrationPath.recommendedThreshold}
+                <span className="font-bold text-white">Endpoint:</span>{' '}
+                <span className="font-mono text-slate-200">{readiness.endpointDisplay}</span>
+              </div>
+              <div>
+                <span className="font-bold text-white">Scale Threshold:</span>{' '}
+                {readiness.scaleOutPath.recommendedThreshold}
               </div>
             </div>
           </div>

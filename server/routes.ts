@@ -12,9 +12,12 @@ import type {
 } from '@simplewebauthn/server';
 import {
   db,
+  getDbGeneration,
+  getSurrealConfigSummary,
   getSystemSettingBool,
   getSystemSettingNum,
   insertAuditLog,
+  isSurrealReady,
   mapUserRow,
   runThresholdPurchaseWorker,
 } from './db.ts';
@@ -39,8 +42,40 @@ import {
   verifyPasscodeConstantTime,
   verifyPassword,
 } from './security.ts';
+import crypto from 'node:crypto';
 import { dispatchSmsOtp } from './sms.ts';
+import {
+  createRateLimiter,
+  sanitizeHostHeader,
+  sanitizeProtoHeader,
+} from './securityMiddleware.ts';
 import type { Permission, UserAccount, UserRole } from '../src/types/auth.ts';
+
+const DUMMY_SCRYPT_HASH = hashPassword('oxide-timing-defense-constant-work-v1');
+
+const loginRateLimiter = createRateLimiter({
+  bucket: 'auth-login',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+});
+
+const bootstrapRateLimiter = createRateLimiter({
+  bucket: 'auth-bootstrap',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+});
+
+const smsVerifyRateLimiter = createRateLimiter({
+  bucket: 'auth-sms-verify',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+});
+
+const webAuthnRateLimiter = createRateLimiter({
+  bucket: 'webauthn-auth',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+});
 
 interface AuthContext {
   tokenHash: string;
@@ -73,19 +108,28 @@ function getWorkspacePathForRole(role: UserRole): string {
   }
 }
 
-function getWebAuthnRpInfo(req: Request): { rpID: string; expectedOrigins: string[] } {
-  const hostHeader = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+export function getWebAuthnRpInfo(req: Request): { rpID: string; expectedOrigins: string[] } {
+  const hostHeader =
+    sanitizeHostHeader(req.get('x-forwarded-host') || req.get('host')) || 'localhost:3000';
   const hostname = hostHeader.split(':')[0].toLowerCase();
   const rpID = /^[a-z0-9.-]+$/.test(hostname) ? hostname : 'localhost';
-  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
-  const originHeader = req.get('origin');
+  const proto = sanitizeProtoHeader(req.get('x-forwarded-proto') || req.protocol);
   const expectedOrigins = new Set<string>();
-  if (originHeader && /^https?:\/\//i.test(originHeader)) {
-    expectedOrigins.add(originHeader);
-  }
+  // Derive expected origins strictly from server-authoritative Host / APP_URL (never trust req.get('origin'))
   expectedOrigins.add(`${proto}://${hostHeader}`);
   expectedOrigins.add(`https://${hostHeader}`);
   expectedOrigins.add(`http://${hostHeader}`);
+  const configuredAppUrl = process.env.APP_URL?.trim();
+  if (configuredAppUrl) {
+    try {
+      const parsedAppUrl = new URL(configuredAppUrl);
+      if (parsedAppUrl.protocol === 'https:' || parsedAppUrl.protocol === 'http:') {
+        expectedOrigins.add(parsedAppUrl.origin);
+      }
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
   return { rpID, expectedOrigins: Array.from(expectedOrigins) };
 }
 
@@ -116,6 +160,13 @@ function getBearerToken(req: Request): string | null {
   return token.trim();
 }
 
+const MAX_AUTH_CACHE = 2048;
+const authSessionCache = new Map<
+  string,
+  { auth: AuthContext; expiresAtMs: number; gen: number }
+>();
+let authCacheGen = -1;
+
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const token = getBearerToken(req);
   if (!token) {
@@ -124,6 +175,21 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   }
 
   const tokenHash = hashSessionToken(token);
+  const currentGen = getDbGeneration();
+  const nowMs = Date.now();
+
+  if (authCacheGen !== currentGen) {
+    authSessionCache.clear();
+    authCacheGen = currentGen;
+  } else {
+    const cached = authSessionCache.get(tokenHash);
+    if (cached && cached.gen === currentGen && cached.expiresAtMs > nowMs) {
+      req.auth = cached.auth;
+      next();
+      return;
+    }
+  }
+
   const row = db
     .prepare(
       `SELECT s.token_hash, s.user_id, s.effective_role, s.impersonator_id, s.expires_at,
@@ -149,7 +215,8 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     return;
   }
 
-  if (new Date(row.expires_at).getTime() <= Date.now()) {
+  const expiresAtMs = new Date(row.expires_at).getTime();
+  if (expiresAtMs <= nowMs) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
     res.status(401).json({ errorFa: 'نشست شما منقضی شده است.', errorEn: 'Session expired.' });
     return;
@@ -174,7 +241,7 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     }
   }
 
-  req.auth = {
+  const authCtx: AuthContext = {
     tokenHash: row.token_hash,
     user: mapUserRow(row),
     effectiveRole,
@@ -182,6 +249,13 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     isAdminPreview,
   };
 
+  if (authSessionCache.size >= MAX_AUTH_CACHE) {
+    const oldest = authSessionCache.keys().next().value;
+    if (oldest !== undefined) authSessionCache.delete(oldest);
+  }
+  authSessionCache.set(tokenHash, { auth: authCtx, expiresAtMs, gen: currentGen });
+
+  req.auth = authCtx;
   next();
 }
 
@@ -373,7 +447,16 @@ export function createApiRouter() {
   const router = express.Router();
 
   router.get('/health', (_req, res) => {
-    res.json({ ok: true, engine: 'node:sqlite', timestamp: new Date().toISOString() });
+    const cfg = getSurrealConfigSummary();
+    res.json({
+      ok: true,
+      engine: 'surrealdb',
+      mode: cfg.mode,
+      namespace: cfg.namespace,
+      database: cfg.database,
+      connected: isSurrealReady(),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // ------------------------------------------------------------------
@@ -400,7 +483,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/auth/bootstrap-admin', (req, res) => {
+  router.post('/auth/bootstrap-admin', bootstrapRateLimiter, (req, res) => {
     if (process.env.OXIDE_ADMIN_PASSCODE?.trim()) {
       res.status(409).json({
         errorFa: 'گذرواژه مدیر کل از طریق متغیر محیطی سرور تنظیم شده است.',
@@ -487,7 +570,7 @@ export function createApiRouter() {
   });
 
   // Login using Username OR Phone Number (or Email) + Password
-  router.post('/auth/login', (req, res) => {
+  router.post('/auth/login', loginRateLimiter, (req, res) => {
     const identifier =
       typeof req.body?.identifier === 'string'
         ? req.body.identifier.trim()
@@ -496,7 +579,7 @@ export function createApiRouter() {
         : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!identifier || !password) {
+    if (!identifier || !password || identifier.length > 160 || password.length > 256) {
       res.status(400).json({
         errorFa: 'نام کاربری یا شماره موبایل و رمز عبور الزامی هستند.',
         errorEn: 'Username or phone number and password are required.',
@@ -505,8 +588,41 @@ export function createApiRouter() {
     }
 
     const row = findUserByIdentifier(identifier);
+    const envPasscode = process.env.OXIDE_ADMIN_PASSCODE?.trim();
 
     if (!row) {
+      // Constant-work timing defense to prevent user enumeration
+      verifyPassword(password, DUMMY_SCRYPT_HASH);
+      res.status(401).json({
+        errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid username/phone number or password.',
+      });
+      return;
+    }
+
+    let authenticated = false;
+
+    if (row.role === 'super_admin' && envPasscode) {
+      authenticated = verifyPasscodeConstantTime(password, envPasscode);
+    } else if (row.password_hash) {
+      authenticated = verifyPassword(password, row.password_hash);
+    } else {
+      verifyPassword(password, DUMMY_SCRYPT_HASH);
+      if (row.role === 'super_admin' && !envPasscode) {
+        res.status(401).json({
+          errorFa: 'ابتدا گذرواژه مدیر کل را در بخش راه‌اندازی اولیه تنظیم کنید.',
+          errorEn: 'Claim initial Super Admin password first.',
+        });
+        return;
+      }
+      res.status(401).json({
+        errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
+        errorEn: 'Invalid username/phone number or password.',
+      });
+      return;
+    }
+
+    if (!authenticated) {
       res.status(401).json({
         errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
         errorEn: 'Invalid username/phone number or password.',
@@ -518,35 +634,6 @@ export function createApiRouter() {
       res.status(403).json({
         errorFa: 'این حساب کاربری مسدود شده است.',
         errorEn: 'This account has been suspended.',
-      });
-      return;
-    }
-
-    const envPasscode = process.env.OXIDE_ADMIN_PASSCODE?.trim();
-    let authenticated = false;
-
-    if (row.role === 'super_admin' && envPasscode) {
-      authenticated = verifyPasscodeConstantTime(password, envPasscode);
-    } else if (row.password_hash) {
-      authenticated = verifyPassword(password, row.password_hash);
-    } else {
-      res.status(401).json({
-        errorFa:
-          row.role === 'super_admin'
-            ? 'ابتدا گذرواژه مدیر کل را در بخش راه‌اندازی اولیه تنظیم کنید.'
-            : 'برای این حساب هنوز رمز عبور توسط مدیر کل تنظیم نشده است.',
-        errorEn:
-          row.role === 'super_admin'
-            ? 'Claim initial Super Admin password first.'
-            : 'No password has been provisioned by the System Admin for this account yet.',
-      });
-      return;
-    }
-
-    if (!authenticated) {
-      res.status(401).json({
-        errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
-        errorEn: 'Invalid username/phone number or password.',
       });
       return;
     }
@@ -639,7 +726,7 @@ export function createApiRouter() {
     const codeHash = hashOtpCode(otpCode);
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-    const id = `sms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = `sms-${crypto.randomBytes(12).toString('hex')}`;
 
     db.prepare(
       `INSERT INTO sms_verifications (id, user_id, phone, code_hash, purpose, attempts, expires_at, verified_at, created_at)
@@ -670,7 +757,7 @@ export function createApiRouter() {
   });
 
   // SMS Phone Number Verification — Verify 6-Digit OTP
-  router.post('/auth/sms/verify', requireAuth, (req: AuthedRequest, res) => {
+  router.post('/auth/sms/verify', smsVerifyRateLimiter, requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
     const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     // Normalize Persian/Arabic digits in OTP input too
@@ -795,7 +882,7 @@ export function createApiRouter() {
       },
     });
 
-    const challengeId = `ch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const challengeId = `ch-${crypto.randomBytes(16).toString('hex')}`;
     const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString();
     db.prepare(
       `INSERT INTO webauthn_challenges (id, user_id, challenge, flow, expires_at)
@@ -879,9 +966,10 @@ export function createApiRouter() {
       const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
       res.json({ verified: true, user: mapUserRow(updatedUser) });
     } catch (err) {
+      console.error('[WebAuthn] Registration verify error:', err instanceof Error ? err.message : err);
       res.status(400).json({
         errorFa: 'خطا در تایید سنسور بیومتریک دستگاه.',
-        errorEn: err instanceof Error ? err.message : 'WebAuthn registration error',
+        errorEn: 'Biometric passkey registration could not be verified.',
       });
     }
   });
@@ -918,7 +1006,7 @@ export function createApiRouter() {
   });
 
   // WebAuthn: Authentication Options (Public - requires typed username or phone number)
-  router.post('/webauthn/authenticate/options', async (req, res) => {
+  router.post('/webauthn/authenticate/options', webAuthnRateLimiter, async (req, res) => {
     const identifier =
       typeof req.body?.identifier === 'string'
         ? req.body.identifier.trim()
@@ -967,7 +1055,7 @@ export function createApiRouter() {
       })),
     });
 
-    const challengeId = `ch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const challengeId = `ch-${crypto.randomBytes(16).toString('hex')}`;
     const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString();
     db.prepare(
       `INSERT INTO webauthn_challenges (id, user_id, challenge, flow, expires_at)
@@ -978,7 +1066,7 @@ export function createApiRouter() {
   });
 
   // WebAuthn: Verify Authentication Assertion
-  router.post('/webauthn/authenticate/verify', async (req, res) => {
+  router.post('/webauthn/authenticate/verify', webAuthnRateLimiter, async (req, res) => {
     const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
     const response = req.body?.response as AuthenticationResponseJSON | undefined;
 
@@ -1075,9 +1163,10 @@ export function createApiRouter() {
         redirectPath: getWorkspacePathForRole(user.role),
       });
     } catch (err) {
+      console.error('[WebAuthn] Authentication verify error:', err instanceof Error ? err.message : err);
       res.status(401).json({
         errorFa: 'تایید بیومتریک ناموفق بود.',
-        errorEn: err instanceof Error ? err.message : 'WebAuthn authentication error',
+        errorEn: 'Biometric authentication could not be verified.',
       });
     }
   });
@@ -1217,7 +1306,7 @@ export function createApiRouter() {
   // Background Sync / Direct sync endpoint for Workshop Timers
   router.post('/workshop/timers/sync', requireAuth, requirePermission('workorders:execute'), (req: AuthedRequest, res) => {
     const auth = req.auth!;
-    const rawEvents = Array.isArray(req.body?.events) ? req.body.events : [req.body];
+    const rawEvents = (Array.isArray(req.body?.events) ? req.body.events : [req.body]).slice(0, 50);
     const syncedIds: string[] = [];
     const now = new Date().toISOString();
 
@@ -1227,12 +1316,12 @@ export function createApiRouter() {
         ev.action === 'start' || ev.action === 'pause' || ev.action === 'complete' || ev.action === 'scrap'
           ? ev.action
           : 'complete';
-      const durationSec = Math.max(0, Math.round(Number(ev.durationSec) || 0));
-      const unitsCompleted = Math.max(0, Math.round(Number(ev.unitsCompleted) || 0));
+      const durationSec = Math.min(86400, Math.max(0, Math.round(Number(ev.durationSec) || 0)));
+      const unitsCompleted = Math.min(500, Math.max(0, Math.round(Number(ev.unitsCompleted) || 0)));
       const clientEventId =
         typeof ev.clientEventId === 'string' && ev.clientEventId.trim()
-          ? ev.clientEventId.trim()
-          : `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          ? ev.clientEventId.trim().slice(0, 96)
+          : `evt-${crypto.randomBytes(10).toString('hex')}`;
       const notes = typeof ev.notes === 'string' ? ev.notes.slice(0, 240) : null;
 
       const existing = db
@@ -1240,7 +1329,7 @@ export function createApiRouter() {
         .get(clientEventId);
 
       if (!existing) {
-        const id = `tm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const id = `tm-${crypto.randomBytes(10).toString('hex')}`;
         db.prepare(
           `INSERT INTO workshop_timers (
             id, worker_id, worker_name, work_order_id, action, duration_sec, units_completed, notes, client_event_id, synced_at
@@ -1878,6 +1967,7 @@ export function createApiRouter() {
         | {
             id: string;
             kit_id: string;
+            status: string;
             new_unit_cost_toman: number;
             proposed_price_toman: number;
             margin_pct: number;
@@ -1889,10 +1979,28 @@ export function createApiRouter() {
         return;
       }
 
+      if (prop.status !== 'pending') {
+        res.status(409).json({
+          errorFa: 'این پیشنهاد قیمت قبلاً تعیین تکلیف شده است.',
+          errorEn: 'This price proposal has already been processed.',
+        });
+        return;
+      }
+
       const now = new Date().toISOString();
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare("UPDATE price_proposals SET status = 'approved' WHERE id = ?").run(id);
+        const updateRes = db
+          .prepare("UPDATE price_proposals SET status = 'approved' WHERE id = ? AND status = 'pending'")
+          .run(id);
+        if (updateRes.changes === 0) {
+          db.exec('ROLLBACK');
+          res.status(409).json({
+            errorFa: 'این پیشنهاد قیمت قبلاً تایید شده است.',
+            errorEn: 'Price proposal already approved.',
+          });
+          return;
+        }
         db.prepare(
           `UPDATE kits
            SET base_cost_toman = ?, crc_margin_pct = ?, approved_price_toman = ?, updated_at = ?
@@ -2109,7 +2217,13 @@ export function createApiRouter() {
     const departmentEn = typeof req.body?.departmentEn === 'string' ? req.body.departmentEn.trim() : '';
     const rawCustomPerms = req.body?.customPermissions;
     const customPermsJson = Array.isArray(rawCustomPerms)
-      ? JSON.stringify(rawCustomPerms.filter(isValidPermission))
+      ? JSON.stringify(
+          rawCustomPerms.filter(
+            (p): p is Permission =>
+              isValidPermission(p) &&
+              (role === 'super_admin' || (p !== 'users:view' && p !== 'users:manage' && p !== 'roles:assign'))
+          )
+        )
       : null;
 
     if (!isValidRole(role) || (!fullNameFa && !fullNameEn) || password.length < 6) {
@@ -2347,13 +2461,34 @@ export function createApiRouter() {
   });
 
   router.patch('/users/:id/password', requireAuth, requirePermission('users:manage'), (req: AuthedRequest, res) => {
+    const auth = req.auth!;
     const targetId = String(req.params.id);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.length < 6) {
-      res.status(400).json({ errorFa: 'حداقل ۶ کاراکتر.', errorEn: 'Min 6 chars.' });
+    if (password.length < 6 || password.length > 256) {
+      res.status(400).json({ errorFa: 'حداقل ۶ کاراکتر.', errorEn: 'Password must be 6-256 characters.' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, username FROM users WHERE id = ?').get(targetId) as
+      | { id: string; username: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ errorFa: 'کاربر یافت نشد.', errorEn: 'User not found.' });
       return;
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), targetId);
+    // Revoke all active sessions for the user whose password was reset
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `بازنشانی رمز عبور و ابطال نشست‌های فعال کاربر ${existing.username}`,
+      actionEn: `Admin reset password and revoked active sessions for ${existing.username}`,
+      target: `users/${targetId}`,
+      severity: 'warning',
+      ipAddress: req.ip,
+    });
+
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as unknown as UserRow | undefined;
     res.json({ user: updated ? mapUserRow(updated) : null });
   });
@@ -2365,7 +2500,18 @@ export function createApiRouter() {
       res.status(400).json({ errorFa: 'امکان حذف حساب فعلی وجود ندارد.', errorEn: 'Cannot delete self.' });
       return;
     }
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+    db.prepare('DELETE FROM webauthn_credentials WHERE user_id = ?').run(targetId);
     db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+    insertAuditLog({
+      actorName: auth.user.fullNameEn,
+      actorRole: auth.effectiveRole,
+      actionFa: `حذف حساب کاربری و ابطال تمام نشست‌های ${targetId}`,
+      actionEn: `Admin deleted user ${targetId} and revoked sessions`,
+      target: `users/${targetId}`,
+      severity: 'warning',
+      ipAddress: req.ip,
+    });
     res.json({ ok: true });
   });
 
@@ -2377,15 +2523,70 @@ export function createApiRouter() {
 
   router.patch('/profile', requireAuth, (req: AuthedRequest, res) => {
     const auth = req.auth!;
-    const fullNameFa = typeof req.body?.fullNameFa === 'string' ? req.body.fullNameFa.trim() : auth.user.fullNameFa;
-    const fullNameEn = typeof req.body?.fullNameEn === 'string' ? req.body.fullNameEn.trim() : auth.user.fullNameEn;
-    const departmentFa = typeof req.body?.departmentFa === 'string' ? req.body.departmentFa.trim() : auth.user.departmentFa;
-    const departmentEn = typeof req.body?.departmentEn === 'string' ? req.body.departmentEn.trim() : auth.user.departmentEn;
-    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : auth.user.phone || null;
+    const hasNameFa = typeof req.body?.fullNameFa === 'string';
+    const hasNameEn = typeof req.body?.fullNameEn === 'string';
+    const fullNameFa = hasNameFa ? req.body.fullNameFa.trim() : auth.user.fullNameFa;
+    const fullNameEn = hasNameEn ? req.body.fullNameEn.trim() : auth.user.fullNameEn;
 
-    db.prepare(
-      `UPDATE users SET full_name_fa = ?, full_name_en = ?, department_fa = ?, department_en = ?, phone = ? WHERE id = ?`
-    ).run(fullNameFa, fullNameEn, departmentFa, departmentEn, phone, auth.user.id);
+    if (fullNameFa.length < 2 || fullNameFa.length > 100 || fullNameEn.length < 2 || fullNameEn.length > 100) {
+      res.status(400).json({
+        errorFa: 'نام و نام خانوادگی باید بین ۲ تا ۱۰۰ کاراکتر باشد.',
+        errorEn: 'Full name must be between 2 and 100 characters.',
+      });
+      return;
+    }
+
+    const departmentFa =
+      typeof req.body?.departmentFa === 'string'
+        ? req.body.departmentFa.trim().slice(0, 100)
+        : auth.user.departmentFa;
+    const departmentEn =
+      typeof req.body?.departmentEn === 'string'
+        ? req.body.departmentEn.trim().slice(0, 100)
+        : auth.user.departmentEn;
+
+    const currentPhone = auth.user.phone || null;
+    let nextPhone: string | null = currentPhone;
+    let phoneChanged = false;
+
+    if (typeof req.body?.phone === 'string') {
+      const trimmedPhone = req.body.phone.trim();
+      if (!trimmedPhone) {
+        nextPhone = null;
+        phoneChanged = currentPhone !== null;
+      } else {
+        const normalized = normalizePhone(trimmedPhone);
+        if (!isValidPhoneNumber(normalized)) {
+          res.status(400).json({
+            errorFa: 'فرمت شماره موبایل معتبر نیست (مثال: 09123456789).',
+            errorEn: 'Invalid phone number format (e.g. 09123456789 or +989123456789).',
+          });
+          return;
+        }
+        const conflict = db
+          .prepare('SELECT id FROM users WHERE phone = ? AND id != ?')
+          .get(normalized, auth.user.id);
+        if (conflict) {
+          res.status(409).json({
+            errorFa: 'این شماره موبایل برای حساب دیگری ثبت شده است.',
+            errorEn: 'This phone number is already associated with another account.',
+          });
+          return;
+        }
+        nextPhone = normalized;
+        phoneChanged = normalized !== currentPhone;
+      }
+    }
+
+    if (phoneChanged) {
+      db.prepare(
+        `UPDATE users SET full_name_fa = ?, full_name_en = ?, department_fa = ?, department_en = ?, phone = ?, phone_verified = 0 WHERE id = ?`
+      ).run(fullNameFa, fullNameEn, departmentFa, departmentEn, nextPhone, auth.user.id);
+    } else {
+      db.prepare(
+        `UPDATE users SET full_name_fa = ?, full_name_en = ?, department_fa = ?, department_en = ? WHERE id = ?`
+      ).run(fullNameFa, fullNameEn, departmentFa, departmentEn, auth.user.id);
+    }
 
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id) as unknown as UserRow;
     res.json({ user: mapUserRow(updated) });

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { Response } from 'express';
 
 interface SseClient {
@@ -6,13 +7,29 @@ interface SseClient {
   res: Response;
 }
 
+const MAX_CONNECTIONS_PER_USER = 5;
 const clients = new Map<string, SseClient>();
 
 export function registerSseClient(userId: string, res: Response): string {
-  const id = `sse-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  // Enforce per-user SSE connection cap to prevent connection exhaustion
+  const userClients = Array.from(clients.values()).filter((c) => c.userId === userId);
+  while (userClients.length >= MAX_CONNECTIONS_PER_USER) {
+    const oldest = userClients.shift();
+    if (oldest) {
+      clients.delete(oldest.id);
+      try {
+        oldest.res.end();
+      } catch {
+        // ignore closed stream
+      }
+    }
+  }
+
+  const id = `sse-${crypto.randomBytes(12).toString('hex')}`;
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
   clients.set(id, { id, userId, res });

@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import {
-  browserSupportsWebAuthn,
-  startAuthentication,
-  startRegistration,
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
 import type {
   AccountStatus,
@@ -133,7 +132,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Bearer session token stays strictly in React memory (never written to browser storage)
   const tokenRef = useRef<string | null>(null);
   const isOnline = useOnlineStatus();
-  const webAuthnSupported = typeof window !== 'undefined' && browserSupportsWebAuthn();
+  const webAuthnSupported =
+    typeof window !== 'undefined' && typeof window.PublicKeyCredential !== 'undefined';
 
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [effectiveRole, setEffectiveRole] = useState<UserRole | null>(null);
@@ -398,7 +398,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const optRes = await apiRequestWithToken<{
           challengeId: string;
-          options: Parameters<typeof startAuthentication>[0]['optionsJSON'];
+          options: PublicKeyCredentialRequestOptionsJSON;
         }>('/api/webauthn/authenticate/options', {
           method: 'POST',
           body: JSON.stringify({ identifier }),
@@ -413,6 +413,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
         }
 
+        const { startAuthentication } = await import('@simplewebauthn/browser');
         const assertion = await startAuthentication({ optionsJSON: optRes.data.options });
 
         const verifyRes = await apiRequestWithToken<ServerAuthPayload>(
@@ -513,7 +514,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const optRes = await apiRequestWithToken<{
           challengeId: string;
-          options: Parameters<typeof startRegistration>[0]['optionsJSON'];
+          options: PublicKeyCredentialCreationOptionsJSON;
         }>('/api/webauthn/register/options', {
           method: 'POST',
         });
@@ -522,6 +523,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { ok: false, errorFa: optRes.errorFa, errorEn: optRes.errorEn };
         }
 
+        const { startRegistration } = await import('@simplewebauthn/browser');
         const attestation = await startRegistration({ optionsJSON: optRes.data.options });
 
         const verifyRes = await apiRequestWithToken<{ verified: boolean; user: UserAccount }>(

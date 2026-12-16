@@ -10,8 +10,8 @@ export function mountSopRoutes(
 ) {
   // List interactive Visual SOPs & PCB pinout diagrams (all authenticated internal staff)
   router.get('/sops', requireAuth, (req: AuthedRequest, res) => {
-    if (req.auth!.effectiveRole === 'visitor') {
-      res.status(403).json({ errorFa: 'دسترسی به مستندات خط تولید مجاز نیست.', errorEn: 'SOP access restricted.' });
+    if (req.auth!.effectiveRole === 'visitor' || req.auth!.effectiveRole === 'vip_client') {
+      res.status(403).json({ errorFa: 'دسترسی به مستندات خط تولید مجاز نیست.', errorEn: 'SOP access restricted to internal staff.' });
       return;
     }
 

@@ -1,5 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { broadcastRealtimeEvent } from '../realtime.ts';
+import {
+  isSurrealReady,
+  onSurrealLiveEvent,
+  surrealPublishEvent,
+  type SurrealLiveEventMessage,
+} from '../db/surreal.ts';
 
 export type OxideEventName =
   | 'todo:created'
@@ -36,11 +42,37 @@ export interface OxideEventPayload {
   timestamp?: string;
 }
 
+/**
+ * Oxide-OS Real-Time Event Bus backed by SurrealDB Live Queries (`LIVE SELECT` on `oxide_events`).
+ * Replaces Redis Pub/Sub: events persist in SurrealDB and fan out via Live Queries to connected
+ * SSE streams and internal listeners across both embedded SurrealKV and multi-node SurrealDB clusters.
+ */
 class OxideEventBus {
   private emitter = new EventEmitter();
+  private bridgedLive = false;
 
   constructor() {
     this.emitter.setMaxListeners(50);
+    this.attachSurrealLiveBridge();
+  }
+
+  private attachSurrealLiveBridge() {
+    if (this.bridgedLive) return;
+    this.bridgedLive = true;
+    onSurrealLiveEvent((msg: SurrealLiveEventMessage) => {
+      const eventName = msg.event as OxideEventName;
+      const payload: OxideEventPayload & { event: string; recordId?: string } = {
+        event: msg.event,
+        entityId: msg.entityId,
+        actor: msg.actor,
+        summary: msg.summary,
+        meta: msg.meta,
+        timestamp: msg.timestamp,
+        recordId: msg.recordId,
+      };
+      this.emitter.emit(eventName, payload);
+      broadcastRealtimeEvent(msg.event.replace(':', '_'), payload);
+    });
   }
 
   emit(event: OxideEventName, payload: OxideEventPayload) {
@@ -49,8 +81,19 @@ class OxideEventBus {
       event,
       timestamp: payload.timestamp || new Date().toISOString(),
     };
+
+    if (isSurrealReady()) {
+      // Publish into SurrealDB `oxide_events` -> triggers Live Query fan-out (replaces Redis PUBLISH)
+      void surrealPublishEvent(event, enriched).catch((err) => {
+        console.error('[SurrealDB EventBus Publish Error]', err);
+        this.emitter.emit(event, enriched);
+        broadcastRealtimeEvent(event.replace(':', '_'), enriched);
+      });
+      return;
+    }
+
+    // Immediate local fallback only before SurrealDB engine finishes boot handshake
     this.emitter.emit(event, enriched);
-    // Bridge to SSE live stream so connected clients update in real time
     broadcastRealtimeEvent(event.replace(':', '_'), enriched);
   }
 

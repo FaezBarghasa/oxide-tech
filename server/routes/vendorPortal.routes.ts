@@ -4,7 +4,14 @@ import { db, postBalancedJournalEntry } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 import { recordImmutableDiffAudit } from '../kernel/auditLogger.ts';
 import { evaluateAsymmetricPurchase } from '../../packages/shared/oxideMath.ts';
+import { createRateLimiter } from '../securityMiddleware.ts';
 import type { AuthedRequest, RequirePermissionMiddleware } from './types.ts';
+
+const magicLinkLimiter = createRateLimiter({
+  bucket: 'vendor_magic',
+  maxRequests: 20,
+  windowMs: 15 * 60 * 1000,
+});
 
 export function mountVendorPortalRoutes(
   router: express.Router,
@@ -86,9 +93,9 @@ export function mountVendorPortalRoutes(
   });
 
   // Publicly scoped supplier lookup (returns ONLY this single RFQ; never leaks internal margins or other vendors)
-  router.get('/vendor/magic/:token', (req, res) => {
+  router.get('/vendor/magic/:token', magicLinkLimiter, (req, res) => {
     const token = String(req.params.token || '').trim();
-    if (token.length < 16) {
+    if (token.length < 16 || token.length > 96) {
       res.status(404).json({ errorFa: 'لینک استعلام نامعتبر است.', errorEn: 'Invalid RFQ link.' });
       return;
     }
@@ -122,8 +129,12 @@ export function mountVendorPortalRoutes(
   });
 
   // Supplier submits quote via magic link -> auto-compares against reference_price_irr and flags buying opportunities!
-  router.post('/vendor/magic/:token/submit', (req, res) => {
+  router.post('/vendor/magic/:token/submit', magicLinkLimiter, (req, res) => {
     const token = String(req.params.token || '').trim();
+    if (token.length < 16 || token.length > 96) {
+      res.status(404).json({ errorFa: 'لینک استعلام نامعتبر است.', errorEn: 'Invalid RFQ link.' });
+      return;
+    }
     const rfq = db
       .prepare('SELECT * FROM supplier_rfqs WHERE magic_token = ?')
       .get(token) as
@@ -144,6 +155,13 @@ export function mountVendorPortalRoutes(
     }
     if (new Date(rfq.expires_at).getTime() < Date.now()) {
       res.status(410).json({ errorFa: 'مهلت لینک استعلام به پایان رسیده است.', errorEn: 'RFQ link has expired.' });
+      return;
+    }
+    if (rfq.status !== 'SENT') {
+      res.status(409).json({
+        errorFa: 'پیشنهاد قیمت برای این لینک قبلاً ثبت شده است.',
+        errorEn: 'A quote has already been submitted or finalized for this RFQ link.',
+      });
       return;
     }
 
@@ -207,12 +225,11 @@ export function mountVendorPortalRoutes(
       summary: `${rfq.part_code} @ ${quoteVal.toLocaleString()} IRR (${evaluation.rule})`,
     });
 
+    // Never leak internal reference prices, margin rules, or savings back to external unauthenticated suppliers
     res.json({
       ok: true,
       id: rfq.id,
-      rule: evaluation.rule,
-      isBelowReference: Boolean(isBelow),
-      savingsIrr: evaluation.procurementMarginIrr,
+      status: 'QUOTED',
     });
   });
 
@@ -233,6 +250,13 @@ export function mountVendorPortalRoutes(
 
     if (!rfq || !rfq.quoted_unit_irr) {
       res.status(404).json({ errorFa: 'استعلام قیمت‌گذاری‌شده یافت نشد.', errorEn: 'Quoted RFQ not found.' });
+      return;
+    }
+    if (rfq.status === 'ACCEPTED') {
+      res.status(409).json({
+        errorFa: 'این پیشنهاد قیمت قبلاً تایید و در دفتر کل ثبت شده است.',
+        errorEn: 'This RFQ quote has already been accepted and posted.',
+      });
       return;
     }
 

@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import type { Response } from 'express';
-import { db } from './db.ts';
+import { db, isSurrealReady, surrealStoreTelemetryFrame } from './db.ts';
 
 export interface HardwareNodeSpec {
   id: string;
@@ -321,6 +322,11 @@ function computeNextFrame(atDate: Date): TelemetryFrame {
 }
 
 function broadcastFrame(frame: TelemetryFrame) {
+  if (isSurrealReady()) {
+    void surrealStoreTelemetryFrame(frame as unknown as Record<string, unknown>).catch(() => {
+      // Non-blocking time-series write
+    });
+  }
   const payload = `event: telemetry_tick\ndata: ${JSON.stringify(frame)}\n\n`;
   for (const [id, sub] of subscribers.entries()) {
     try {
@@ -376,9 +382,29 @@ export function getHardwareTelemetrySnapshot() {
   };
 }
 
+const MAX_TELEMETRY_SSE_PER_USER = 5;
+
 export function subscribeHardwareTelemetrySse(userId: string, res: Response): string {
   initHardwareNodes();
-  const id = `hw-sse-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  // Cap concurrent streams per user to prevent file-descriptor / memory exhaustion
+  const userSubs: Array<{ id: string; res: Response }> = [];
+  for (const sub of subscribers.values()) {
+    if (sub.userId === userId) {
+      userSubs.push({ id: sub.id, res: sub.res });
+    }
+  }
+  while (userSubs.length >= MAX_TELEMETRY_SSE_PER_USER) {
+    const oldest = userSubs.shift();
+    if (!oldest) break;
+    subscribers.delete(oldest.id);
+    try {
+      oldest.res.end();
+    } catch {
+      // ignore
+    }
+  }
+
+  const id = `hw-sse-${crypto.randomBytes(12).toString('hex')}`;
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');

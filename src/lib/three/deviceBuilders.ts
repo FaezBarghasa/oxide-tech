@@ -1,18 +1,8 @@
 import * as THREE from 'three';
 import { DeviceMaterialLibrary } from './deviceMaterials';
+import { DEVICE_CATALOG, type DeviceCatalogEntry } from './deviceCatalog';
 
-export interface DeviceCatalogEntry {
-  index: number;
-  code: string;
-  key: string;
-  nameFa: string;
-  nameEn: string;
-  shortFa: string;
-  shortEn: string;
-  specTag: string;
-  cameraPos: [number, number, number];
-  cameraTarget: [number, number, number];
-}
+export { DEVICE_CATALOG, type DeviceCatalogEntry };
 
 export interface ExplodePart {
   obj: THREE.Object3D;
@@ -34,129 +24,6 @@ export interface BuiltDevice {
   explodeParts: ExplodePart[];
   animatedParts: AnimatedPart[];
 }
-
-export const DEVICE_CATALOG: DeviceCatalogEntry[] = [
-  {
-    index: 0,
-    code: '01',
-    key: 'laminar_hood',
-    nameFa: 'هود لامینار جریان خطی ISO-5',
-    nameEn: 'ISO-5 Laminar Flow Hood',
-    shortFa: 'هود لامینار',
-    shortEn: 'Laminar Hood',
-    specTag: 'HEPA H14 · 0.45 m/s · RTIC v2',
-    cameraPos: [3.1, 2.25, 3.65],
-    cameraTarget: [0, 1.05, 0],
-  },
-  {
-    index: 1,
-    code: '02',
-    key: 'lab_mixer',
-    nameFa: 'میکسر و شیکر اربیتال دقیق آزمایشگاهی',
-    nameEn: 'Precision Orbital Lab Mixer',
-    shortFa: 'میکسر روتاتور',
-    shortEn: 'Orbital Mixer',
-    specTag: 'BLDC FOC · 1200 RPM · CAN-Bus',
-    cameraPos: [2.75, 2.05, 3.05],
-    cameraTarget: [0, 0.72, 0],
-  },
-  {
-    index: 2,
-    code: '03',
-    key: 'bain_marie',
-    nameFa: 'حمام حرارتی بن‌ماری State-Space MPC',
-    nameEn: 'State-Space MPC Bain-Marie Bath',
-    shortFa: 'حمام بن‌ماری',
-    shortEn: 'Thermal Bath',
-    specTag: '±0.05°C · PT1000 · Copper Coil',
-    cameraPos: [2.95, 2.15, 3.15],
-    cameraTarget: [0, 0.65, 0],
-  },
-  {
-    index: 3,
-    code: '04',
-    key: 'incubator_oven',
-    nameFa: 'آون و انکوباتور صنعتی ۲۵۰ درجه',
-    nameEn: '250°C Precision Incubator Oven',
-    shortFa: 'آون انکوباتور',
-    shortEn: 'Precision Oven',
-    specTag: '250°C · Dual PT1000 · Forced Air',
-    cameraPos: [3.05, 2.15, 3.45],
-    cameraTarget: [0, 0.98, 0],
-  },
-  {
-    index: 4,
-    code: '05',
-    key: 'refrigerated_incubator',
-    nameFa: 'انکوباتور بیولوژیکی یخچال‌دار کسکید',
-    nameEn: 'Refrigerated Cascade Incubator',
-    shortFa: 'انکوباتور یخچال‌دار',
-    shortEn: 'Chilled Incubator',
-    specTag: '-10..+60°C · Cascade Inverter',
-    cameraPos: [3.2, 2.35, 3.7],
-    cameraTarget: [0, 1.15, 0],
-  },
-  {
-    index: 5,
-    code: '06',
-    key: 'class_b_autoclave',
-    nameFa: 'اتوکلاو استریلیزاسیون پزشکی کلاس B',
-    nameEn: 'Class-B Medical Steam Autoclave',
-    shortFa: 'اتوکلاو کلاس B',
-    shortEn: 'Class-B Autoclave',
-    specTag: 'SIL-2 · 134°C · 4.5 BAR Vessel',
-    cameraPos: [3.25, 2.05, 3.25],
-    cameraTarget: [0, 0.92, 0],
-  },
-  {
-    index: 6,
-    code: '07',
-    key: 'edge_vision_node',
-    nameFa: 'گره هوشمند بینایی ماشین Edge AI',
-    nameEn: 'Edge AI Vision Inspection Node',
-    shortFa: 'بینایی ماشین AI',
-    shortEn: 'Edge Vision AI',
-    specTag: '6 TOPS NPU · C-Mount · GigE M12',
-    cameraPos: [2.55, 1.65, 2.85],
-    cameraTarget: [0, 0.68, 0],
-  },
-  {
-    index: 7,
-    code: '08',
-    key: 'iiot_mesh_gateway',
-    nameFa: 'دروازه تله‌متری بی‌سیم صنعتی IIoT',
-    nameEn: 'IIoT Wireless Mesh Telemetry Gateway',
-    shortFa: 'دروازه IIoT',
-    shortEn: 'IIoT Gateway',
-    specTag: 'STM32 + ESP32-S3 · DIN-Rail · RS-485',
-    cameraPos: [2.7, 1.95, 2.95],
-    cameraTarget: [0, 0.72, 0],
-  },
-  {
-    index: 8,
-    code: '09',
-    key: 'slm_edge_server',
-    nameFa: 'سرور تحلیلگر شناختی محلی 2U SLM',
-    nameEn: '2U Local SLM Edge Server Core',
-    shortFa: 'سرور لبه SLM',
-    shortEn: '2U SLM Server',
-    specTag: '7B Quant · 4× NVMe · Dual SFP+',
-    cameraPos: [3.15, 1.9, 3.15],
-    cameraTarget: [0, 0.55, 0],
-  },
-  {
-    index: 9,
-    code: '10',
-    key: 'stm32_controller_pcb',
-    nameFa: 'برد کنترلر صنعتی STM32F4 + BT139',
-    nameEn: 'Oxide-Tech STM32F4 + BT139 PCB',
-    shortFa: 'برد STM32+BT139',
-    shortEn: 'STM32 + BT139 PCB',
-    specTag: 'FR4 ENIG · 1500V Hipot · Mica ISO',
-    cameraPos: [2.35, 1.95, 2.45],
-    cameraTarget: [0, 0.35, 0],
-  },
-];
 
 interface BuilderCtx {
   disposables: THREE.BufferGeometry[];

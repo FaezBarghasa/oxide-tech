@@ -3,33 +3,37 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Run integration suite against an isolated temporary SQLite WAL database
-const TEST_DB_REL = `data/test-oxide-${Date.now()}.db`;
-process.env.SQLITE_DB_PATH = TEST_DB_REL;
+// Run integration suite against an isolated in-memory SurrealDB instance
+process.env.SURREALDB_URL = 'mem://';
 
-const { db, getSystemSettingBool, postBalancedJournalEntry, seedMasterEnterpriseData } = await import(
-  '../../server/db.ts'
-);
+const {
+  db,
+  getSurrealEngineStatus,
+  getSystemSettingBool,
+  initSurrealPersistence,
+  postBalancedJournalEntry,
+  seedMasterEnterpriseData,
+  shutdownDatabase,
+  syncAllTablesToSurreal,
+} = await import('../../server/db.ts');
 const { runHourlyMaintenanceCycle } = await import('../../server/jobs/slaWorker.ts');
 
-test.after(() => {
-  try {
-    db.close();
-  } catch {
-    // ignore
-  }
-  for (const suffix of ['', '-wal', '-shm']) {
-    const p = path.resolve(process.cwd(), `${TEST_DB_REL}${suffix}`);
-    if (fs.existsSync(p)) {
-      fs.rmSync(p, { force: true });
-    }
-  }
+test.before(async () => {
+  await initSurrealPersistence();
 });
 
-test('SQLite WAL mode & Schema v8 with 7 VIP OEM clients, GL 4300, and Zero-Hardcode Settings (SMS OFF by default)', () => {
+test.after(async () => {
+  await shutdownDatabase();
+});
+
+test('SurrealDB Multi-Model Engine & Schema v8 with 7 VIP OEM clients, GL 4300, and Zero-Hardcode Settings (SMS OFF by default)', async () => {
   seedMasterEnterpriseData();
-  const mode = (db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode;
-  assert.equal(mode.toLowerCase(), 'wal');
+  await syncAllTablesToSurreal();
+  const status = await getSurrealEngineStatus();
+  assert.equal(status.engine, 'surrealdb');
+  assert.equal(status.connected, true);
+  assert.equal(status.liveQueryActive, true, 'SurrealDB Live Query Pub/Sub must be active');
+  assert.ok(status.tableCount >= 20, `Expected >= 20 SurrealDB tables, got ${status.tableCount}`);
 
   const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
   assert.equal(ver, 8);

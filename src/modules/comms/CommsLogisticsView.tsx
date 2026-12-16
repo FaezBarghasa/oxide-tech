@@ -499,9 +499,9 @@ export const CommsLogisticsView: React.FC<Props> = ({ lang }) => {
                   <span className="text-[11px] text-slate-500">{th.created_at.slice(0, 16).replace('T', ' ')}</span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-slate-200">{th.body}</p>
-                {th.photo_url && (
+                {th.photo_url && /^(https?:\/\/|\/(?!\/))/i.test(th.photo_url.trim()) && (
                   <img
-                    src={th.photo_url}
+                    src={th.photo_url.trim()}
                     alt="Attachment"
                     className="mt-3 h-24 w-24 rounded-lg border border-white/10 object-cover"
                   />
