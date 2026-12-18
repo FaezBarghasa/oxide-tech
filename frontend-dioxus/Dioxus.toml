@@ -1,0 +1,21 @@
+[application]
+name = "oxide-dioxus-frontend"
+default_platform = "web"
+out_dir = "dist"
+asset_dir = "assets"
+
+[web.app]
+title = "Oxide Tech | Industrial Hardware & Oxide-OS ERP"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "assets"]
+
+[web.resource]
+style = ["/assets/oxide.css"]
+
+[web.resource.dev]
+style = []
+
+[web.proxy]
+backend = "http://127.0.0.1:8080/api"

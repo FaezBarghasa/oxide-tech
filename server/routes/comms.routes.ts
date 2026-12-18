@@ -1,5 +1,5 @@
 import express from 'express';
-import { db } from '../db.ts';
+import { db, getRuntimeIntegrationConfig } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 import { recordImmutableDiffAudit } from '../kernel/auditLogger.ts';
 import { dispatchOmnichannelAlert, type OmnichannelType } from '../sms.ts';
@@ -29,13 +29,14 @@ export function mountCommsRoutes(
       .prepare('SELECT * FROM comms_notifications ORDER BY created_at DESC LIMIT 60')
       .all();
 
+    const cfg = getRuntimeIntegrationConfig();
     res.json({
       notifications,
       channels: {
-        SMS: Boolean(process.env.SMS_PROVIDER_URL && process.env.SMS_API_KEY),
-        BALE: Boolean(process.env.BALE_WEBHOOK_URL),
-        TELEGRAM: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-        WHATSAPP: Boolean(process.env.WHATSAPP_WEBHOOK_URL),
+        SMS: Boolean(cfg.smsProviderUrl && cfg.smsApiKey),
+        BALE: Boolean(cfg.baleWebhookUrl),
+        TELEGRAM: Boolean(cfg.telegramBotToken && cfg.telegramChatId),
+        WHATSAPP: Boolean(cfg.whatsappWebhookUrl),
       },
     });
   });

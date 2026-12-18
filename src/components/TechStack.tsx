@@ -9,7 +9,7 @@ import {
   EASE_EXPO,
   SPRING_SNAPPY,
 } from './MotionPrimitives';
-import edgeEnclosureImg from '../assets/images/index_edge_enclosure_1797423893169.jpg';
+import edgeEnclosureImg from '../assets/images/index_edge_enclosure_1797423893169.webp';
 
 interface TechStackProps {
   lang: 'fa' | 'en';
@@ -68,18 +68,18 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
   ];
 
   return (
-    <section id="tech" className="mb-36 relative scroll-mt-24">
+    <section id="tech" className="mb-20 sm:mb-28 lg:mb-36 relative scroll-mt-24">
       <SectionHeading
         chapter={isRtl ? '۰۲' : '02'}
         kicker={t('TECH_SUB', lang)}
         title={t('TECH_TITLE', lang)}
         description={t('TECH_DESC', lang)}
         lang={lang}
-        className="mb-10"
+        className="mb-7 sm:mb-10"
       />
 
       {/* Interactive 4-Layer Architecture Stack with Gliding Copper Signal Path */}
-      <div className="relative mb-8">
+      <div className="relative mb-6 sm:mb-8">
         <div
           aria-hidden="true"
           className="hidden lg:block absolute top-11 left-8 right-8 h-[1px] bg-white/10 pointer-events-none overflow-hidden z-0"
@@ -87,7 +87,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
           <div className="w-1/4 h-full bg-gradient-to-r from-transparent via-[#ff7f41]/80 to-transparent animate-bus-pulse" />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 relative z-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 relative z-10">
           {layers.map((layer, idx) => {
             const isFocused = focusedLayer === idx;
             return (
@@ -95,7 +95,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
                 key={layer.layerNumEn}
                 onMouseEnter={() => setFocusedLayer(idx)}
                 onClick={() => setFocusedLayer(idx)}
-                className={`p-6 rounded-sm flex flex-col justify-between text-start cursor-pointer transition-colors duration-200 ${
+                className={`p-5 sm:p-6 rounded-sm flex flex-col justify-between text-start cursor-pointer transition-colors duration-200 ${
                   isFocused
                     ? 'surface-elevated border-[#ff7f41]/45'
                     : 'surface-card'
@@ -108,7 +108,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
               >
                 <div>
                   {/* Animated top precision beam on active layer */}
-                  <div className="relative h-[2px] w-full bg-white/[0.06] mb-5 overflow-hidden">
+                  <div className="relative h-[2px] w-full bg-white/[0.06] mb-4 sm:mb-5 overflow-hidden">
                     {isFocused && (
                       <motion.div
                         layoutId="techLayerActiveBeam"
@@ -118,17 +118,17 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
                     )}
                   </div>
 
-                  <div className="flex items-baseline justify-between gap-2 mb-4 font-mono text-xs tabular-nums">
+                  <div className="flex items-baseline justify-between gap-2 mb-3.5 sm:mb-4 font-mono text-xs tabular-nums">
                     <span className="font-semibold text-[#ff7f41]">
                       {isRtl ? `لایه ${layer.layerNumFa}` : `Layer ${layer.layerNumEn}`}
                     </span>
-                    <span className="text-[11px] text-[#9e9aa6] dir-ltr" dir="ltr">
+                    <span className="text-[11px] text-[#9e9aa6] dir-ltr truncate" dir="ltr">
                       {layer.stackLabel}
                     </span>
                   </div>
 
                   <h3
-                    className={`font-display text-base sm:text-lg font-bold text-[#f8f8fa] mb-3 ${
+                    className={`font-display text-base sm:text-lg font-bold text-[#f8f8fa] mb-2.5 sm:mb-3 ${
                       isRtl ? 'leading-[1.45]' : 'tracking-tight leading-snug'
                     }`}
                   >
@@ -136,7 +136,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
                   </h3>
 
                   <p
-                    className={`text-xs sm:text-[13px] text-[#b8b5be] mb-6 font-normal ${
+                    className={`text-[13px] text-[#b8b5be] mb-5 sm:mb-6 font-normal ${
                       isRtl ? 'leading-[1.92]' : 'leading-relaxed'
                     }`}
                   >
@@ -145,7 +145,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
                 </div>
 
                 <div
-                  className="pt-4 border-t border-white/[0.08] text-[11px] font-mono text-[#9e9aa6] leading-relaxed dir-ltr"
+                  className="pt-3.5 sm:pt-4 border-t border-white/[0.08] text-[11px] font-mono text-[#9e9aa6] leading-relaxed dir-ltr"
                   dir="ltr"
                 >
                   {layer.specs.join(' · ')}
@@ -162,7 +162,7 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-50px' }}
         transition={{ duration: 0.58, ease: EASE_EXPO }}
-        className="mb-8"
+        className="mb-7 sm:mb-8"
       >
         <ScrollParallaxFrame
           src={edgeEnclosureImg}
@@ -171,28 +171,28 @@ const TechStack: React.FC<TechStackProps> = ({ lang }) => {
               ? 'محفظه آلومینیومی صنعتی ریل DIN اکساید تک با فریم مس آنودایز و نمایشگر OLED'
               : 'CNC-machined matte-obsidian DIN-rail embedded hardware controller enclosure with anodized copper chamfer'
           }
-          aspectClass="aspect-[16/9] md:aspect-[21/8]"
+          aspectClass="aspect-[4/3] sm:aspect-[16/9] md:aspect-[21/8]"
           fallbackTitle="DIN-Rail Edge Controller Enclosure"
         >
-          <div className="h-full flex flex-col justify-between p-5 sm:p-8 text-start">
+          <div className="h-full flex flex-col justify-between p-4 sm:p-8 text-start gap-3">
             <div className="max-w-md">
-              <div className="font-mono text-[11px] text-[#ff7f41] mb-1.5 dir-ltr" dir="ltr">
+              <div className="font-mono text-[11px] text-[#ff7f41] mb-1 sm:mb-1.5 dir-ltr" dir="ltr">
                 {layers[focusedLayer].layerNumEn} · {layers[focusedLayer].stackLabel}
               </div>
-              <div className="font-display text-lg sm:text-2xl font-bold text-[#f8f8fa] leading-snug">
+              <div className="font-display text-base sm:text-2xl font-bold text-[#f8f8fa] leading-snug">
                 {isRtl
                   ? 'یکپارچگی عمودی از سخت‌افزار نهفته تا رابط کاربری بومی Slint'
                   : 'Vertical integration from bare-metal silicon to native Slint HMI'}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs">
-              <span className="text-[#d4d1da]">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-t border-white/15 pt-3 sm:pt-4 text-xs">
+              <span className="text-[#d4d1da] text-[11.5px] sm:text-xs">
                 {isRtl
                   ? 'طراحی‌شده با Rust no_std، بافرهای DMA بدون کپی و کنترل بلادرنگ صنعتی'
                   : 'Engineered with Rust no_std, zero-copy DMA pipelines, and deterministic real-time control'}
               </span>
-              <span className="font-mono text-[11px] text-[#ff7f41] dir-ltr" dir="ltr">
+              <span className="font-mono text-[10.5px] sm:text-[11px] text-[#ff7f41] dir-ltr" dir="ltr">
                 RTIC v2 · Embassy · Slint
               </span>
             </div>

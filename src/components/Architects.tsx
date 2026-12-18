@@ -9,7 +9,7 @@ import {
   ScrollParallaxFrame,
   EASE_EXPO,
 } from './MotionPrimitives';
-import labOscilloscopeImg from '../assets/images/index_lab_oscilloscope_1797423896416.jpg';
+import labOscilloscopeImg from '../assets/images/index_lab_oscilloscope_1797423896416.webp';
 
 interface ArchitectsProps {
   lang: 'fa' | 'en';
@@ -68,14 +68,14 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
   ];
 
   return (
-    <section id="architects" className="mb-36 scroll-mt-24">
+    <section id="architects" className="mb-20 sm:mb-28 lg:mb-36 scroll-mt-24">
       <SectionHeading
         chapter={isRtl ? '۰۴' : '04'}
         kicker={t('ARCH_SUB', lang)}
         title={t('ARCH_TITLE', lang)}
         description={t('ARCH_DESC', lang)}
         lang={lang}
-        className="mb-10"
+        className="mb-7 sm:mb-10"
       />
 
       {/* Documentary Engineering Lab Spread */}
@@ -84,7 +84,7 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-50px' }}
         transition={{ duration: 0.6, ease: EASE_EXPO }}
-        className="mb-8"
+        className="mb-6 sm:mb-8"
       >
         <ScrollParallaxFrame
           src={labOscilloscopeImg}
@@ -93,22 +93,22 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
               ? 'میز آزمایشگاه سیستم‌های نهفته اکساید تک با فیکسچر تست سخت‌افزار و اسیلوسکوپ'
               : 'Documentary photograph of the Oxide Tech embedded systems laboratory workbench with copper PCB test fixture and oscilloscope'
           }
-          aspectClass="aspect-[16/9] md:aspect-[21/8]"
+          aspectClass="aspect-[4/3] sm:aspect-[16/9] md:aspect-[21/8]"
           fallbackTitle="Tehran / Karaj Embedded Systems Lab"
         >
-          <div className="h-full flex flex-col justify-end p-5 sm:p-8 text-start">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-t border-white/15 pt-4">
+          <div className="h-full flex flex-col justify-end p-4 sm:p-8 text-start">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3 border-t border-white/15 pt-3.5 sm:pt-4">
               <div>
                 <div className="text-xs font-medium text-[#ff7f41] mb-1">
                   {isRtl ? 'آزمایشگاه سیستم‌های نهفته · تهران / کرج' : 'Embedded Systems Lab · Tehran / Karaj'}
                 </div>
-                <div className="font-display text-base sm:text-xl font-bold text-[#f8f8fa] max-w-2xl">
+                <div className="font-display text-sm sm:text-xl font-bold text-[#f8f8fa] max-w-2xl leading-snug">
                   {isRtl
                     ? 'هر برد پیش از تحویل زیر تست عایق، کالیبراسیون دمایی و آزمون بلادرنگ قرار می‌گیرد'
                     : 'Every controller is validated on custom hardware test jigs before OEM shipment'}
                 </div>
               </div>
-              <div className="font-mono text-[11px] text-[#d4d1da] shrink-0">
+              <div className="font-mono text-[10.5px] sm:text-[11px] text-[#d4d1da] shrink-0">
                 {isRtl ? 'تهران / کرج، ایران' : 'Tehran / Karaj, Iran'}
               </div>
             </div>
@@ -121,7 +121,7 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
         {leaders.map((leader, i) => (
           <SpotlightCard
             key={leader.initials}
-            className="index-matrix-cell p-7 sm:p-9 flex flex-col justify-between text-start"
+            className="index-matrix-cell p-5 sm:p-9 flex flex-col justify-between text-start"
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-40px' }}
@@ -130,16 +130,16 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
           >
             <div>
               {/* Profile Header */}
-              <div className="flex items-start justify-between gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-13 h-13 rounded-sm flex items-center justify-center font-mono text-base font-bold text-[#f8f8fa] bg-[#16161c] border border-white/12 shrink-0">
+              <div className="flex items-start justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                  <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-sm flex items-center justify-center font-mono text-sm sm:text-base font-bold text-[#f8f8fa] bg-[#16161c] border border-white/12 shrink-0">
                     {leader.initials}
                   </div>
-                  <div>
-                    <h3 className="font-display text-xl sm:text-2xl font-bold text-[#f8f8fa]">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg sm:text-2xl font-bold text-[#f8f8fa] truncate">
                       {leader.name}
                     </h3>
-                    <div className="text-xs text-[#ff7f41] font-medium mt-1">{leader.role}</div>
+                    <div className="text-xs text-[#ff7f41] font-medium mt-0.5 sm:mt-1">{leader.role}</div>
                   </div>
                 </div>
 
@@ -148,12 +148,12 @@ const Architects: React.FC<ArchitectsProps> = ({ lang }) => {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => telemetry.track(`github_architect_${leader.initials}`, 'opensource_click')}
-                  className="group h-9 px-3 rounded-sm bg-[#16161c] border border-white/10 hover:border-[#ff7f41]/60 text-[#b8b5be] hover:text-[#f8f8fa] inline-flex items-center gap-1.5 text-xs font-mono transition-colors duration-150 shrink-0 dir-ltr"
+                  className="group min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-9 px-3 rounded-sm bg-[#16161c] border border-white/10 hover:border-[#ff7f41]/60 text-[#b8b5be] hover:text-[#f8f8fa] inline-flex items-center justify-center gap-1.5 text-xs font-mono transition-colors duration-150 shrink-0 dir-ltr"
                   dir="ltr"
                   title="View GitHub Profile"
                 >
                   <span className="hidden sm:inline">{leader.githubHandle}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </a>
               </div>
 

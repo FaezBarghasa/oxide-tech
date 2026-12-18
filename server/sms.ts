@@ -1,6 +1,8 @@
 // Configurable Omnichannel Dispatcher for Oxide-OS
 // Supports Iranian SMS Gateways (Kavenegar / SMS.ir / Ghasedak) + Bale / Telegram / WhatsApp HTTPS Webhooks.
-// Reads all secrets & endpoints strictly from server environment variables with SSRF protection.
+// Reads optional endpoints & secrets dynamically from Admin Dashboard settings (with server process.env fallback) and enforces SSRF protection.
+
+import { getRuntimeIntegrationConfig } from './db/settings.repo.ts';
 
 export interface SmsDispatchResult {
   delivered: boolean;
@@ -92,9 +94,10 @@ export async function dispatchSmsOtp(
   otpCode: string,
   lang: 'fa' | 'en' = 'fa'
 ): Promise<SmsDispatchResult> {
-  const providerUrl = process.env.SMS_PROVIDER_URL?.trim();
-  const apiKey = process.env.SMS_API_KEY?.trim();
-  const sender = process.env.SMS_SENDER?.trim() || 'OxideTech';
+  const cfg = getRuntimeIntegrationConfig();
+  const providerUrl = cfg.smsProviderUrl;
+  const apiKey = cfg.smsApiKey;
+  const sender = cfg.smsSender || 'OxideTech';
 
   const message =
     lang === 'fa'
@@ -170,10 +173,12 @@ export async function dispatchOmnichannelAlert(params: {
 }): Promise<OmnichannelDispatchResult> {
   const combinedMessage = `${params.messageFa}\n${params.messageEn}`;
 
+  const cfg = getRuntimeIntegrationConfig();
+
   if (params.channel === 'SMS') {
-    const providerUrl = process.env.SMS_PROVIDER_URL?.trim();
-    const apiKey = process.env.SMS_API_KEY?.trim();
-    const sender = process.env.SMS_SENDER?.trim() || 'OxideTech';
+    const providerUrl = cfg.smsProviderUrl;
+    const apiKey = cfg.smsApiKey;
+    const sender = cfg.smsSender || 'OxideTech';
     if (!providerUrl || !apiKey) {
       return {
         channel: 'SMS',
@@ -228,8 +233,8 @@ export async function dispatchOmnichannelAlert(params: {
   }
 
   if (params.channel === 'TELEGRAM') {
-    const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-    const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || params.recipient;
+    const botToken = cfg.telegramBotToken;
+    const chatId = cfg.telegramChatId || params.recipient;
     if (!botToken || !chatId) {
       return {
         channel: 'TELEGRAM',
@@ -267,8 +272,8 @@ export async function dispatchOmnichannelAlert(params: {
 
   const webhookUrl =
     params.channel === 'BALE'
-      ? process.env.BALE_WEBHOOK_URL?.trim()
-      : process.env.WHATSAPP_WEBHOOK_URL?.trim();
+      ? cfg.baleWebhookUrl
+      : cfg.whatsappWebhookUrl;
 
   if (!webhookUrl) {
     return {

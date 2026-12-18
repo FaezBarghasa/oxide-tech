@@ -762,10 +762,16 @@ export interface IotTelemetryRecord {
 export interface SystemSettingRecord {
   key: string;
   value: string;
-  valueType: 'boolean' | 'number' | 'string';
-  category: 'AUTH' | 'MANUFACTURING' | 'SALES' | 'PRICING';
+  valueType: 'boolean' | 'number' | 'string' | 'url' | 'secret';
+  category: 'AUTH' | 'MANUFACTURING' | 'SALES' | 'PRICING' | 'INTEGRATIONS' | 'BACKUPS';
   labelFa: string;
   labelEn: string;
+  optional?: boolean;
+  isSecret?: boolean;
+  hasValue?: boolean;
+  maskedPreview?: string | null;
+  source?: 'db' | 'env' | 'unset';
+  envKey?: string;
   updatedBy?: string | null;
   updatedAt: string;
 }

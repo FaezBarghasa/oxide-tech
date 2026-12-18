@@ -1,0 +1,54 @@
+mod api;
+mod components;
+mod models;
+mod pages;
+mod state;
+
+use crate::pages::{dashboard::WorkspacePage, index::IndexPage, login::LoginPage};
+use crate::state::{sync_document_lang, AppStore};
+use dioxus::prelude::*;
+
+const OXIDE_CSS: Asset = asset!("/assets/oxide.css");
+
+#[derive(Routable, Clone, Debug, PartialEq)]
+pub enum Route {
+    #[route("/")]
+    Index {},
+    #[route("/login")]
+    Login {},
+    #[route("/workspace")]
+    Workspace {},
+}
+
+#[component]
+fn Index() -> Element {
+    rsx! { IndexPage {} }
+}
+
+#[component]
+fn Login() -> Element {
+    rsx! { LoginPage {} }
+}
+
+#[component]
+fn Workspace() -> Element {
+    rsx! { WorkspacePage {} }
+}
+
+#[component]
+fn App() -> Element {
+    let store = AppStore::provide();
+
+    use_effect(move || {
+        sync_document_lang(*store.lang.read());
+    });
+
+    rsx! {
+        document::Stylesheet { href: OXIDE_CSS }
+        Router::<Route> {}
+    }
+}
+
+fn main() {
+    dioxus::launch(App);
+}

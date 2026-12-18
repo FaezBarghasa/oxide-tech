@@ -138,9 +138,9 @@ const Inventory: React.FC<InventoryProps> = ({
   });
 
   return (
-    <section id="products" className="mb-36 scroll-mt-24">
+    <section id="products" className="mb-20 sm:mb-28 lg:mb-36 scroll-mt-24">
       {/* Header & Precision Search Field */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-8">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-5 sm:gap-6 mb-6 sm:mb-8">
         <SectionHeading
           chapter={isRtl ? '۰۳' : '03'}
           kicker={t('INV_SUB', lang)}
@@ -156,60 +156,62 @@ const Inventory: React.FC<InventoryProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('INV_SEARCH', lang)}
-            className="w-full h-10 bg-[#0e0e12] border border-white/10 ps-10 pe-9 rounded-sm text-xs sm:text-[13px] text-[#f8f8fa] placeholder-[#7e7b86] focus:border-[#ff7f41] focus:outline-none transition-colors"
+            className="w-full h-11 sm:h-10 bg-[#0e0e12] border border-white/10 ps-10 pe-11 sm:pe-9 rounded-sm text-base sm:text-[13px] text-[#f8f8fa] placeholder-[#7e7b86] focus:border-[#ff7f41] focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[#7e7b86] hover:text-[#f8f8fa] p-1 cursor-pointer transition-colors"
+              className="absolute end-1 sm:end-2 top-1/2 -translate-y-1/2 text-[#7e7b86] hover:text-[#f8f8fa] w-10 h-10 sm:w-7 sm:h-7 flex items-center justify-center cursor-pointer transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             </button>
           )}
         </div>
       </div>
 
-      {/* Functional Segmented Filter Rail + Tabular Result Count */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0e0e12] border border-white/[0.09] rounded-sm w-fit">
-          {categories.map((cat) => {
-            const isActive = activeCategory === cat.key;
-            const count = getCategoryCount(cat.key);
-            return (
-              <button
-                key={cat.key}
-                type="button"
-                onClick={() => {
-                  setActiveCategory(cat.key);
-                  telemetry.track(`filter_inventory_${cat.key}`, 'cta');
-                }}
-                className={`relative px-3.5 py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2 ${
-                  isActive ? 'text-[#f8f8fa]' : 'text-[#8c8996] hover:text-[#d4d1da]'
-                }`}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="inventoryCategoryPill"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 bg-[#1a1a21] border border-white/12 rounded-xs"
-                  />
-                )}
-                <span className="relative z-10">{isRtl ? cat.labelFa : cat.labelEn}</span>
-                <span
-                  className={`relative z-10 font-mono text-[10px] tabular-nums ${
-                    isActive ? 'text-[#ff7f41]' : 'text-[#63606c]'
+      {/* Functional Segmented Filter Rail (Horizontal Snap on Mobile) + Tabular Result Count */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
+        <div className="w-full sm:w-fit overflow-x-auto no-scrollbar snap-x snap-mandatory">
+          <div className="inline-flex flex-nowrap items-center gap-1 p-1 bg-[#0e0e12] border border-white/[0.09] rounded-sm min-w-max">
+            {categories.map((cat) => {
+              const isActive = activeCategory === cat.key;
+              const count = getCategoryCount(cat.key);
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory(cat.key);
+                    telemetry.track(`filter_inventory_${cat.key}`, 'cta');
+                  }}
+                  className={`relative snap-start min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2 ${
+                    isActive ? 'text-[#f8f8fa]' : 'text-[#8c8996] hover:text-[#d4d1da]'
                   }`}
                 >
-                  0{count}
-                </span>
-              </button>
-            );
-          })}
+                  {isActive && (
+                    <motion.span
+                      layoutId="inventoryCategoryPill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 bg-[#1a1a21] border border-white/12 rounded-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{isRtl ? cat.labelFa : cat.labelEn}</span>
+                  <span
+                    className={`relative z-10 font-mono text-[10px] tabular-nums ${
+                      isActive ? 'text-[#ff7f41]' : 'text-[#63606c]'
+                    }`}
+                  >
+                    0{count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="font-mono text-[11px] text-[#7e7b86] tabular-nums">
+        <div className="font-mono text-[11px] text-[#7e7b86] tabular-nums shrink-0">
           {isRtl
             ? `نمایش ${filteredProducts.length} از ${products.length} ماژول`
             : `Showing 0${filteredProducts.length} / 0${products.length} modules`}
@@ -217,7 +219,7 @@ const Inventory: React.FC<InventoryProps> = ({
       </div>
 
       {/* Single-Elevation Hardware Catalog Grid with Smooth Layout Physics */}
-      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
         <AnimatePresence mode="popLayout">
           {filteredProducts.map((prod, idx) => {
             const originalIdx = products.findIndex((p) => p.id === prod.id);
@@ -237,7 +239,7 @@ const Inventory: React.FC<InventoryProps> = ({
                   ease: EASE_EXPO,
                 }}
                 hoverLift={-2}
-                className={`p-6 rounded-sm flex flex-col justify-between text-start relative overflow-hidden ${
+                className={`p-5 sm:p-6 rounded-sm flex flex-col justify-between text-start relative overflow-hidden ${
                   isSelected
                     ? 'surface-elevated border-[#ff7f41]/55'
                     : 'surface-card'
@@ -252,8 +254,8 @@ const Inventory: React.FC<InventoryProps> = ({
 
                 <div>
                   {/* Clean Unboxed Metadata Row */}
-                  <div className="flex items-baseline justify-between gap-2 mb-4 text-xs">
-                    <span className="font-mono font-semibold text-[#ff7f41] tabular-nums">
+                  <div className="flex items-baseline justify-between gap-2 mb-3.5 sm:mb-4 text-xs">
+                    <span className="font-mono font-semibold text-[#ff7f41] tabular-nums shrink-0">
                       {isRtl ? `ماژول ${prod.id}` : `Module ${prod.id}`}
                     </span>
                     <span className="font-mono text-[11px] text-[#7e7b86] dir-ltr truncate" dir="ltr">
@@ -272,7 +274,7 @@ const Inventory: React.FC<InventoryProps> = ({
 
                   {/* Description */}
                   <p
-                    className={`text-xs sm:text-[13px] text-[#b8b5be] mb-6 font-normal ${
+                    className={`text-[13px] text-[#b8b5be] mb-5 sm:mb-6 font-normal ${
                       isRtl ? 'leading-[1.92]' : 'leading-relaxed'
                     }`}
                   >
@@ -298,7 +300,7 @@ const Inventory: React.FC<InventoryProps> = ({
                   {/* Footer Action Row */}
                   <div className="pt-3.5 border-t border-white/[0.08] flex items-center justify-between gap-3">
                     <span
-                      className="font-mono text-[10px] text-[#7e7b86] truncate max-w-[160px] dir-ltr"
+                      className="font-mono text-[10px] text-[#7e7b86] truncate max-w-[150px] sm:max-w-[160px] dir-ltr"
                       dir="ltr"
                     >
                       {prod.stack}
@@ -316,7 +318,7 @@ const Inventory: React.FC<InventoryProps> = ({
                           heroEl?.scrollIntoView({ behavior: 'smooth' });
                         }
                       }}
-                      className={`h-8 px-3 rounded-sm text-xs font-medium transition-all duration-150 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] group ${
+                      className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3.5 sm:px-3 rounded-sm text-xs font-medium transition-all duration-150 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] group ${
                         isSelected
                           ? 'bg-[#c1552c] text-white'
                           : 'border border-white/14 hover:border-[#ff7f41] text-[#d4d1da] hover:text-[#ff7f41]'
@@ -336,7 +338,7 @@ const Inventory: React.FC<InventoryProps> = ({
 
       {/* Clean Empty State */}
       {filteredProducts.length === 0 && (
-        <div className="surface-card p-10 rounded-sm text-center mt-4">
+        <div className="surface-card p-8 sm:p-10 rounded-sm text-center mt-4">
           <p className="text-sm text-[#b8b5be] mb-4">
             {isRtl
               ? 'ماژولی مطابق با عبارت جستجو شده پیدا نشد.'
@@ -348,7 +350,7 @@ const Inventory: React.FC<InventoryProps> = ({
               setSearchQuery('');
               setActiveCategory('all');
             }}
-            className="h-9 px-4 text-xs font-semibold bg-[#c1552c] hover:bg-[#d9531e] text-white rounded-sm cursor-pointer transition-colors"
+            className="min-h-[44px] sm:min-h-0 sm:h-9 px-5 sm:px-4 text-xs font-semibold bg-[#c1552c] hover:bg-[#d9531e] text-white rounded-sm cursor-pointer transition-colors"
           >
             {isRtl ? 'نمایش همه ماژول‌ها' : 'Reset Filters'}
           </button>

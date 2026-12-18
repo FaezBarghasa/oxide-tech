@@ -8,7 +8,7 @@ import {
   ScrollParallaxFrame,
   EASE_EXPO,
 } from './MotionPrimitives';
-import siliconMacroImg from '../assets/images/index_manifesto_silicon_1797423891823.jpg';
+import siliconMacroImg from '../assets/images/index_manifesto_silicon_1797423891823.webp';
 
 interface ManifestoProps {
   lang: 'fa' | 'en';
@@ -69,13 +69,13 @@ const Manifesto: React.FC<ManifestoProps> = ({ lang }) => {
   ];
 
   return (
-    <section id="manifesto" className="mb-36 relative scroll-mt-24">
+    <section id="manifesto" className="mb-20 sm:mb-28 lg:mb-36 relative scroll-mt-24">
       <SectionHeading
         chapter={isRtl ? '۰۱' : '01'}
         kicker={t('MAN_SUB', lang)}
         title={t('MAN_TITLE', lang)}
         lang={lang}
-        className="mb-10"
+        className="mb-7 sm:mb-10"
       />
 
       {/* Scroll-Parallax Architectural Silicon Visual Interlude */}
@@ -84,7 +84,7 @@ const Manifesto: React.FC<ManifestoProps> = ({ lang }) => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-60px' }}
         transition={{ duration: 0.6, ease: EASE_EXPO }}
-        className="mb-8"
+        className="mb-6 sm:mb-8"
       >
         <ScrollParallaxFrame
           src={siliconMacroImg}
@@ -93,23 +93,23 @@ const Manifesto: React.FC<ManifestoProps> = ({ lang }) => {
               ? 'نمای ماکرو برد ۶ لایه صنعتی اکساید تک با باس‌بار مس آنودایز شده'
               : 'Macro studio photograph of Oxide Tech 6-layer matte-black industrial PCB with brushed copper busbars'
           }
-          aspectClass="aspect-[16/9] md:aspect-[21/8]"
+          aspectClass="aspect-[4/3] sm:aspect-[16/9] md:aspect-[21/8]"
           fallbackTitle="6-Layer STM32 Industrial Substrate"
         >
-          <div className="h-full flex flex-col justify-end p-5 sm:p-8 text-start">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-t border-white/15 pt-4">
+          <div className="h-full flex flex-col justify-end p-4 sm:p-8 text-start">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3 border-t border-white/15 pt-3.5 sm:pt-4">
               <div>
                 <div className="text-xs font-medium text-[#ff7f41] mb-1">
                   {isRtl ? 'طراحی سخت‌افزار و فریمورک' : 'Hardware & Firmware Co-Design'}
                 </div>
-                <div className="font-display text-base sm:text-xl font-bold text-[#f8f8fa] max-w-xl">
+                <div className="font-display text-sm sm:text-xl font-bold text-[#f8f8fa] max-w-xl leading-snug">
                   {isRtl
                     ? 'طراحی شماتیک و بردهای چندلایه در Altium همگام با فریمورک no_std در Rust'
                     : 'Altium multi-layer PCB architecture engineered alongside deterministic no_std Rust firmware'}
                 </div>
               </div>
               <div
-                className="font-mono text-[11px] text-[#d4d1da] whitespace-nowrap shrink-0 dir-ltr"
+                className="font-mono text-[10.5px] sm:text-[11px] text-[#d4d1da] whitespace-nowrap shrink-0 dir-ltr"
                 dir="ltr"
               >
                 Altium PCB · Rust no_std · EMI/EMC
@@ -120,12 +120,12 @@ const Manifesto: React.FC<ManifestoProps> = ({ lang }) => {
       </motion.div>
 
       {/* Shared 1px Hairline Architectural Bento Matrix (Zero Doubled Borders) */}
-      <div className="index-hairline-matrix rounded-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[1px] mb-12">
+      <div className="index-hairline-matrix rounded-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-[1px] mb-9 sm:mb-12">
         {pillars.map((p, i) => (
           <SpotlightCard
             key={p.numEn}
             className={`index-matrix-cell text-start flex flex-col justify-between ${
-              p.featured ? 'lg:col-span-6 p-7 sm:p-9' : 'lg:col-span-3 p-6 sm:p-7'
+              p.featured ? 'lg:col-span-6 p-5 sm:p-9' : 'lg:col-span-3 p-5 sm:p-7'
             }`}
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}

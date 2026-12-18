@@ -290,7 +290,7 @@ export const SalesSlaView: React.FC<SalesSlaViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
             <div>
               <label className="block text-[11px] text-[#c8bcb4] mb-1">{isRtl ? 'ساعت تعمیر' : 'Hours'}</label>
               <input

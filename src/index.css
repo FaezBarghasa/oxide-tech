@@ -260,6 +260,7 @@ a[href^="mailto:"],
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 72px;
     background-color: #09090b;
     color: #f8f8fa;
     -webkit-font-smoothing: antialiased;
@@ -270,6 +271,7 @@ a[href^="mailto:"],
   body {
     background-color: #09090b;
     color: #f8f8fa;
+    min-height: 100dvh;
     overflow-x: hidden;
     font-family: var(--font-sans);
     line-height: 1.65;
@@ -588,4 +590,101 @@ a[href^="mailto:"],
     transition: none !important;
   }
 }
+
+/* ============================================================================
+ * MOBILE-FIRST TOUCH ERGONOMICS & SAFE-AREA SYSTEM (375px - 1024px)
+ * ============================================================================ */
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Frosted Obsidian Graphite mobile thumb-zone navigation dock */
+.oxide-mobile-dock {
+  background: rgba(9, 9, 13, 0.92);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 -12px 36px -14px rgba(0, 0, 0, 0.85);
+}
+
+/* Balanced headline wrapping across viewports */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+@media (max-width: 1023px) {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: rgba(255, 127, 65, 0.14);
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Prevent iOS Safari automatic zoom on input focus */
+  .oxide-ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .oxide-ws select,
+  .oxide-ws textarea,
+  .oxide-auth input:not([type="checkbox"]):not([type="radio"]),
+  .oxide-auth select,
+  .oxide-auth textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  /* Smooth native momentum scrolling for wide ERP data tables on phones */
+  .oxide-ws .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .oxide-ws table {
+    min-width: 560px;
+  }
+
+  .oxide-ws thead th,
+  .oxide-ws tbody td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+  }
+
+  /* Tactile minimum height on workspace buttons & smooth scrolling on modals */
+  .oxide-ws .ws-btn-primary,
+  .oxide-auth .ws-btn-primary {
+    min-height: 44px;
+  }
+
+  .oxide-ws .ws-btn-ghost,
+  .oxide-auth .ws-btn-ghost {
+    min-height: 40px;
+  }
+
+  .ws-modal {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+}
+
 

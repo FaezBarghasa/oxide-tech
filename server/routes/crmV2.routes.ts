@@ -169,14 +169,54 @@ export function mountCrmV2Routes(
         .all();
 
       const nowMs = Date.now();
+      const contactsByAccount = new Map<
+        string,
+        Array<Omit<(typeof contacts)[number], 'isPrimary'> & { isPrimary: boolean }>
+      >();
+      for (const c of contacts) {
+        let list = contactsByAccount.get(c.accountId);
+        if (!list) {
+          list = [];
+          contactsByAccount.set(c.accountId, list);
+        }
+        list.push({ ...c, isPrimary: Boolean(c.isPrimary) });
+      }
+      const fleetsByAccount = new Map<string, Array<(typeof fleets)[number]>>();
+      for (const f of fleets) {
+        let list = fleetsByAccount.get(f.accountId);
+        if (!list) {
+          list = [];
+          fleetsByAccount.set(f.accountId, list);
+        }
+        list.push(f);
+      }
+
+      const rmasLower = rmas.map((r) => ({ r, lower: r.clientName.toLowerCase() }));
+      const ordersLower = orders.map((o) => ({ o, lower: o.clientName.toLowerCase() }));
+
       const enrichedAccounts = accounts.map((acc) => {
         const keyWord = acc.companyEn.split(' ')[0].toLowerCase();
-        const accContacts = contacts
-          .filter((c) => c.accountId === acc.id)
-          .map((c) => ({ ...c, isPrimary: Boolean(c.isPrimary) }));
-        const accFleet = fleets.filter((f) => f.accountId === acc.id);
-        const accRmas = rmas.filter((r) => r.clientName.toLowerCase().includes(keyWord));
-        const accOrders = orders.filter((o) => o.clientName.toLowerCase().includes(keyWord));
+        const accContacts = contactsByAccount.get(acc.id) || [];
+        const accFleet = fleetsByAccount.get(acc.id) || [];
+        const accRmas: typeof rmas = [];
+        let openRmas = 0;
+        for (const item of rmasLower) {
+          if (item.lower.includes(keyWord)) {
+            accRmas.push(item.r);
+            if (item.r.status === 'open') openRmas += 1;
+          }
+        }
+        let slaFailures = 0;
+        for (const item of ordersLower) {
+          if (item.lower.includes(keyWord)) {
+            if (
+              item.o.slaState === 'CANCELLED_UNPAID' ||
+              item.o.slaState === 'CANCELLED_TO_CREDIT'
+            ) {
+              slaFailures += 1;
+            }
+          }
+        }
 
         const daysSinceLastOrder = acc.lastOrderAt
           ? Math.max(0, Math.floor((nowMs - new Date(acc.lastOrderAt).getTime()) / 86400000))
@@ -187,11 +227,7 @@ export function mountCrmV2Routes(
 
         // Weighted OEM Health Score (0-100): Cadence (45) + Payment SLA (35) + Low RMA Rate (20)
         const cadencePenalty = Math.min(40, overdueDays * 1.5);
-        const slaFailures = accOrders.filter(
-          (o) => o.slaState === 'CANCELLED_UNPAID' || o.slaState === 'CANCELLED_TO_CREDIT'
-        ).length;
         const paymentPenalty = Math.min(35, slaFailures * 15);
-        const openRmas = accRmas.filter((r) => r.status === 'open').length;
         const rmaPenalty = Math.min(20, openRmas * 8);
         const healthScore = Math.max(15, Math.min(100, Math.round(100 - cadencePenalty - paymentPenalty - rmaPenalty)));
 

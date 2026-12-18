@@ -1,0 +1,40 @@
+# 100% Pure-Rust Full-Stack Container for Oxide-OS (ZERO Node.js at build or runtime):
+#   Stage 1: Compile Dioxus 0.6 Rust WebAssembly frontend (opt-level="z", LTO, wasm-opt)
+#   Stage 2: Compile Actix-Web 4 + native SurrealDB 2 backend binary (opt-level=3, LTO)
+#   Stage 3: Ultra-slim Debian Bookworm runtime serving both WASM dist/ and /api/*
+
+FROM rust:1.84-slim-bookworm AS wasm-builder
+WORKDIR /app/frontend-dioxus
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates curl binaryen && rm -rf /var/lib/apt/lists/* \
+    && rustup target add wasm32-unknown-unknown \
+    && cargo install dioxus-cli --version 0.6.3 --locked
+COPY frontend-dioxus/Cargo.toml frontend-dioxus/Dioxus.toml ./
+COPY frontend-dioxus/assets ./assets
+COPY frontend-dioxus/src ./src
+RUN dx build --release --platform web
+
+FROM rust:1.84-slim-bookworm AS backend-builder
+WORKDIR /app/backend-rust
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY backend-rust/Cargo.toml ./
+COPY backend-rust/src ./src
+RUN cargo build --release --locked 2>/dev/null || cargo build --release
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home --home-dir /app oxide
+WORKDIR /app
+COPY --from=backend-builder /app/backend-rust/target/release/oxide-actix-backend /usr/local/bin/oxide-actix-backend
+COPY --from=wasm-builder /app/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public /app/dist
+RUN mkdir -p /app/data && chown -R oxide:oxide /app
+
+USER oxide
+ENV HOST=0.0.0.0
+ENV PORT=8080
+ENV DIST_DIR=/app/dist
+ENV SURREALDB_URL=surrealkv:///app/data/oxide.surrealkv
+ENV SURREALDB_NS=oxide
+ENV SURREALDB_DB=erp
+EXPOSE 8080
+
+CMD ["/usr/local/bin/oxide-actix-backend"]

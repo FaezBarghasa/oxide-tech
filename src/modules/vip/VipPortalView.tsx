@@ -15,7 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../lib/rbac';
 import { formatMoney } from '../../../packages/shared/oxideMath';
 import { EditorialPageHeader } from '../layout/WorkspacePrimitives';
-import vipOemBannerImg from '../../assets/images/vip_oem_banner_1797423051272.jpg';
+import vipOemBannerImg from '../../assets/images/vip_oem_banner_1797423051272.webp';
 import type {
   IndustrialKit,
   ProductionOrderRecord,

@@ -351,7 +351,7 @@ export const CopilotIotView: React.FC<Props> = ({ lang }) => {
                 <option value="RS485_MODBUS">RS485 Modbus</option>
               </select>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
               <input
                 type="number"
                 value={iotForm.relayCycles}
@@ -407,7 +407,7 @@ export const CopilotIotView: React.FC<Props> = ({ lang }) => {
                     {t.health_status}
                   </span>
                 </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-xs text-slate-300">
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 font-mono text-xs text-slate-300">
                   <div>Relay Cycles: {t.relay_cycles.toLocaleString()}</div>
                   <div>
                     Chamber: {t.chamber_temp_c}°C / {t.setpoint_temp_c}°C

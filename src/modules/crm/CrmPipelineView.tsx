@@ -456,7 +456,7 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({ lang }) => {
               <button
                 type="button"
                 onClick={() => setSelectedLead(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -467,13 +467,13 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({ lang }) => {
               <div className="text-xs font-bold text-white">
                 {isRtl ? 'ثبت تماس / واتساپ / جلسه جدید' : 'Log Call / WhatsApp / Meeting'}
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(['CALL', 'WHATSAPP', 'EMAIL', 'MEETING'] as const).map((ch) => (
                   <button
                     key={ch}
                     type="button"
                     onClick={() => setActChannel(ch)}
-                    className={`rounded-lg border py-1.5 text-[10px] font-mono transition cursor-pointer ${
+                    className={`min-h-[40px] sm:min-h-0 rounded-lg border py-1.5 text-[10px] font-mono transition cursor-pointer ${
                       actChannel === ch
                         ? 'border-[#ff7f41] bg-[#c1552c]/30 text-white'
                         : 'border-white/10 bg-[#06070b] text-slate-400'

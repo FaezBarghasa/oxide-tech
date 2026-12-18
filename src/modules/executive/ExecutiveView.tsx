@@ -40,7 +40,7 @@ import { getRouteForRole } from '../../lib/rbac';
 import { downloadCsvFile } from '../../lib/datasheet';
 import { formatMoney } from '../../../packages/shared/oxideMath';
 import { EditorialPageHeader, MetricLedgerStrip } from '../layout/WorkspacePrimitives';
-import executiveCommandImg from '../../assets/images/executive_command_visual_1797423052763.jpg';
+import executiveCommandImg from '../../assets/images/executive_command_visual_1797423052763.webp';
 
 const UserManagementView = lazy(() => import('../../components/portal/UserManagementView'));
 const RoleMatrixView = lazy(() => import('../../components/portal/RoleMatrixView'));
@@ -797,7 +797,7 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
                       <label className="block text-[11px] font-semibold text-[#c8bcb4] mb-1">
                         {isRtl ? 'نوع نمودار (Diagram / Plot Type)' : 'Diagram / Plot Type'}
                       </label>
-                      <div className="grid grid-cols-4 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {(
                           [
                             { id: 'bar', fa: 'میله‌ای', en: 'Bar' },
@@ -810,7 +810,7 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
                             key={ct.id}
                             type="button"
                             onClick={() => setPlotType(ct.id)}
-                            className={`py-2 rounded-xs text-xs font-bold cursor-pointer transition-colors ${
+                            className={`min-h-[42px] sm:min-h-0 py-2 rounded-xs text-xs font-bold cursor-pointer transition-colors ${
                               plotType === ct.id
                                 ? 'bg-[#c1552c] text-white'
                                 : 'bg-[#06070b] border border-white/12 text-[#c8bcb4] hover:text-white'
@@ -824,7 +824,7 @@ export const ExecutiveView: React.FC<ExecutiveViewProps> = ({
                   </div>
 
                   {/* Rendered Dynamic Recharts Plot */}
-                  <div className="w-full h-[340px] pt-2" dir="ltr">
+                  <div className="w-full h-[260px] sm:h-[340px] pt-2" dir="ltr">
                     <ResponsiveContainer width="100%" height="100%">
                       {plotType === 'bar' ? (
                         <BarChart data={plotSeries}>

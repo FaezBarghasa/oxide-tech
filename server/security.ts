@@ -123,6 +123,16 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+export function hashPasswordAsync(password: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(16).toString('hex');
+    crypto.scrypt(password, salt, 64, (err, derived) => {
+      if (err) return reject(err);
+      resolve(`${salt}:${derived.toString('hex')}`);
+    });
+  });
+}
+
 export function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
   if (!storedHash || !storedHash.includes(':')) return false;
   const [salt, keyHex] = storedHash.split(':');
@@ -131,6 +141,22 @@ export function verifyPassword(password: string, storedHash: string | null | und
   const actual = crypto.scryptSync(password, salt, 64);
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
+}
+
+export function verifyPasswordAsync(
+  password: string,
+  storedHash: string | null | undefined
+): Promise<boolean> {
+  if (!storedHash || !storedHash.includes(':')) return Promise.resolve(false);
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return Promise.resolve(false);
+  const expected = Buffer.from(keyHex, 'hex');
+  return new Promise((resolve) => {
+    crypto.scrypt(password, salt, 64, (err, actual) => {
+      if (err || expected.length !== actual.length) return resolve(false);
+      resolve(crypto.timingSafeEqual(expected, actual));
+    });
+  });
 }
 
 export function generateSmsOtpCode(): string {

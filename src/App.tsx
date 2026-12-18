@@ -1,16 +1,20 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import Navigation from './components/Navigation';
 import Hero from './components/Hero';
-import Manifesto from './components/Manifesto';
-import TechStack from './components/TechStack';
-import Inventory from './components/Inventory';
-import Architects from './components/Architects';
-import OpenSource from './components/OpenSource';
 import FloatingContact from './components/FloatingContact';
 import Footer from './components/Footer';
 import PCBBackground from './components/PCBBackground';
-import { WorkspaceChrome, type WorkspaceTabItem } from './modules/layout/WorkspaceChrome';
+import type { WorkspaceTabItem } from './modules/layout/WorkspaceChrome';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
+
+const Manifesto = lazy(() => import('./components/Manifesto'));
+const TechStack = lazy(() => import('./components/TechStack'));
+const Inventory = lazy(() => import('./components/Inventory'));
+const Architects = lazy(() => import('./components/Architects'));
+const OpenSource = lazy(() => import('./components/OpenSource'));
+const WorkspaceChrome = lazy(() =>
+  import('./modules/layout/WorkspaceChrome').then((m) => ({ default: m.WorkspaceChrome }))
+);
 
 const LoginView = lazy(() =>
   import('./modules/auth/LoginView').then((m) => ({ default: m.LoginView }))
@@ -525,46 +529,48 @@ function OxideAppShell() {
       )}
 
       {guardedRoute !== 'index' && guardedRoute !== 'login' && currentUser && (
-        <WorkspaceChrome
-          lang={lang}
-          setLang={setLang}
-          route={guardedRoute}
-          tabs={getTabsForRoute(guardedRoute)}
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          onGoToIndex={() => navigate('index')}
-          onNavigateRoute={navigate}
-          timerRefreshSignal={timerRefreshSignal}
-        >
-          <Suspense fallback={<RouteLoadingFallback isRtl={lang === 'fa'} />}>
-            {guardedRoute === 'workbench' && (
-              <WorkbenchView
-                lang={lang}
-                activeTab={activeTab}
-                onTimerStarted={bumpTimerSignal}
-              />
-            )}
-            {guardedRoute === 'ops' && (
-              <OperationsView
-                lang={lang}
-                activeTab={activeTab}
-                setActiveTab={setActiveTab}
-                onTimerStarted={bumpTimerSignal}
-              />
-            )}
-            {guardedRoute === 'executive' && (
-              <ExecutiveView
-                lang={lang}
-                activeTab={activeTab}
-                onNavigateRoute={navigate}
-                onTimerStarted={bumpTimerSignal}
-              />
-            )}
-            {guardedRoute === 'vip-portal' && (
-              <VipPortalView lang={lang} activeTab={activeTab} />
-            )}
-          </Suspense>
-        </WorkspaceChrome>
+        <Suspense fallback={<RouteLoadingFallback isRtl={lang === 'fa'} />}>
+          <WorkspaceChrome
+            lang={lang}
+            setLang={setLang}
+            route={guardedRoute}
+            tabs={getTabsForRoute(guardedRoute)}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            onGoToIndex={() => navigate('index')}
+            onNavigateRoute={navigate}
+            timerRefreshSignal={timerRefreshSignal}
+          >
+            <Suspense fallback={<RouteLoadingFallback isRtl={lang === 'fa'} />}>
+              {guardedRoute === 'workbench' && (
+                <WorkbenchView
+                  lang={lang}
+                  activeTab={activeTab}
+                  onTimerStarted={bumpTimerSignal}
+                />
+              )}
+              {guardedRoute === 'ops' && (
+                <OperationsView
+                  lang={lang}
+                  activeTab={activeTab}
+                  setActiveTab={setActiveTab}
+                  onTimerStarted={bumpTimerSignal}
+                />
+              )}
+              {guardedRoute === 'executive' && (
+                <ExecutiveView
+                  lang={lang}
+                  activeTab={activeTab}
+                  onNavigateRoute={navigate}
+                  onTimerStarted={bumpTimerSignal}
+                />
+              )}
+              {guardedRoute === 'vip-portal' && (
+                <VipPortalView lang={lang} activeTab={activeTab} />
+              )}
+            </Suspense>
+          </WorkspaceChrome>
+        </Suspense>
       )}
 
       {guardedRoute === 'index' && (
@@ -588,36 +594,38 @@ function OxideAppShell() {
             }}
           />
 
-          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-24 relative z-10">
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-28 pb-24 relative z-10">
             <Hero
               lang={lang}
               activeProductIndex={activeProductIndex}
               setActiveProductIndex={setActiveProductIndex}
             />
 
-            <Manifesto lang={lang} />
-            <TechStack lang={lang} />
+            <Suspense fallback={<div className="min-h-[40vh]" aria-hidden="true" />}>
+              <Manifesto lang={lang} />
+              <TechStack lang={lang} />
 
-            <Inventory
-              lang={lang}
-              activeProductIndex={activeProductIndex}
-              setActiveProductIndex={setActiveProductIndex}
-              onSelectProductFor3D={handleSelectProductFor3D}
-            />
+              <Inventory
+                lang={lang}
+                activeProductIndex={activeProductIndex}
+                setActiveProductIndex={setActiveProductIndex}
+                onSelectProductFor3D={handleSelectProductFor3D}
+              />
 
-            <Architects lang={lang} />
-            <OpenSource lang={lang} />
+              <Architects lang={lang} />
+              <OpenSource lang={lang} />
+            </Suspense>
 
             {/* Direct Phone & Gmail Contact Section (Late-Q4-2026 Hairline Editorial Spread) */}
             <motion.section
               id="contact"
-              className="mb-20 relative pt-4 scroll-mt-24 text-start"
+              className="mb-16 sm:mb-20 relative pt-4 scroll-mt-24 text-start"
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-60px' }}
               transition={{ duration: 0.48, ease: EASE_EXPO }}
             >
-              <HairlineRule lang={lang} accent className="mb-12" />
+              <HairlineRule lang={lang} accent className="mb-10 sm:mb-12" />
 
               <SectionHeading
                 chapter={isRtl ? '۰۶' : '06'}
@@ -625,14 +633,14 @@ function OxideAppShell() {
                 title={t('CONTACT_TITLE', lang)}
                 description={t('CONTACT_DESC', lang)}
                 lang={lang}
-                className="mb-10"
+                className="mb-8 sm:mb-10"
               />
 
               <div className="index-hairline-matrix rounded-sm overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-[1px] mb-8">
                 {directContacts.map((c) => (
                   <SpotlightCard
                     key={c.id}
-                    className="index-matrix-cell p-7 sm:p-8 flex flex-col justify-between"
+                    className="index-matrix-cell p-5 sm:p-8 flex flex-col justify-between min-w-0"
                     hoverLift={0}
                   >
                     <div>
@@ -640,8 +648,8 @@ function OxideAppShell() {
                         <div className="w-12 h-12 rounded-sm flex items-center justify-center font-mono text-sm font-bold text-[#f8f8fa] bg-[#16161c] border border-white/12 shrink-0">
                           {c.initials}
                         </div>
-                        <div>
-                          <h3 className="font-display text-lg sm:text-xl font-bold text-[#f8f8fa]">
+                        <div className="min-w-0">
+                          <h3 className="font-display text-lg sm:text-xl font-bold text-[#f8f8fa] truncate">
                             {c.name}
                           </h3>
                           <div className="text-xs text-[#ff7f41] font-medium mt-0.5">{c.role}</div>
@@ -658,13 +666,13 @@ function OxideAppShell() {
                     </div>
 
                     <div className="divide-y divide-white/[0.08] border-t border-white/[0.08] font-mono text-xs">
-                      <div className="flex items-center justify-between py-3">
-                        <div className="flex items-center gap-2.5" dir="ltr">
+                      <div className="flex items-center justify-between gap-2 py-2">
+                        <div className="flex items-center gap-2.5 min-w-0" dir="ltr">
                           <Phone className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`tel:${c.phone}`}
                             onClick={() => telemetry.track(`call_card_${c.id}`, 'cta')}
-                            className="text-[#f8f8fa] hover:text-[#ff7f41] text-xs font-semibold font-mono dir-ltr tabular-nums transition-colors"
+                            className="text-[#f8f8fa] hover:text-[#ff7f41] text-xs font-semibold font-mono dir-ltr tabular-nums transition-colors min-h-[40px] inline-flex items-center truncate"
                             dir="ltr"
                           >
                             {c.phoneDisplay}
@@ -673,7 +681,7 @@ function OxideAppShell() {
                         <button
                           type="button"
                           onClick={() => handleCopy(c.phoneDisplay, `${c.id}_phone`)}
-                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2.5 py-1 cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-3 min-h-[40px] shrink-0 cursor-pointer transition-colors"
                           title="Copy Phone Number"
                         >
                           {copiedId === `${c.id}_phone` ? (
@@ -686,13 +694,13 @@ function OxideAppShell() {
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between py-3">
-                        <div className="flex items-center gap-2.5 truncate max-w-[230px] sm:max-w-[270px]" dir="ltr">
+                      <div className="flex items-center justify-between gap-2 py-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1" dir="ltr">
                           <Mail className="w-3.5 h-3.5 text-[#ff7f41] shrink-0" />
                           <a
                             href={`mailto:${c.email}`}
                             onClick={() => telemetry.track(`email_card_${c.id}`, 'cta')}
-                            className="text-[#b8b5be] hover:text-white text-xs truncate font-mono dir-ltr transition-colors"
+                            className="text-[#b8b5be] hover:text-white text-xs truncate font-mono dir-ltr transition-colors min-h-[40px] inline-flex items-center"
                             dir="ltr"
                           >
                             {c.email}
@@ -701,7 +709,7 @@ function OxideAppShell() {
                         <button
                           type="button"
                           onClick={() => handleCopy(c.email, `${c.id}_email`)}
-                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-2.5 py-1 cursor-pointer transition-colors"
+                          className="text-[11px] font-sans font-medium text-[#7e7b86] hover:text-white px-3 min-h-[40px] shrink-0 cursor-pointer transition-colors"
                           title="Copy Gmail"
                         >
                           {copiedId === `${c.id}_email` ? (

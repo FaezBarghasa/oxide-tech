@@ -511,7 +511,7 @@ export const VendorCalibAttendanceView: React.FC<Props> = ({
                 <CalendarCheck className="h-4 w-4 text-[#ff7f41]" />
                 {isFa ? 'ثبت درخواست مرخصی' : 'Request Leave'}
               </h4>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
                 <select
                   value={leaveForm.leaveType}
                   onChange={(e) =>

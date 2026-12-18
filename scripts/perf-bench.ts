@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 
@@ -14,7 +15,9 @@ const {
 const { runMasterFixtureSeed } = await import('../server/seed.ts');
 const { createApiRouter } = await import('../server/routes.ts');
 const { httpCompressionMiddleware } = await import('../server/compression.ts');
-const { apiResponseCacheMiddleware } = await import('../server/responseCache.ts');
+const { apiResponseCacheMiddleware, tryServeFastApiCache, clearApiResponseCache } = await import(
+  '../server/responseCache.ts'
+);
 const {
   apiErrorHandler,
   prototypePollutionGuard,
@@ -30,6 +33,13 @@ async function benchEndpoint(
   total = 400,
   concurrency = 25
 ) {
+  // Measure 1 cold uncached request first
+  clearApiResponseCache();
+  const coldStart = performance.now();
+  const coldRes = await fetch(url, { headers });
+  await coldRes.arrayBuffer();
+  const coldMs = performance.now() - coldStart;
+
   // Warmup
   for (let i = 0; i < 12; i++) {
     const r = await fetch(url, { headers });
@@ -68,6 +78,7 @@ async function benchEndpoint(
   return {
     label,
     rps,
+    coldMs: Number(coldMs.toFixed(3)),
     p50ms: Number(p50.toFixed(3)),
     p95ms: Number(p95.toFixed(3)),
     p99ms: Number(p99.toFixed(3)),
@@ -118,8 +129,17 @@ async function main() {
   app.use('/api', createApiRouter());
   app.use(apiErrorHandler);
 
-  const server = await new Promise<ReturnType<express.Express['listen']>>((resolve) => {
-    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  const { loadStaticMemoryCache } = await import('../server/staticMemoryCache.ts');
+  const path = await import('node:path');
+  const staticMemCache = loadStaticMemoryCache(path.join(process.cwd(), 'dist'));
+
+  const server = http.createServer((req, res) => {
+    if (tryServeFastApiCache(req, res)) return;
+    if (staticMemCache && staticMemCache.serve(req, res)) return;
+    app(req, res);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
   });
   const addr = server.address() as AddressInfo;
   const base = `http://127.0.0.1:${addr.port}`;
@@ -127,6 +147,9 @@ async function main() {
   const pubBr = { 'Accept-Encoding': 'br' };
 
   const results = [];
+  if (staticMemCache) {
+    results.push(await benchEndpoint('GET / (RAM Static br)', `${base}/`, pubBr, 500, 25));
+  }
   results.push(await benchEndpoint('GET /api/health', `${base}/api/health`, pubBr, 500, 25));
   results.push(await benchEndpoint('GET /api/cms/public', `${base}/api/cms/public`, pubBr, 400, 25));
   results.push(

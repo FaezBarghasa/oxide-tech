@@ -523,3 +523,135 @@ test('SurrealDB replaces SQLite & Redis: native SurrealQL tables, Live Query Eve
   assert.ok(scale.tableCount >= 20);
   assert.ok(scale.eventStreamCount >= 1);
 });
+
+test('Optional SMS, Messaging & Backup settings are changeable in Admin Dashboard with secret masking, audit redaction & URL validation', async () => {
+  const adminToken = createSessionForUser('usr-fateh-01');
+  const opsToken = createSessionForUser('usr-faez-01');
+
+  // 1. Non-admin cannot access or modify system settings
+  const opsGet = await fetch(`${baseUrl}/api/settings`, {
+    headers: { Authorization: `Bearer ${opsToken}` },
+  });
+  assert.equal(opsGet.status, 403, 'Non-admin must be blocked from GET /api/settings');
+
+  // 2. All 9 optional settings exist and default unset
+  const initRes = await fetch(`${baseUrl}/api/settings`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(initRes.status, 200);
+  const initData = (await initRes.json()) as {
+    smsGatewayConfigured: boolean;
+    channels: Record<string, boolean>;
+    settings: Array<{
+      key: string;
+      value: string;
+      isSecret?: boolean;
+      hasValue?: boolean;
+      optional?: boolean;
+      maskedPreview?: string | null;
+      source?: string;
+    }>;
+  };
+  const expectedKeys = [
+    'sms_provider_url',
+    'sms_api_key',
+    'sms_sender',
+    'bale_webhook_url',
+    'telegram_bot_token',
+    'telegram_chat_id',
+    'whatsapp_webhook_url',
+    'backup_encryption_passphrase',
+    'backup_remote_target',
+  ];
+  for (const k of expectedKeys) {
+    const row = initData.settings.find((s) => s.key === k);
+    assert.ok(row, `Setting ${k} must exist in system_settings`);
+    assert.equal(row.optional, true, `${k} must be marked optional`);
+  }
+
+  // 3. Reject SSRF / non-HTTPS URLs & unsafe shell characters in backup_remote_target
+  const badUrlRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ updates: { whatsapp_webhook_url: 'http://127.0.0.1:8080/hook' } }),
+  });
+  assert.equal(badUrlRes.status, 400, 'Private/HTTP webhook URL must be rejected');
+
+  const badTargetRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ updates: { backup_remote_target: 's3:bucket; rm -rf /' } }),
+  });
+  assert.equal(badTargetRes.status, 400, 'Shell metacharacters in backup_remote_target must be rejected');
+
+  // 4. Valid update of all 9 settings succeeds and masks secrets in response & audit log
+  const secretSmsKey = 'sms-live-secret-9988';
+  const secretTgToken = '123456:AAFakeBotToken7766';
+  const secretBackupPass = 'super-strong-backup-pass-5544';
+
+  const patchRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({
+      updates: {
+        sms_provider_url: 'https://api.kavenegar.com/v1/send.json',
+        sms_api_key: secretSmsKey,
+        sms_sender: '10008663',
+        bale_webhook_url: 'https://tapi.bale.ai/bot123/sendMessage',
+        telegram_bot_token: secretTgToken,
+        telegram_chat_id: '-1001999888777',
+        whatsapp_webhook_url: 'https://graph.facebook.com/v20.0/12345/messages',
+        backup_encryption_passphrase: secretBackupPass,
+        backup_remote_target: 's3:oxide-backups/prod',
+      },
+    }),
+  });
+  assert.equal(patchRes.status, 200);
+  const patchRawText = await patchRes.text();
+  assert.equal(patchRawText.includes(secretSmsKey), false, 'SMS_API_KEY must never be returned in plaintext');
+  assert.equal(patchRawText.includes(secretTgToken), false, 'TELEGRAM_BOT_TOKEN must never be returned in plaintext');
+  assert.equal(patchRawText.includes(secretBackupPass), false, 'BACKUP_ENCRYPTION_PASSPHRASE must never be returned in plaintext');
+
+  const patchData = JSON.parse(patchRawText) as typeof initData & { ok: boolean; changedCount: number };
+  assert.equal(patchData.ok, true);
+  assert.equal(patchData.changedCount, 9);
+  assert.equal(patchData.smsGatewayConfigured, true);
+  assert.equal(patchData.channels.SMS, true);
+  assert.equal(patchData.channels.BALE, true);
+  assert.equal(patchData.channels.TELEGRAM, true);
+  assert.equal(patchData.channels.WHATSAPP, true);
+  assert.equal(patchData.channels.BACKUP_ENCRYPTED, true);
+  assert.equal(patchData.channels.BACKUP_REMOTE, true);
+
+  // Public settings must report smsGatewayConfigured=true without exposing secrets or URLs
+  const pubRes = await fetch(`${baseUrl}/api/settings/public`);
+  const pubText = await pubRes.text();
+  assert.equal(pubText.includes(secretSmsKey), false);
+  assert.equal(pubText.includes('kavenegar'), false);
+  assert.equal((JSON.parse(pubText) as { smsGatewayConfigured: boolean }).smsGatewayConfigured, true);
+
+  // Audit log must redact all secret values
+  const auditRow = db
+    .prepare("SELECT diff_json FROM audit_logs WHERE target = 'system_settings' ORDER BY timestamp DESC LIMIT 1")
+    .get() as { diff_json: string } | undefined;
+  assert.ok(auditRow?.diff_json, 'Audit diff must be recorded for settings update');
+  assert.equal(auditRow!.diff_json.includes(secretSmsKey), false, 'Audit log must redact SMS_API_KEY');
+  assert.equal(auditRow!.diff_json.includes(secretTgToken), false, 'Audit log must redact TELEGRAM_BOT_TOKEN');
+  assert.equal(auditRow!.diff_json.includes(secretBackupPass), false, 'Audit log must redact BACKUP_ENCRYPTION_PASSPHRASE');
+
+  // 5. Clearing all optional settings restores clean unset state
+  const clearUpdates: Record<string, string> = {};
+  for (const k of expectedKeys) clearUpdates[k] = '';
+  const clearRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ updates: clearUpdates }),
+  });
+  assert.equal(clearRes.status, 200);
+  const clearData = (await clearRes.json()) as typeof initData;
+  assert.equal(clearData.channels.SMS, false);
+  assert.equal(clearData.channels.TELEGRAM, false);
+  assert.equal(clearData.channels.BACKUP_ENCRYPTED, false);
+  assert.equal(clearData.channels.BACKUP_REMOTE, false);
+});
+

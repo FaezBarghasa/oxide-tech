@@ -1,11 +1,15 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { initSurrealPersistence, shutdownDatabase } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
 import { startSlaWorker } from './server/jobs/slaWorker.ts';
 import { httpCompressionMiddleware } from './server/compression.ts';
-import { apiResponseCacheMiddleware } from './server/responseCache.ts';
+import { apiResponseCacheMiddleware, tryServeFastApiCache } from './server/responseCache.ts';
+import { loadStaticMemoryCache, type StaticMemoryCache } from './server/staticMemoryCache.ts';
 import {
   apiErrorHandler,
   prototypePollutionGuard,
@@ -64,12 +68,35 @@ export function injectQuery(url, queryToInject) {
 export class ErrorOverlay extends HTMLElement {}
 `;
 
+function resolveLoopbackRustBackendOrigin(): string | null {
+  const raw = process.env.OXIDE_RUST_BACKEND_URL?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname.toLowerCase())) {
+      console.warn('[Oxide-OS] Ignoring non-loopback OXIDE_RUST_BACKEND_URL for safety.');
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    console.warn('[Oxide-OS] Ignoring malformed OXIDE_RUST_BACKEND_URL.');
+    return null;
+  }
+}
+
 async function startServer() {
-  // Boot unified SurrealDB storage, Live Query pub/sub, and KV cache before accepting traffic
-  const surrealBoot = await initSurrealPersistence();
-  console.log(
-    `[Oxide-OS SurrealDB] Ready (${surrealBoot.hydratedFromSurreal ? 'hydrated from SurrealKV' : 'seeded fresh into SurrealKV'} · ${surrealBoot.tableCount} domain tables)`
-  );
+  const rustBackendOrigin = resolveLoopbackRustBackendOrigin();
+
+  // Boot unified SurrealDB storage, Live Query pub/sub, and KV cache when serving Node API directly
+  if (!rustBackendOrigin) {
+    const surrealBoot = await initSurrealPersistence();
+    console.log(
+      `[Oxide-OS SurrealDB] Ready (${surrealBoot.hydratedFromSurreal ? 'hydrated from SurrealKV' : 'seeded fresh into SurrealKV'} · ${surrealBoot.tableCount} domain tables)`
+    );
+  } else {
+    console.log(`[Oxide-OS] Proxying /api/* to Rust Actix-Web backend at ${rustBackendOrigin}`);
+  }
 
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
@@ -79,13 +106,50 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(securityHeadersMiddleware);
   // Serve pre-compressed, generation-versioned /api GET cache hits right after security headers & CORS
-  app.use('/api', strictApiCorsMiddleware, apiResponseCacheMiddleware);
+  app.use('/api', strictApiCorsMiddleware);
+  if (!rustBackendOrigin) {
+    app.use('/api', apiResponseCacheMiddleware);
+  }
   app.use(httpCompressionMiddleware);
   app.use(express.json({ limit: '256kb' }));
   app.use(prototypePollutionGuard);
 
-  // Mount SurrealDB-backed API routes
-  app.use('/api', createApiRouter());
+  if (rustBackendOrigin) {
+    app.use('/api', async (req, res, next) => {
+      try {
+        const targetUrl = `${rustBackendOrigin}${req.originalUrl}`;
+        const forwardHeaders: Record<string, string> = {};
+        if (typeof req.headers.authorization === 'string') {
+          forwardHeaders.authorization = req.headers.authorization;
+        }
+        if (typeof req.headers['content-type'] === 'string') {
+          forwardHeaders['content-type'] = req.headers['content-type'];
+        }
+        if (typeof req.headers.accept === 'string') {
+          forwardHeaders.accept = req.headers.accept;
+        }
+        const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase());
+        const upstream = await fetch(targetUrl, {
+          method: req.method,
+          headers: forwardHeaders,
+          body: hasBody && req.body !== undefined ? JSON.stringify(req.body) : undefined,
+          redirect: 'manual',
+        });
+        res.status(upstream.status);
+        const contentType = upstream.headers.get('content-type');
+        if (contentType) res.setHeader('Content-Type', contentType);
+        const retryAfter = upstream.headers.get('retry-after');
+        if (retryAfter) res.setHeader('Retry-After', retryAfter);
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        res.send(buf);
+      } catch (err) {
+        next(err);
+      }
+    });
+  } else {
+    // Mount SurrealDB-backed API routes
+    app.use('/api', createApiRouter());
+  }
 
   // Root SEO sitemap shortcut
   app.get('/sitemap.xml', (_req, res) => {
@@ -119,6 +183,47 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(import.meta.dirname, 'dist');
+    const MIME_BY_EXT: Record<string, string> = {
+      '.js': 'application/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.html': 'text/html; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.json': 'application/json; charset=utf-8',
+      '.wasm': 'application/wasm',
+    };
+    // Zero-CPU pre-compressed Brotli-11 / Gzip-9 static asset serving
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      const ext = path.extname(req.path).toLowerCase();
+      const mime = MIME_BY_EXT[ext];
+      if (!mime) {
+        next();
+        return;
+      }
+      const ae = typeof req.headers['accept-encoding'] === 'string' ? req.headers['accept-encoding'] : '';
+      const encoding = ae.includes('br') ? 'br' : ae.includes('gzip') ? 'gzip' : null;
+      if (!encoding) {
+        next();
+        return;
+      }
+      const rel = req.path.replace(/^\/+/, '');
+      const candidate = path.resolve(distPath, `${rel}.${encoding === 'br' ? 'br' : 'gz'}`);
+      if (!candidate.startsWith(distPath + path.sep) || !fs.existsSync(candidate)) {
+        next();
+        return;
+      }
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader(
+        'Cache-Control',
+        req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'
+      );
+      res.sendFile(candidate);
+    });
     app.use(
       '/assets',
       express.static(path.join(distPath, 'assets'), {
@@ -132,22 +237,56 @@ async function startServer() {
     });
   }
 
-  startSlaWorker();
+  let staticMemCache: StaticMemoryCache | null = null;
+  if (isProd) {
+    const distPath = path.join(import.meta.dirname, 'dist');
+    staticMemCache = loadStaticMemoryCache(distPath);
+    if (staticMemCache) {
+      console.log(
+        `[Oxide-OS Static RAM Cache] Loaded ${staticMemCache.fileCount} assets (${(staticMemCache.totalBytes / 1024).toFixed(0)} KB total incl. br/gz)`
+      );
+    }
+  }
 
-  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+  if (!rustBackendOrigin) {
+    startSlaWorker();
+  }
+
+  const httpServer = http.createServer((req, res) => {
+    if (!rustBackendOrigin && tryServeFastApiCache(req, res)) {
+      return;
+    }
+    if (staticMemCache && staticMemCache.serve(req, res)) {
+      return;
+    }
+    app(req, res);
+  });
+
+  const lowMemMode =
+    process.env.OXIDE_LOW_MEM === '1' ||
+    (process.env.OXIDE_LOW_MEM !== '0' && os.totalmem() <= 1.5 * 1024 * 1024 * 1024);
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Oxide Tech full-stack server running on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'} · SurrealDB engine)`
+      `Oxide Tech full-stack server running on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'} · ${rustBackendOrigin ? 'Rust Actix-Web proxy' : 'SurrealDB engine + Zero-Express FastPath'}${lowMemMode ? ' · 1GB low-mem' : ''})`
     );
   });
-  httpServer.keepAliveTimeout = 65_000;
-  httpServer.headersTimeout = 66_000;
+  httpServer.keepAliveTimeout = lowMemMode ? 25_000 : 65_000;
+  httpServer.headersTimeout = lowMemMode ? 26_000 : 66_000;
+  if (lowMemMode) {
+    httpServer.maxConnections = 1024;
+  }
   httpServer.on('connection', (socket) => {
     socket.setNoDelay(true);
   });
 
   const handleShutdown = () => {
     httpServer.close(() => {
-      void shutdownDatabase().finally(() => process.exit(0));
+      if (rustBackendOrigin) {
+        process.exit(0);
+      } else {
+        void shutdownDatabase().finally(() => process.exit(0));
+      }
     });
   };
   process.once('SIGINT', handleShutdown);

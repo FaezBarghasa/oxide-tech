@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { db, insertAuditLog, postBalancedJournalEntry, runThresholdPurchaseWorker } from '../db.ts';
 import { oxideEventBus } from '../kernel/eventBus.ts';
 
@@ -193,7 +194,7 @@ export function runHourlyMaintenanceCycle(actorName = 'Oxide SLA Worker'): Maint
         `INSERT INTO todos (id, user_id, title, description, source_type, source_ref_id, priority, status, due_date, created_at)
          VALUES (?, ?, ?, ?, 'CALIBRATION', ?, ?, 'TODO', ?, ?)`
       ).run(
-        `TD-CAL-${Date.now().toString().slice(-5)}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`,
+        `TD-CAL-${randomUUID().slice(0, 8).toUpperCase()}`,
         eq.owner_user_id,
         `Calibrate ${eq.asset_code}: ${eq.name_en}`,
         `Equipment calibration ${nextStatus} (due ${eq.next_due_at.slice(0, 10)})`,

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Oxide-OS SurrealDB Snapshot Backup & Optional Encrypted Offsite Sync
 # Replaces legacy SQLite WAL and Redis snapshot scripts.
-# Configure BACKUP_ENCRYPTION_PASSPHRASE and BACKUP_REMOTE_TARGET in .env for offsite sync.
+# Optional: configure BACKUP_ENCRYPTION_PASSPHRASE and BACKUP_REMOTE_TARGET in Admin Dashboard (System Control Center -> Backups) or .env for encrypted offsite sync.
 
 APP_DIR="${OXIDE_APP_DIR:-/opt/oxide-tech}"
 SURREAL_URL="${SURREALDB_URL:-surrealkv://$APP_DIR/data/oxide.surrealkv}"

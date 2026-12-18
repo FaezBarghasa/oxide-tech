@@ -727,7 +727,7 @@ export const AccountingV2Panels: React.FC<AccountingV2PanelsProps> = ({
 
                 {statement && (
                   <>
-                    <div className="grid grid-cols-3 gap-3 text-xs font-mono tabular-nums border-y border-white/8 py-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono tabular-nums border-y border-white/8 py-3">
                       <div>
                         <div className="text-[#8f7e74]">{isRtl ? 'جمع بدهکار' : 'Total Debit'}</div>
                         <div className="font-bold text-[#fbfbfb]">{formatMoney(statement.totalDebitIrr, currency)}</div>
@@ -736,7 +736,7 @@ export const AccountingV2Panels: React.FC<AccountingV2PanelsProps> = ({
                         <div className="text-[#8f7e74]">{isRtl ? 'جمع بستانکار' : 'Total Credit'}</div>
                         <div className="font-bold text-[#fbfbfb]">{formatMoney(statement.totalCreditIrr, currency)}</div>
                       </div>
-                      <div className="text-end">
+                      <div className="sm:text-end">
                         <div className="text-[#8f7e74]">{isRtl ? 'مانده نهایی' : 'Closing Balance'}</div>
                         <div className="font-bold text-emerald-400">{formatMoney(statement.closingBalanceIrr, currency)}</div>
                       </div>

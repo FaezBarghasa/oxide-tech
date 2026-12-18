@@ -720,7 +720,7 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] text-emerald-400 mb-1">
                   {isRtl ? 'سالم (Passed)' : 'Passed Qty'}

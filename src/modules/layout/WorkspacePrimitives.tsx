@@ -61,8 +61,8 @@ export const EditorialPageHeader: React.FC<EditorialPageHeaderProps> = ({
         </div>
       )}
 
-      <div className="relative z-10 px-5 sm:px-7 py-6 sm:py-7">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+      <div className="relative z-10 px-4 sm:px-7 py-5 sm:py-7">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#8f8d9a]">
               <span className="font-medium text-[#ff7f41]">{kicker}</span>
@@ -77,7 +77,7 @@ export const EditorialPageHeader: React.FC<EditorialPageHeaderProps> = ({
                 ))}
             </div>
 
-            <h1 className="font-display text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-[#f5f5f7] leading-tight">
+            <h1 className="font-display text-xl sm:text-[1.75rem] font-semibold tracking-tight text-[#f5f5f7] leading-tight">
               {title}
             </h1>
 
@@ -89,11 +89,11 @@ export const EditorialPageHeader: React.FC<EditorialPageHeaderProps> = ({
           </div>
 
           {actions && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
+            <div className="w-full lg:w-auto flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
           )}
         </div>
 
-        {children && <div className="mt-5 pt-5 border-t border-white/[0.075]">{children}</div>}
+        {children && <div className="mt-4 sm:mt-5 pt-4 sm:pt-5 border-t border-white/[0.075]">{children}</div>}
       </div>
     </motion.section>
   );
@@ -126,17 +126,17 @@ export const MetricLedgerStrip: React.FC<{
   const gridCols =
     columns === 3
       ? 'grid-cols-1 sm:grid-cols-3'
-      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+      : 'grid-cols-2 lg:grid-cols-4';
 
   return (
     <div
-      className={`ws-ledger-strip grid ${gridCols} divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-white/[0.075]`}
+      className={`ws-ledger-strip grid ${gridCols} gap-px bg-white/[0.075]`}
     >
       {items.map((item, idx) => (
-        <div key={idx} className="px-5 py-4 flex flex-col justify-between gap-2">
-          <div className="text-xs text-[#8a8895] font-medium">{item.label}</div>
+        <div key={idx} className="bg-[#0e0e12] px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-2 min-w-0">
+          <div className="text-[11px] sm:text-xs text-[#8a8895] font-medium leading-snug">{item.label}</div>
           <div
-            className={`font-mono text-xl sm:text-2xl font-semibold tracking-tight tabular-nums ${
+            className={`font-mono text-lg sm:text-2xl font-semibold tracking-tight tabular-nums break-words ${
               TONE_TEXT[item.tone || 'default']
             }`}
           >
@@ -151,7 +151,7 @@ export const MetricLedgerStrip: React.FC<{
             </div>
           )}
           {item.detail && (
-            <div className="font-mono text-[11px] text-[#7c7a86] tabular-nums">{item.detail}</div>
+            <div className="font-mono text-[11px] text-[#7c7a86] tabular-nums leading-snug">{item.detail}</div>
           )}
         </div>
       ))}

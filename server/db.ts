@@ -37,9 +37,11 @@ export {
 export { mapUserRow, type UserRow } from './db/auth.repo.ts';
 export {
   getAllSystemSettings,
+  getRuntimeIntegrationConfig,
   getSystemSetting,
   getSystemSettingBool,
   getSystemSettingNum,
+  type RuntimeIntegrationConfig,
   type SystemSettingRow,
 } from './db/settings.repo.ts';
 export { insertAuditLog } from './db/audit.repo.ts';
@@ -709,8 +711,8 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS system_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
-    value_type TEXT NOT NULL CHECK(value_type IN ('boolean','number','string')),
-    category TEXT NOT NULL CHECK(category IN ('AUTH','MANUFACTURING','SALES','PRICING')),
+    value_type TEXT NOT NULL CHECK(value_type IN ('boolean','number','string','url','secret')),
+    category TEXT NOT NULL CHECK(category IN ('AUTH','MANUFACTURING','SALES','PRICING','INTEGRATIONS','BACKUPS')),
     label_fa TEXT NOT NULL,
     label_en TEXT NOT NULL,
     updated_by TEXT,
@@ -1823,6 +1825,29 @@ function seedInitialData() {
     insIot.run('IOT-03', 'OX-FRN-40A-011', 'KIT-FURNACE-40A', 'Monzavi Lab Equip', 'RS485_MODBUS', 142300, 180.2, 180.0, 71.8, 'CRITICAL', 'Relay cycle threshold >140k cycles — recommend preventative BT139/SSR check', now);
   }
 
+  // Migrate legacy system_settings CHECK constraints to allow url/secret + INTEGRATIONS/BACKUPS
+  const settingsTableMeta = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'system_settings'")
+    .get() as { sql?: string } | undefined;
+  if (settingsTableMeta?.sql && (!settingsTableMeta.sql.includes('INTEGRATIONS') || !settingsTableMeta.sql.includes('secret'))) {
+    db.exec(`
+      CREATE TABLE system_settings_v2 (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        value_type TEXT NOT NULL CHECK(value_type IN ('boolean','number','string','url','secret')),
+        category TEXT NOT NULL CHECK(category IN ('AUTH','MANUFACTURING','SALES','PRICING','INTEGRATIONS','BACKUPS')),
+        label_fa TEXT NOT NULL,
+        label_en TEXT NOT NULL,
+        updated_by TEXT,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO system_settings_v2 (key, value, value_type, category, label_fa, label_en, updated_by, updated_at)
+      SELECT key, value, value_type, category, label_fa, label_en, updated_by, updated_at FROM system_settings;
+      DROP TABLE system_settings;
+      ALTER TABLE system_settings_v2 RENAME TO system_settings;
+    `);
+  }
+
   // Seed v7: Zero-Hardcode Dynamic System Settings (SMS Verification OFF by default)
   const insSetting = db.prepare(`
     INSERT OR IGNORE INTO system_settings (key, value, value_type, category, label_fa, label_en, updated_by, updated_at)
@@ -1843,6 +1868,17 @@ function seedInitialData() {
     ['default_tax_pct', '0', 'number', 'SALES', 'نرخ مالیات ارزش‌افزوده پیش‌فرض (٪ - غیرمشمول ۰٪)', 'Default Invoice Tax / VAT Rate (% — 0% Non-VAT)'],
     ['default_inflation_buffer_pct', '15', 'number', 'PRICING', 'حاشیه اطمینان تورم و نوسان ارز/طلا (%)', 'Default Macro Inflation & Scrap Buffer (%)'],
     ['default_currency_display', 'TOMAN', 'string', 'PRICING', 'واحد نمایش پیش‌فرض مبالغ (TOMAN / IRR)', 'Default Currency Display (TOMAN / IRR)'],
+    // Optional Messaging & Notification Gateways (editable in Admin Dashboard, fallback to env)
+    ['sms_provider_url', '', 'url', 'INTEGRATIONS', 'آدرس HTTPS درگاه پیامک (اختیاری — SMS_PROVIDER_URL)', 'SMS Gateway HTTPS Endpoint (Optional — SMS_PROVIDER_URL)'],
+    ['sms_api_key', '', 'secret', 'INTEGRATIONS', 'کلید API درگاه پیامک (اختیاری — SMS_API_KEY)', 'SMS Gateway API Key (Optional — SMS_API_KEY)'],
+    ['sms_sender', '', 'string', 'INTEGRATIONS', 'شماره یا نام فرستنده پیامک (اختیاری — SMS_SENDER)', 'SMS Sender ID / Line Number (Optional — SMS_SENDER)'],
+    ['bale_webhook_url', '', 'url', 'INTEGRATIONS', 'آدرس وب‌هوک پیام‌رسان بله (اختیاری — BALE_WEBHOOK_URL)', 'Bale Messenger Webhook URL (Optional — BALE_WEBHOOK_URL)'],
+    ['telegram_bot_token', '', 'secret', 'INTEGRATIONS', 'توکن ربات تلگرام (اختیاری — TELEGRAM_BOT_TOKEN)', 'Telegram Bot Token (Optional — TELEGRAM_BOT_TOKEN)'],
+    ['telegram_chat_id', '', 'string', 'INTEGRATIONS', 'شناسه چت یا کانال تلگرام (اختیاری — TELEGRAM_CHAT_ID)', 'Telegram Chat / Channel ID (Optional — TELEGRAM_CHAT_ID)'],
+    ['whatsapp_webhook_url', '', 'url', 'INTEGRATIONS', 'آدرس وب‌هوک واتساپ (اختیاری — WHATSAPP_WEBHOOK_URL)', 'WhatsApp Webhook URL (Optional — WHATSAPP_WEBHOOK_URL)'],
+    // Optional Offsite Encrypted Backup Configuration (editable in Admin Dashboard, fallback to env)
+    ['backup_encryption_passphrase', '', 'secret', 'BACKUPS', 'گذرواژه رمزنگاری بکاپ AES-256 (اختیاری — BACKUP_ENCRYPTION_PASSPHRASE)', 'Backup AES-256 Encryption Passphrase (Optional — BACKUP_ENCRYPTION_PASSPHRASE)'],
+    ['backup_remote_target', '', 'string', 'BACKUPS', 'مقصد بکاپ راه‌دور rclone/rsync (اختیاری — BACKUP_REMOTE_TARGET)', 'Remote Backup Target rclone/rsync (Optional — BACKUP_REMOTE_TARGET)'],
   ];
   for (const s of defaultSettings) {
     insSetting.run(s[0], s[1], s[2], s[3], s[4], s[5], now);

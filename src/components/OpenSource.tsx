@@ -56,14 +56,14 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
   ];
 
   return (
-    <section id="opensource" className="mb-36 scroll-mt-24">
+    <section id="opensource" className="mb-20 sm:mb-28 lg:mb-36 scroll-mt-24">
       <SectionHeading
         chapter={isRtl ? '۰۵' : '05'}
         kicker={t('OSS_SUB', lang)}
         title={t('OSS_TITLE', lang)}
         description={t('OSS_DESC', lang)}
         lang={lang}
-        className="mb-10"
+        className="mb-7 sm:mb-10"
       />
 
       {/* Swiss Editorial Directory Ledger (Breaks card-grid repetition with tactile horizontal rows) */}
@@ -80,7 +80,7 @@ const OpenSource: React.FC<OpenSourceProps> = ({ lang }) => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-30px' }}
             transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_EXPO }}
-            className="group grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-baseline py-6 px-3 sm:px-5 -mx-3 sm:-mx-5 rounded-sm transition-colors duration-200 hover:bg-white/[0.025] text-start"
+            className="group grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-baseline py-5 sm:py-6 px-3 sm:px-5 -mx-3 sm:-mx-5 rounded-sm transition-colors duration-200 hover:bg-white/[0.025] active:bg-white/[0.045] text-start"
           >
             {/* Col 1: Index + Monospace Repo Name */}
             <div className="lg:col-span-4 flex items-baseline gap-4">

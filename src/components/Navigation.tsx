@@ -99,12 +99,12 @@ const Navigation: React.FC<NavigationProps> = ({
         className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-[#c1552c] via-[#ff7f41] to-[#ff9c66] pointer-events-none"
       />
 
-      {/* Strict 3-Zone Top Bar Contract separated by gap-8 */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      {/* Strict 3-Zone Top Bar Contract separated by gap-8 (56px mobile, 64px desktop) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 lg:h-16 pt-safe flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#hero"
-          className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
+          className="flex items-center gap-2.5 group whitespace-nowrap shrink-0 min-h-[44px]"
           onClick={() => telemetry.track('logo_click', 'navigation')}
         >
           <OxideLogo className="w-7 h-7 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:rotate-90" />
@@ -179,12 +179,13 @@ const Navigation: React.FC<NavigationProps> = ({
           </MagneticWrap>
         </div>
 
-        {/* Mobile Controls (compact, single-row <= 64px) */}
-        <div className="flex lg:hidden items-center gap-2 shrink-0">
+        {/* Mobile Controls (compact 56px bar, >=44px touch targets) */}
+        <div className="flex lg:hidden items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setLang(lang === 'en' ? 'fa' : 'en')}
-            className="text-xs font-mono text-[#b8b5be] hover:text-white px-2.5 h-10 cursor-pointer whitespace-nowrap"
+            className="text-xs font-mono text-[#b8b5be] hover:text-white px-2.5 min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
+            aria-label="Switch language"
           >
             {lang === 'fa' ? 'EN' : 'فا'}
           </button>
@@ -192,7 +193,7 @@ const Navigation: React.FC<NavigationProps> = ({
           <button
             type="button"
             onClick={handlePortalClick}
-            className="h-9 px-3 bg-[#c1552c] hover:bg-[#d9531e] text-white text-xs font-semibold rounded-sm inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="min-h-[40px] px-3.5 bg-[#c1552c] hover:bg-[#d9531e] text-white text-xs font-semibold rounded-sm inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
           >
             {currentUser ? <LayoutDashboard className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
             <span>{currentUser ? (isRtl ? 'پرتال' : 'Portal') : isRtl ? 'ورود' : 'Login'}</span>
@@ -201,42 +202,80 @@ const Navigation: React.FC<NavigationProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="text-[#b8b5be] hover:text-white w-10 h-10 flex items-center justify-center rounded-sm cursor-pointer"
+            className="text-[#b8b5be] hover:text-white w-11 h-11 -me-1 flex items-center justify-center rounded-sm cursor-pointer"
             aria-label="Toggle Navigation Menu"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer with Click-Outside Backdrop */}
       <AnimatePresence>
         {mobileMenuOpen && (
-          <motion.div
-            key="mobile-menu"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: EASE_EXPO }}
-            className="lg:hidden bg-[#0e0e12]/96 backdrop-blur-2xl border-b border-white/10 px-6 py-4 flex flex-col gap-1"
-          >
-            {NAV_LINKS.map((link, idx) => (
-              <motion.a
-                key={link.href}
-                href={link.href}
-                initial={{ opacity: 0, x: isRtl ? 10 : -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.035, duration: 0.22, ease: EASE_EXPO }}
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-sm font-medium text-[#b8b5be] hover:text-[#f8f8fa] py-2.5 border-b border-white/[0.06] last:border-b-0 flex items-center justify-between"
-              >
-                <span>{t(link.labelKey, lang)}</span>
-                <span className="font-mono text-[10px] text-[#7e7b86] tabular-nums">
-                  0{idx + 1}
-                </span>
-              </motion.a>
-            ))}
-          </motion.div>
+          <>
+            <motion.div
+              key="mobile-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden fixed inset-x-0 top-14 bottom-0 bg-black/65 backdrop-blur-xs z-40"
+            />
+            <motion.div
+              key="mobile-menu"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: EASE_EXPO }}
+              className="lg:hidden relative z-50 bg-[#0d0d11]/98 backdrop-blur-2xl border-b border-white/10 px-5 pt-2 pb-5 flex flex-col"
+            >
+              {NAV_LINKS.map((link, idx) => (
+                <motion.a
+                  key={link.href}
+                  href={link.href}
+                  initial={{ opacity: 0, x: isRtl ? 10 : -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: idx * 0.03, duration: 0.2, ease: EASE_EXPO }}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="min-h-[48px] text-[15px] font-medium text-[#d4d1da] hover:text-[#f8f8fa] border-b border-white/[0.06] last:border-b-0 flex items-center justify-between active:bg-white/[0.04] px-1 rounded-sm"
+                >
+                  <span>{t(link.labelKey, lang)}</span>
+                  <span className="font-mono text-[11px] text-[#7e7b86] tabular-nums">
+                    0{idx + 1}
+                  </span>
+                </motion.a>
+              ))}
+
+              <div className="pt-4 mt-2 border-t border-white/[0.08] flex items-center gap-2.5">
+                <a
+                  href="#contact"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 min-h-[44px] px-4 rounded-sm bg-white/[0.04] border border-white/10 text-xs font-medium text-[#e4e2ea] inline-flex items-center justify-center"
+                >
+                  {isRtl ? 'تماس مستقیم' : 'Direct Contact'}
+                </a>
+                <button
+                  type="button"
+                  onClick={handlePortalClick}
+                  className="flex-1 min-h-[44px] px-4 rounded-sm bg-[#c1552c] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {currentUser ? <LayoutDashboard className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+                  <span>
+                    {currentUser
+                      ? isRtl
+                        ? 'ورود به پرتال'
+                        : 'Open Portal'
+                      : isRtl
+                      ? 'ورود به سامانه'
+                      : 'Portal Login'}
+                  </span>
+                </button>
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
     </header>

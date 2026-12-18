@@ -1,19 +1,63 @@
 import { useEffect, useRef } from 'react';
 
 interface PCBTrace {
-  points: { x: number; y: number }[];
-  tone: 'copper' | 'ember' | 'warm';
+  xs: Float32Array;
+  ys: Float32Array;
+  count: number;
+  minY: number;
+  maxY: number;
+  toneIdx: 0 | 1 | 2; // 0: copper, 1: ember, 2: warm
   width: number;
   pulseProgress: number;
   pulseSpeed: number;
   parallaxFactor: number;
 }
 
+const TONE_RGB: readonly [number, number, number][] = [
+  [255, 127, 65],
+  [193, 85, 44],
+  [226, 174, 118],
+];
+
+function createRadialSprite(size: number, stops: [number, string][]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    const half = size / 2;
+    const grad = g.createRadialGradient(half, half, 0, half, half, half);
+    for (let i = 0; i < stops.length; i++) {
+      grad.addColorStop(stops[i][0], stops[i][1]);
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+  }
+  return c;
+}
+
+function createGridPattern(ctx: CanvasRenderingContext2D, step: number): CanvasPattern | null {
+  const tile = document.createElement('canvas');
+  tile.width = step;
+  tile.height = step;
+  const g = tile.getContext('2d');
+  if (!g) return null;
+  g.strokeStyle = 'rgba(255, 255, 255, 0.018)';
+  g.lineWidth = 0.5;
+  g.beginPath();
+  g.moveTo(0.25, 0);
+  g.lineTo(0.25, step);
+  g.moveTo(0, 0.25);
+  g.lineTo(step, 0.25);
+  g.stroke();
+  return ctx.createPattern(tile, 'repeat');
+}
+
 /**
  * Architectural Obsidian & Anodized-Copper PCB Micro-Trace Canvas (Q4 2026).
- * Whisper-quiet EDA 45-degree chamfered copper buses, warm graphite drafting hairlines,
- * scroll-velocity-coupled signal impulses, and soft radial pointer spill.
- * Zero sci-fi HUD clutter, zero cyan/green neon, full prefers-reduced-motion compliance.
+ * Ultra-optimized zero-allocation per-frame renderer using pre-baked offscreen
+ * radial sprite stamps, a single CanvasPattern drafting grid tile, Float32Array
+ * geometry with O(1) vertical frustum culling, and full tab-visibility suspension.
  */
 export default function PCBBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -21,7 +65,7 @@ export default function PCBBackground() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
     if (!ctx) return;
 
     let animationFrameId = 0;
@@ -40,6 +84,27 @@ export default function PCBBackground() {
     let cssHeight = window.innerHeight;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    // Pre-bake offscreen sprites ONCE (eliminates 20+ createRadialGradient allocations per frame)
+    const ambientSprite = createRadialSprite(256, [
+      [0, 'rgba(255, 127, 65, 0.055)'],
+      [0.45, 'rgba(193, 85, 44, 0.018)'],
+      [1, 'rgba(9, 9, 11, 0)'],
+    ]);
+    const pointerSprite = createRadialSprite(256, [
+      [0, 'rgba(255, 127, 65, 0.048)'],
+      [0.55, 'rgba(193, 85, 44, 0.012)'],
+      [1, 'rgba(9, 9, 11, 0)'],
+    ]);
+    const haloSprites = TONE_RGB.map(([r, g, b]) =>
+      createRadialSprite(32, [
+        [0, 'rgba(255, 224, 198, 0.75)'],
+        [0.45, `rgba(${r}, ${g}, ${b}, 0.34)`],
+        [1, `rgba(${r}, ${g}, ${b}, 0)`],
+      ])
+    );
+    const gridStep = 72;
+    const gridPattern = createGridPattern(ctx, gridStep);
+
     const compilePCBLayout = () => {
       staticTraces = [];
       const w = window.innerWidth;
@@ -47,7 +112,8 @@ export default function PCBBackground() {
       cssWidth = w;
       cssHeight = h;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Cap ambient background canvas DPR at 1.5 (44% fewer pixels shaded on HiDPI displays)
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -61,7 +127,7 @@ export default function PCBBackground() {
         count: number,
         spacing: number,
         directions: { angle: number; length: number }[],
-        tone: PCBTrace['tone'],
+        toneIdx: 0 | 1 | 2,
         depth: number
       ) => {
         const masterPts: { x: number; y: number }[] = [];
@@ -76,27 +142,29 @@ export default function PCBBackground() {
           masterPts.push({ x: curX, y: curY });
         }
 
+        const n = masterPts.length;
         for (let i = 0; i < count; i++) {
           const offset = (i - (count - 1) / 2) * spacing;
-          const pts: { x: number; y: number }[] = [];
+          const xs = new Float32Array(n);
+          const ys = new Float32Array(n);
+          let minY = Infinity;
+          let maxY = -Infinity;
 
-          for (let j = 0; j < masterPts.length; j++) {
+          for (let j = 0; j < n; j++) {
+            let px: number;
+            let py: number;
             if (j === 0) {
               const dx = masterPts[1].x - masterPts[0].x;
               const dy = masterPts[1].y - masterPts[0].y;
               const len = Math.hypot(dx, dy) || 1;
-              pts.push({
-                x: masterPts[0].x + (-dy / len) * offset,
-                y: masterPts[0].y + (dx / len) * offset,
-              });
-            } else if (j === masterPts.length - 1) {
+              px = masterPts[0].x + (-dy / len) * offset;
+              py = masterPts[0].y + (dx / len) * offset;
+            } else if (j === n - 1) {
               const dx = masterPts[j].x - masterPts[j - 1].x;
               const dy = masterPts[j].y - masterPts[j - 1].y;
               const len = Math.hypot(dx, dy) || 1;
-              pts.push({
-                x: masterPts[j].x + (-dy / len) * offset,
-                y: masterPts[j].y + (dx / len) * offset,
-              });
+              px = masterPts[j].x + (-dy / len) * offset;
+              py = masterPts[j].y + (dx / len) * offset;
             } else {
               const dx1 = masterPts[j].x - masterPts[j - 1].x;
               const dy1 = masterPts[j].y - masterPts[j - 1].y;
@@ -114,23 +182,30 @@ export default function PCBBackground() {
               let miy = n1y + n2y;
               const mLen = Math.hypot(mix, miy);
               if (mLen < 0.0001) {
-                pts.push({ x: masterPts[j].x + n1x * offset, y: masterPts[j].y + n1y * offset });
+                px = masterPts[j].x + n1x * offset;
+                py = masterPts[j].y + n1y * offset;
               } else {
                 mix /= mLen;
                 miy /= mLen;
                 const dot = mix * n1x + miy * n1y || 1;
                 const miterLen = offset / dot;
-                pts.push({
-                  x: masterPts[j].x + mix * miterLen,
-                  y: masterPts[j].y + miy * miterLen,
-                });
+                px = masterPts[j].x + mix * miterLen;
+                py = masterPts[j].y + miy * miterLen;
               }
             }
+            xs[j] = adjustX(px);
+            ys[j] = py;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
           }
 
           staticTraces.push({
-            points: pts.map((p) => ({ x: adjustX(p.x), y: p.y })),
-            tone,
+            xs,
+            ys,
+            count: n,
+            minY,
+            maxY,
+            toneIdx,
             width: 0.9,
             pulseProgress: ((i * 0.23 + startY * 0.0017) % 1 + 1) % 1,
             pulseSpeed: 0.00075 + (i % 3) * 0.00022,
@@ -148,7 +223,6 @@ export default function PCBBackground() {
         const tierY = tier * 520;
         const shiftX = (tier % 3) * grid;
 
-        // Left architectural 3-lane bus along viewport margin
         addParallelBus(
           Math.round((w * 0.055) / grid) * grid + shiftX * 0.5,
           Math.round((tierY + 48) / grid) * grid,
@@ -159,11 +233,10 @@ export default function PCBBackground() {
             { angle: 135, length: diag },
             { angle: 90, length: grid * 3.5 },
           ],
-          tier % 2 === 0 ? 'copper' : 'ember',
+          tier % 2 === 0 ? 0 : 1,
           0.14 + (tier % 2) * 0.1
         );
 
-        // Right matched differential pair along viewport margin
         addParallelBus(
           Math.round((w * 0.91) / grid) * grid - shiftX * 0.5,
           Math.round((tierY + 192) / grid) * grid,
@@ -174,11 +247,10 @@ export default function PCBBackground() {
             { angle: 135, length: diag },
             { angle: 90, length: grid * 3 },
           ],
-          tier % 3 === 0 ? 'warm' : 'copper',
+          tier % 3 === 0 ? 2 : 0,
           0.18 + (tier % 2) * 0.08
         );
 
-        // Subtle horizontal chapter bridge trace
         if (tier % 2 === 0) {
           addParallelBus(
             Math.round((w * 0.28) / grid) * grid,
@@ -190,7 +262,7 @@ export default function PCBBackground() {
               { angle: 45, length: diag },
               { angle: 0, length: grid * 2 },
             ],
-            'ember',
+            1,
             0.22
           );
         }
@@ -232,19 +304,14 @@ export default function PCBBackground() {
     let lastFrameTime = 0;
     let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
 
-    const getToneRgb = (tone: PCBTrace['tone']): [number, number, number] => {
-      if (tone === 'copper') return [255, 127, 65];
-      if (tone === 'ember') return [193, 85, 44];
-      return [226, 174, 118];
-    };
-
     const render = (now = 0) => {
       if (!isTabVisible) {
         animationFrameId = 0;
         return;
       }
 
-      if (lastFrameTime !== 0 && now - lastFrameTime < 30) {
+      // Pace ambient background to ~30fps to leave >98% CPU budget for UI & 3D WebGL
+      if (lastFrameTime !== 0 && now - lastFrameTime < 32) {
         if (!prefersReducedMotion) {
           animationFrameId = requestAnimationFrame(render);
         }
@@ -255,44 +322,27 @@ export default function PCBBackground() {
       ctx.clearRect(0, 0, cssWidth, cssHeight);
       scrollState.currentY += (scrollState.targetY - scrollState.currentY) * 0.085;
 
-      // 1. Subtle architectural atmospheric light wash tied to scroll chapter
+      // 1. Pre-baked atmospheric light wash sprite (zero gradient allocation)
       const pct = scrollState.progress;
       const glowX = cssWidth * (0.76 - pct * 0.42);
       const glowY = cssHeight * (0.14 + pct * 0.56);
-      const ambient = ctx.createRadialGradient(glowX, glowY, 20, glowX, glowY, 520);
-      ambient.addColorStop(0, 'rgba(255, 127, 65, 0.055)');
-      ambient.addColorStop(0.45, 'rgba(193, 85, 44, 0.018)');
-      ambient.addColorStop(1, 'rgba(9, 9, 11, 0)');
-      ctx.fillStyle = ambient;
-      ctx.fillRect(0, 0, cssWidth, cssHeight);
+      ctx.drawImage(ambientSprite, glowX - 520, glowY - 520, 1040, 1040);
 
-      // 2. Whisper-quiet architectural drafting grid (warm graphite, zero neon cyan/green)
-      const step = 72;
-      const gridOffset = (scrollState.currentY * 0.06) % step;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.017)';
-      ctx.lineWidth = 0.5;
-      ctx.beginPath();
-      for (let x = 0; x <= cssWidth; x += step) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, cssHeight);
+      // 2. Single-draw CanvasPattern drafting grid
+      if (gridPattern) {
+        const gridOffset = (scrollState.currentY * 0.06) % gridStep;
+        ctx.save();
+        ctx.translate(0, -gridOffset);
+        ctx.fillStyle = gridPattern;
+        ctx.fillRect(0, gridOffset, cssWidth, cssHeight + gridStep);
+        ctx.restore();
       }
-      for (let y = -step; y <= cssHeight + step; y += step) {
-        const dy = y - gridOffset;
-        ctx.moveTo(0, dy);
-        ctx.lineTo(cssWidth, dy);
-      }
-      ctx.stroke();
 
-      // 3. Soft pointer-following ambient copper illumination (no HUD crosshair clutter)
+      // 3. Pre-baked pointer illumination sprite
       if (mouse.active) {
         mouse.lx += (mouse.x - mouse.lx) * 0.1;
         mouse.ly += (mouse.y - mouse.ly) * 0.1;
-        const spot = ctx.createRadialGradient(mouse.lx, mouse.ly, 0, mouse.lx, mouse.ly, 240);
-        spot.addColorStop(0, 'rgba(255, 127, 65, 0.048)');
-        spot.addColorStop(0.55, 'rgba(193, 85, 44, 0.012)');
-        spot.addColorStop(1, 'rgba(9, 9, 11, 0)');
-        ctx.fillStyle = spot;
-        ctx.fillRect(mouse.lx - 240, mouse.ly - 240, 480, 480);
+        ctx.drawImage(pointerSprite, mouse.lx - 240, mouse.ly - 240, 480, 480);
       }
 
       // 4. Subtle click resonance rings
@@ -311,78 +361,75 @@ export default function PCBBackground() {
         ctx.stroke();
       }
 
-      // 5. Precision 45-degree chamfered copper EDA traces with scroll-coupled impulses
+      // 5. Zero-allocation 45-degree chamfered copper EDA traces with O(1) frustum culling
       const scrollDelta = Math.abs(scrollState.targetY - scrollState.currentY);
+      const scrollBoost = Math.min(scrollDelta * 0.00005, 0.0014);
+      const maxVisibleY = cssHeight + 120;
 
       for (let i = 0; i < staticTraces.length; i++) {
         const trace = staticTraces[i];
-        const scrolledPts = trace.points.map((pt) => ({
-          x: pt.x,
-          y: pt.y - scrollState.currentY * trace.parallaxFactor,
-        }));
+        const yShift = scrollState.currentY * trace.parallaxFactor;
 
-        const onscreen = scrolledPts.some((pt) => pt.y >= -120 && pt.y <= cssHeight + 120);
-        if (!onscreen) continue;
+        // O(1) vertical frustum reject
+        if (trace.maxY - yShift < -120 || trace.minY - yShift > maxVisibleY) {
+          continue;
+        }
+
+        const xs = trace.xs;
+        const ys = trace.ys;
+        const count = trace.count;
 
         let proximity = 0;
         if (mouse.active) {
-          let minDist = 9999;
-          for (let j = 0; j < scrolledPts.length; j++) {
-            const d = Math.hypot(scrolledPts[j].x - mouse.lx, scrolledPts[j].y - mouse.ly);
-            if (d < minDist) minDist = d;
+          let minDistSq = 32400; // 180^2
+          for (let j = 0; j < count; j++) {
+            const dx = xs[j] - mouse.lx;
+            const dy = ys[j] - yShift - mouse.ly;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < minDistSq) minDistSq = dSq;
           }
-          proximity = Math.max(0, 1 - minDist / 180);
+          if (minDistSq < 32400) {
+            proximity = 1 - Math.sqrt(minDistSq) / 180;
+          }
         }
 
-        const [r, g, b] = getToneRgb(trace.tone);
+        const rgb = TONE_RGB[trace.toneIdx];
         const baseAlpha = 0.14 + proximity * 0.34;
 
         ctx.beginPath();
-        ctx.moveTo(scrolledPts[0].x, scrolledPts[0].y);
-        for (let j = 1; j < scrolledPts.length; j++) {
-          ctx.lineTo(scrolledPts[j].x, scrolledPts[j].y);
+        ctx.moveTo(xs[0], ys[0] - yShift);
+        for (let j = 1; j < count; j++) {
+          ctx.lineTo(xs[j], ys[j] - yShift);
         }
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${baseAlpha})`;
+        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${baseAlpha})`;
         ctx.lineWidth = trace.width + proximity * 0.55;
         ctx.stroke();
 
         // Precision machined terminal via pad
-        const end = scrolledPts[scrolledPts.length - 1];
+        const lastIdx = count - 1;
         const padR = 3.2 + proximity * 1.4;
         ctx.beginPath();
-        ctx.arc(end.x, end.y, padR, 0, Math.PI * 2);
+        ctx.arc(xs[lastIdx], ys[lastIdx] - yShift, padR, 0, Math.PI * 2);
         ctx.fillStyle = '#09090b';
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.28 + proximity * 0.45})`;
+        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.28 + proximity * 0.45})`;
         ctx.lineWidth = 1.1;
         ctx.fill();
         ctx.stroke();
 
-        // Smooth copper signal impulse
+        // Pre-baked impulse halo sprite stamp (zero gradient allocation)
         if (!prefersReducedMotion) {
-          trace.pulseProgress +=
-            trace.pulseSpeed + proximity * 0.0014 + Math.min(scrollDelta * 0.00005, 0.0014);
+          trace.pulseProgress += trace.pulseSpeed + proximity * 0.0014 + scrollBoost;
           if (trace.pulseProgress >= 1) trace.pulseProgress -= 1;
 
-          const segCount = scrolledPts.length - 1;
-          const segSpan = 1 / segCount;
-          const segIdx = Math.min(Math.floor(trace.pulseProgress / segSpan), segCount - 1);
-          const segT = (trace.pulseProgress % segSpan) / segSpan;
-          const ptA = scrolledPts[segIdx];
-          const ptB = scrolledPts[segIdx + 1];
+          const segCount = count - 1;
+          const scaled = trace.pulseProgress * segCount;
+          const segIdx = Math.min(scaled | 0, segCount - 1);
+          const segT = scaled - segIdx;
 
-          if (ptA && ptB) {
-            const px = ptA.x + (ptB.x - ptA.x) * segT;
-            const py = ptA.y + (ptB.y - ptA.y) * segT;
-
-            const halo = ctx.createRadialGradient(px, py, 0, px, py, 7 + proximity * 4);
-            halo.addColorStop(0, `rgba(255, 224, 198, ${0.55 + proximity * 0.35})`);
-            halo.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${0.24 + proximity * 0.2})`);
-            halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-            ctx.fillStyle = halo;
-            ctx.beginPath();
-            ctx.arc(px, py, 7 + proximity * 4, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          const px = xs[segIdx] + (xs[segIdx + 1] - xs[segIdx]) * segT;
+          const py = ys[segIdx] - yShift + (ys[segIdx + 1] - ys[segIdx]) * segT;
+          const rad = 7 + proximity * 4;
+          ctx.drawImage(haloSprites[trace.toneIdx], px - rad, py - rad, rad * 2, rad * 2);
         }
       }
 
@@ -406,7 +453,7 @@ export default function PCBBackground() {
     handleScroll();
     render();
 
-    window.addEventListener('resize', compilePCBLayout);
+    window.addEventListener('resize', compilePCBLayout, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
     window.addEventListener('mouseleave', handleMouseLeave);

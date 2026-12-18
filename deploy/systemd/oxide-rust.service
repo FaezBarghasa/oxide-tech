@@ -1,0 +1,34 @@
+[Unit]
+Description=Oxide-OS High-Performance Rust Actix-Web + SurrealDB Backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=oxide
+Group=oxide
+WorkingDirectory=/opt/oxide-tech
+EnvironmentFile=-/opt/oxide-tech/.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DIST_DIR=/opt/oxide-tech/dist
+Environment=RUST_LOG=info
+ExecStart=/opt/oxide-tech/backend-rust/target/release/oxide-actix-backend
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+
+# Systemd sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/oxide-tech/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

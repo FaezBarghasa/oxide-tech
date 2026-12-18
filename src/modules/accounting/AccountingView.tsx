@@ -209,7 +209,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({ lang }) => {
                   key={w.workerId}
                   className="p-3.5 rounded-sm bg-[#080a0f] border border-white/8 text-xs space-y-2"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-bold text-sm text-[#fbfbfb]">
                       {isRtl ? w.nameFa : w.nameEn}{' '}
                       <span className="font-mono text-[11px] text-[#8f7e74]">({w.pieceworkUnits} pcs)</span>
@@ -223,14 +223,14 @@ export const AccountingView: React.FC<AccountingViewProps> = ({ lang }) => {
                       {formatMoney(Math.abs(netPayableIrr), currency)}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 font-mono text-[11px]">
                     <div className="text-emerald-400">
                       Earned: {formatMoney(w.pieceworkEarnedToman * 10, currency)}
                     </div>
                     <div className="text-amber-300">
                       Advance: {formatMoney(w.openAdvanceToman * 10, currency)}
                     </div>
-                    <div className="text-red-400 text-end">
+                    <div className="text-red-400 sm:text-end">
                       Penalties ({w.strikes} str): {formatMoney(w.penaltiesToman * 10, currency)}
                     </div>
                   </div>

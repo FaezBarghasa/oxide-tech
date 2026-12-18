@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import {
   closeSurrealEngine,
@@ -10,6 +11,10 @@ import {
   syncBatchDeltasToSurreal,
 } from './surreal.ts';
 
+const LOW_MEM_MODE =
+  process.env.OXIDE_LOW_MEM === '1' ||
+  (process.env.OXIDE_LOW_MEM !== '0' && os.totalmem() <= 1.5 * 1024 * 1024 * 1024);
+
 /**
  * Oxide-OS Unified Storage Engine — Backed by SurrealDB (SurrealKV / Remote Cluster)
  *
@@ -18,12 +23,12 @@ import {
  *    modified/deleted rowids are batched in a SINGLE SurrealQL transaction per tick.
  * 2. Monotonic `dbGeneration` counter bumped in O(1) on every committed write — powers
  *    zero-staleness L1 auth, settings, and pre-compressed HTTP response caches.
- * 3. Zero-regex Bounded Prepared-Statement Cache (1024 entries) with pre-wrapped mutators.
+ * 3. Zero-regex Bounded Prepared-Statement Cache with pre-wrapped mutators (auto-scaled for 1 GB RAM).
  * 4. Composite secondary indexes across every hot Auth, ERP, MES, SLA, and GL filter path.
  */
 const rawEngine = new DatabaseSync(':memory:');
 rawEngine.exec(
-  'PRAGMA foreign_keys = OFF; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -64000; PRAGMA locking_mode = EXCLUSIVE;'
+  `PRAGMA foreign_keys = OFF; PRAGMA temp_store = MEMORY; PRAGMA cache_size = ${LOW_MEM_MODE ? -8000 : -64000}; PRAGMA locking_mode = EXCLUSIVE;`
 );
 
 // Temp change-log table participating in the exact same SQLite transaction (automatic rollback!)
@@ -35,7 +40,7 @@ rawEngine.exec(`
   ) WITHOUT ROWID;
 `);
 
-const MAX_STMT_CACHE = 1024;
+const MAX_STMT_CACHE = LOW_MEM_MODE ? 256 : 1024;
 const MUTATION_PREFIX_RE = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i;
 const DDL_PREFIX_RE = /\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX)\b/i;
 
@@ -67,15 +72,16 @@ export function bumpDbGeneration(): number {
 }
 
 function createWrappedMutator(stmt: StatementSync): StatementSync {
+  const wrappedRun = (...args: Parameters<typeof stmt.run>) => {
+    const res = stmt.run(...args);
+    dbGeneration += 1;
+    scheduleDeltaDrain();
+    return res;
+  };
   return new Proxy(stmt, {
     get(stmtTarget, stmtProp) {
       if (stmtProp === 'run') {
-        return (...args: Parameters<typeof stmtTarget.run>) => {
-          const res = stmtTarget.run(...args);
-          dbGeneration += 1;
-          scheduleDeltaDrain();
-          return res;
-        };
+        return wrappedRun;
       }
       const val = Reflect.get(stmtTarget, stmtProp, stmtTarget);
       return typeof val === 'function' ? val.bind(stmtTarget) : val;

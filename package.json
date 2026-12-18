@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "dev:bun": "bun run server.ts",
-    "build": "vite build",
+    "build": "vite build && tsx scripts/precompress-dist.ts",
     "preview": "vite preview",
     "start": "node server.ts",
     "start:bun": "NODE_ENV=production bun run server.ts",
@@ -17,7 +17,12 @@
     "test:api": "tsx --test tests/api/sla-and-pricing.test.ts tests/api/production-hardening.test.ts tests/api/security-pentest.test.ts",
     "test": "npm run test:unit && npm run test:api",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "rust:build": "cargo build --release --manifest-path backend-rust/Cargo.toml",
+    "rust:test": "cargo test --manifest-path backend-rust/Cargo.toml",
+    "rust:run": "cargo run --release --manifest-path backend-rust/Cargo.toml",
+    "dioxus:dev": "dx serve --manifest-path frontend-dioxus/Cargo.toml --platform web",
+    "dioxus:build": "dx build --release --manifest-path frontend-dioxus/Cargo.toml --platform web"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

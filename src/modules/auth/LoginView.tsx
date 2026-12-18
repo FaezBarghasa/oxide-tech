@@ -19,7 +19,7 @@ import { PWAInstallButton } from '../../components/pwa/PWAInstallButton';
 import { useAuth } from '../../context/AuthContext';
 import type { AppRoute } from '../../types/auth';
 import { EASE_EXPO } from '../../components/MotionPrimitives';
-import authHardwareHeroImg from '../../assets/images/auth_hardware_hero_1797423050428.jpg';
+import authHardwareHeroImg from '../../assets/images/auth_hardware_hero_1797423050428.webp';
 
 interface LoginViewProps {
   lang: 'fa' | 'en';
@@ -316,15 +316,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </div>
 
       {/* Right / End Column (5 cols): Precision Authentication Surface */}
-      <div className="lg:col-span-5 flex flex-col justify-between bg-[#0a0a0e] px-5 sm:px-10 xl:px-14 py-7 sm:py-9">
+      <div className="lg:col-span-5 flex flex-col justify-between bg-[#0a0a0e] px-5 sm:px-10 xl:px-14 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-9">
         {/* Top Utility Strip */}
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBackToIndex}
-            className="lg:hidden inline-flex items-center gap-2 text-xs font-medium text-[#a1a0ab] hover:text-[#f5f5f7] transition-colors cursor-pointer whitespace-nowrap"
+            className="lg:hidden min-h-[44px] inline-flex items-center gap-2 text-xs font-medium text-[#a1a0ab] hover:text-[#f5f5f7] transition-colors cursor-pointer whitespace-nowrap"
           >
-            {isRtl ? <ArrowRight className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
+            {isRtl ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
             <span>{isRtl ? 'صفحه اصلی' : 'Index'}</span>
           </button>
 
@@ -347,7 +347,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <button
               type="button"
               onClick={() => setLang(lang === 'fa' ? 'en' : 'fa')}
-              className="ws-btn-ghost h-8 px-3 text-xs font-mono text-[#b3b1bc] hover:text-[#f5f5f7] cursor-pointer whitespace-nowrap"
+              className="ws-btn-ghost min-h-[40px] sm:min-h-0 h-10 sm:h-8 px-3 text-xs font-mono text-[#b3b1bc] hover:text-[#f5f5f7] cursor-pointer whitespace-nowrap"
             >
               {lang === 'fa' ? 'EN' : 'فارسی'}
             </button>
@@ -359,14 +359,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.32, ease: EASE_EXPO }}
-          className="w-full max-w-[400px] mx-auto my-10 text-start"
+          className="w-full max-w-[400px] mx-auto my-6 sm:my-10 text-start"
         >
-          <div className="space-y-2 mb-8">
-            <div className="lg:hidden inline-flex items-center gap-2.5 mb-3">
-              <OxideLogo className="w-7 h-7" />
-              <span className="font-display text-sm font-semibold text-[#f5f5f7]">
-                {isRtl ? 'اکسایدتک' : 'Oxide Tech'}
-              </span>
+          <div className="space-y-2 mb-7 sm:mb-8">
+            <div className="lg:hidden flex items-center justify-between pb-4 mb-4 border-b border-white/[0.08]">
+              <div className="inline-flex items-center gap-2.5">
+                <OxideLogo className="w-7 h-7" />
+                <span className="font-display text-sm font-semibold text-[#f5f5f7]">
+                  {isRtl ? 'اکسایدتک' : 'Oxide Tech'}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-[#ff7f41]">FIDO2 · RBAC</span>
             </div>
 
             <h1 className="font-display text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-[#f5f5f7]">

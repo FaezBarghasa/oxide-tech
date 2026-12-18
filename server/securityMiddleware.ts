@@ -73,29 +73,32 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
  * Never emits wildcard Access-Control-Allow-Origin on authenticated routes.
  * Only reflects an explicit Origin when it matches the server's own Host or APP_URL.
  */
+const CACHED_APP_ORIGIN: string | null = (() => {
+  const appUrl = process.env.APP_URL?.trim();
+  if (!appUrl) return null;
+  try {
+    return new URL(appUrl).origin;
+  } catch {
+    return null;
+  }
+})();
+
 export function strictApiCorsMiddleware(req: Request, res: Response, next: NextFunction) {
-  const origin = req.get('origin');
-  if (!origin) {
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string' || origin.length === 0) {
     next();
     return;
   }
 
-  const host = sanitizeHostHeader(req.get('x-forwarded-host') || req.get('host'));
-  const allowedOrigins = new Set<string>();
-  if (host) {
-    allowedOrigins.add(`https://${host}`);
-    allowedOrigins.add(`http://${host}`);
-  }
-  const appUrl = process.env.APP_URL?.trim();
-  if (appUrl) {
-    try {
-      allowedOrigins.add(new URL(appUrl).origin);
-    } catch {
-      // ignore invalid APP_URL
-    }
-  }
+  const host = sanitizeHostHeader(
+    (typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined) ||
+      (typeof req.headers.host === 'string' ? req.headers.host : undefined)
+  );
+  const isAllowed =
+    (host !== null && (origin === `https://${host}` || origin === `http://${host}`)) ||
+    (CACHED_APP_ORIGIN !== null && origin === CACHED_APP_ORIGIN);
 
-  if (allowedOrigins.has(origin)) {
+  if (isAllowed) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
@@ -104,7 +107,7 @@ export function strictApiCorsMiddleware(req: Request, res: Response, next: NextF
   }
 
   if (req.method === 'OPTIONS') {
-    res.status(allowedOrigins.has(origin) ? 204 : 403).end();
+    res.status(isAllowed ? 204 : 403).end();
     return;
   }
 
@@ -152,6 +155,7 @@ export const apiErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
 // ---------------------------------------------------------------------------
 interface RateWindow {
   timestamps: number[];
+  head: number;
 }
 
 const rateBuckets = new Map<string, RateWindow>();
@@ -180,19 +184,28 @@ export function createRateLimiter(options: {
 
     let entry = rateBuckets.get(key);
     if (!entry) {
-      entry = { timestamps: [] };
+      entry = { timestamps: [], head: 0 };
       rateBuckets.set(key, entry);
     }
 
     const cutoff = now - options.windowMs;
-    while (entry.timestamps.length > 0 && entry.timestamps[0] <= cutoff) {
-      entry.timestamps.shift();
+    const ts = entry.timestamps;
+    let head = entry.head;
+    while (head < ts.length && ts[head] <= cutoff) {
+      head++;
+    }
+    if (head > 32 && head * 2 >= ts.length) {
+      entry.timestamps = ts.slice(head);
+      entry.head = 0;
+    } else {
+      entry.head = head;
     }
 
-    if (entry.timestamps.length >= options.maxRequests) {
+    const activeCount = entry.timestamps.length - entry.head;
+    if (activeCount >= options.maxRequests) {
       const retryAfterSec = Math.max(
         1,
-        Math.ceil((entry.timestamps[0] + options.windowMs - now) / 1000)
+        Math.ceil((entry.timestamps[entry.head] + options.windowMs - now) / 1000)
       );
       res.setHeader('Retry-After', String(retryAfterSec));
       res.setHeader('X-RateLimit-Limit', String(options.maxRequests));
@@ -206,7 +219,7 @@ export function createRateLimiter(options: {
 
     entry.timestamps.push(now);
     res.setHeader('X-RateLimit-Limit', String(options.maxRequests));
-    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, options.maxRequests - entry.timestamps.length)));
+    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, options.maxRequests - (activeCount + 1))));
     next();
   };
 }

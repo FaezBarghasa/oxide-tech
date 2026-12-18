@@ -14,6 +14,7 @@ import {
   db,
   getDbGeneration,
   getSurrealConfigSummary,
+  getRuntimeIntegrationConfig,
   getSystemSettingBool,
   getSystemSettingNum,
   insertAuditLog,
@@ -31,6 +32,7 @@ import {
   generateSmsOtpCode,
   hashOtpCode,
   hashPassword,
+  hashPasswordAsync,
   hashSessionToken,
   isValidPermission,
   isValidPhoneNumber,
@@ -41,6 +43,7 @@ import {
   verifyOtpCode,
   verifyPasscodeConstantTime,
   verifyPassword,
+  verifyPasswordAsync,
 } from './security.ts';
 import crypto from 'node:crypto';
 import { dispatchSmsOtp } from './sms.ts';
@@ -471,9 +474,8 @@ export function createApiRouter() {
     const adminClaimRequired = !passcodeConfigured && Boolean(adminRow && !adminRow.password_hash);
     const requireSmsVerification = getSystemSettingBool('require_sms_verification', false);
     const allowWebAuthnBiometrics = getSystemSettingBool('allow_webauthn_biometrics', true);
-    const smsGatewayConfigured = Boolean(
-      process.env.SMS_PROVIDER_URL?.trim() && process.env.SMS_API_KEY?.trim()
-    );
+    const cfg = getRuntimeIntegrationConfig();
+    const smsGatewayConfigured = Boolean(cfg.smsProviderUrl && cfg.smsApiKey);
     res.json({
       adminClaimRequired,
       passcodeConfigured,
@@ -483,7 +485,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/auth/bootstrap-admin', bootstrapRateLimiter, (req, res) => {
+  router.post('/auth/bootstrap-admin', bootstrapRateLimiter, async (req, res) => {
     if (process.env.OXIDE_ADMIN_PASSCODE?.trim()) {
       res.status(409).json({
         errorFa: 'گذرواژه مدیر کل از طریق متغیر محیطی سرور تنظیم شده است.',
@@ -512,6 +514,9 @@ export function createApiRouter() {
     }
 
     try {
+      // Offload scrypt derivation to libuv worker thread BEFORE opening SQLite write transaction
+      const hashed = await hashPasswordAsync(password);
+
       db.exec('BEGIN IMMEDIATE');
       const adminRow = db
         .prepare("SELECT * FROM users WHERE role = 'super_admin' ORDER BY created_at ASC LIMIT 1")
@@ -527,7 +532,6 @@ export function createApiRouter() {
       }
 
       const now = new Date().toISOString();
-      const hashed = hashPassword(password);
       const nextUsername = rawUsername.length >= 3 ? rawUsername : adminRow.username || 'fateh';
       const nextPhone = rawPhone || adminRow.phone;
 
@@ -570,7 +574,7 @@ export function createApiRouter() {
   });
 
   // Login using Username OR Phone Number (or Email) + Password
-  router.post('/auth/login', loginRateLimiter, (req, res) => {
+  router.post('/auth/login', loginRateLimiter, async (req, res) => {
     const identifier =
       typeof req.body?.identifier === 'string'
         ? req.body.identifier.trim()
@@ -591,8 +595,8 @@ export function createApiRouter() {
     const envPasscode = process.env.OXIDE_ADMIN_PASSCODE?.trim();
 
     if (!row) {
-      // Constant-work timing defense to prevent user enumeration
-      verifyPassword(password, DUMMY_SCRYPT_HASH);
+      // Non-blocking constant-work timing defense to prevent user enumeration without stalling the event loop
+      await verifyPasswordAsync(password, DUMMY_SCRYPT_HASH);
       res.status(401).json({
         errorFa: 'نام کاربری / شماره موبایل یا رمز عبور نامعتبر است.',
         errorEn: 'Invalid username/phone number or password.',
@@ -605,9 +609,9 @@ export function createApiRouter() {
     if (row.role === 'super_admin' && envPasscode) {
       authenticated = verifyPasscodeConstantTime(password, envPasscode);
     } else if (row.password_hash) {
-      authenticated = verifyPassword(password, row.password_hash);
+      authenticated = await verifyPasswordAsync(password, row.password_hash);
     } else {
-      verifyPassword(password, DUMMY_SCRYPT_HASH);
+      await verifyPasswordAsync(password, DUMMY_SCRYPT_HASH);
       if (row.role === 'super_admin' && !envPasscode) {
         res.status(401).json({
           errorFa: 'ابتدا گذرواژه مدیر کل را در بخش راه‌اندازی اولیه تنظیم کنید.',
@@ -1493,18 +1497,36 @@ export function createApiRouter() {
         }>)
       : [];
 
-    const bomRevisions = rawRevs.map((r) => {
-      const items = db
+    // Batch ALL BOM items for the active revisions in 1 SQL query (eliminates 1 + N loop queries)
+    const itemsByRevision = new Map<string, Array<Record<string, unknown>>>();
+    if (rawRevs.length > 0) {
+      const revIds = rawRevs.map((r) => r.id);
+      const placeholders = revIds.map(() => '?').join(',');
+      const allItems = db
         .prepare(
-          `SELECT b.id, b.comment, b.designator, b.footprint, b.quantity,
+          `SELECT b.id, b.revision_id AS revisionId, b.comment, b.designator, b.footprint, b.quantity,
                   b.matched_part_code AS matchedPartCode, s.stock_qty AS storesStock
            FROM bom_items b
            LEFT JOIN stores_parts s ON s.part_code = b.matched_part_code
-           WHERE b.revision_id = ?`
+           WHERE b.revision_id IN (${placeholders})`
         )
-        .all(r.id);
-      return { ...r, isActive: Boolean(r.isActive), items };
-    });
+        .all(...revIds) as unknown as Array<Record<string, unknown> & { revisionId: string }>;
+      for (const item of allItems) {
+        const { revisionId, ...rest } = item;
+        let list = itemsByRevision.get(revisionId);
+        if (!list) {
+          list = [];
+          itemsByRevision.set(revisionId, list);
+        }
+        list.push(rest);
+      }
+    }
+
+    const bomRevisions = rawRevs.map((r) => ({
+      ...r,
+      isActive: Boolean(r.isActive),
+      items: itemsByRevision.get(r.id) || [],
+    }));
 
     const purchaseAlerts = canOps
       ? db

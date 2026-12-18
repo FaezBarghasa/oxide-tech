@@ -1,3 +1,5 @@
+import os from 'node:os';
+import type { IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http';
 import type { Request, Response, NextFunction } from 'express';
 import { getDbGeneration } from './db/connection.ts';
 import { hashSessionToken } from './security.ts';
@@ -10,14 +12,87 @@ interface CachedHttpResponse {
   contentType: string;
   encoding: 'br' | 'gzip' | null;
   etag: string;
+  isPublic: boolean;
   body: Buffer;
+  baseHeaders: OutgoingHttpHeaders;
+  baseHeaders304: OutgoingHttpHeaders;
 }
 
-const MAX_CACHE_ENTRIES = 512;
-const MAX_TOKEN_HASH_CACHE = 2048;
-const cache = new Map<string, CachedHttpResponse>();
+interface UrlCacheBucket {
+  anonIdentity?: CachedHttpResponse;
+  anonGzip?: CachedHttpResponse;
+  anonBr?: CachedHttpResponse;
+  variants?: Map<string, CachedHttpResponse>;
+}
+
+const LOW_MEM_MODE =
+  process.env.OXIDE_LOW_MEM === '1' ||
+  (process.env.OXIDE_LOW_MEM !== '0' && os.totalmem() <= 1.5 * 1024 * 1024 * 1024);
+const MAX_CACHE_ENTRIES = LOW_MEM_MODE ? 96 : 512;
+const MAX_TOKEN_HASH_CACHE = LOW_MEM_MODE ? 256 : 2048;
+const MAX_CACHED_BODY_BYTES = LOW_MEM_MODE ? 128 * 1024 : 1024 * 1024;
+const urlBuckets = new Map<string, UrlCacheBucket>();
+let totalCacheEntries = 0;
 const tokenHashCache = new Map<string, string>();
 let lastObservedGen = -1;
+
+// Coarse 250ms clock avoids Date.now() overhead on tens of thousands of RPS cache hits
+let coarseNowMs = Date.now();
+const coarseClockTimer = setInterval(() => {
+  coarseNowMs = Date.now();
+}, 250);
+coarseClockTimer.unref();
+
+function fastNegotiateEncoding(acceptEnc: string | undefined): 'br' | 'gzip' | 'identity' {
+  if (!acceptEnc || acceptEnc.length === 0) return 'identity';
+  if (acceptEnc.includes('br')) return 'br';
+  if (acceptEnc.includes('gzip')) return 'gzip';
+  return 'identity';
+}
+
+const CACHED_APP_ORIGIN: string | null = (() => {
+  const raw = process.env.APP_URL?.trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+})();
+
+const IS_PROD_ENV = process.env.NODE_ENV === 'production';
+
+function buildPrebakedHeaders(
+  contentType: string,
+  encoding: 'br' | 'gzip' | null,
+  etag: string,
+  contentLength: number,
+  isPublic: boolean
+): OutgoingHttpHeaders {
+  const h: OutgoingHttpHeaders = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'x-dns-prefetch-control': 'off',
+    'x-permitted-cross-domain-policies': 'none',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(self), serial=(self)',
+    'cross-origin-opener-policy': 'same-origin-allow-popups',
+    'content-type': contentType,
+    etag,
+    'content-length': String(contentLength),
+  };
+  if (IS_PROD_ENV) {
+    h['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+  }
+  if (!isPublic) {
+    h['cache-control'] = 'no-store, no-cache, must-revalidate, private';
+    h.pragma = 'no-cache';
+  }
+  if (encoding) {
+    h['content-encoding'] = encoding;
+    h.vary = 'Accept-Encoding';
+  }
+  return h;
+}
 
 function getCachedTokenHash(rawToken: string): string {
   let hashed = tokenHashCache.get(rawToken);
@@ -42,6 +117,13 @@ const UNCACHEABLE_PREFIXES = [
   '/surreal/status',
 ];
 
+function isUncacheableApiSubpath(subPath: string): boolean {
+  for (let i = 0; i < UNCACHEABLE_PREFIXES.length; i++) {
+    if (subPath.startsWith(UNCACHEABLE_PREFIXES[i])) return true;
+  }
+  return false;
+}
+
 function computeFastEtag(buf: Buffer, gen: number): string {
   // Fast FNV-1a 64-bit-like dual 32-bit hash over buffer for ETag generation (~microseconds)
   let h1 = 0x811c9dc5 ^ gen;
@@ -54,10 +136,171 @@ function computeFastEtag(buf: Buffer, gen: number): string {
   return `W/"${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${buf.length}"`;
 }
 
+function clearBucketsOnly(): void {
+  urlBuckets.clear();
+  totalCacheEntries = 0;
+}
+
+function putBucketEntry(
+  rawUrl: string,
+  authKey: string,
+  encoding: 'br' | 'gzip' | 'identity',
+  hostPart: string,
+  entry: CachedHttpResponse
+): void {
+  if (totalCacheEntries >= MAX_CACHE_ENTRIES) {
+    clearBucketsOnly();
+  }
+  let bucket = urlBuckets.get(rawUrl);
+  if (!bucket) {
+    bucket = {};
+    urlBuckets.set(rawUrl, bucket);
+  }
+  if (authKey === 'anon' && hostPart.length === 0) {
+    if (encoding === 'identity') {
+      if (!bucket.anonIdentity) totalCacheEntries += 1;
+      bucket.anonIdentity = entry;
+      return;
+    }
+    if (encoding === 'gzip') {
+      if (!bucket.anonGzip) totalCacheEntries += 1;
+      bucket.anonGzip = entry;
+      return;
+    }
+    if (!bucket.anonBr) totalCacheEntries += 1;
+    bucket.anonBr = entry;
+    return;
+  }
+  if (!bucket.variants) {
+    bucket.variants = new Map();
+  }
+  const vKey = `${authKey}|${encoding}${hostPart}`;
+  if (!bucket.variants.has(vKey)) totalCacheEntries += 1;
+  bucket.variants.set(vKey, entry);
+}
+
+function getBucketEntry(
+  bucket: UrlCacheBucket,
+  authKey: string,
+  encoding: 'br' | 'gzip' | 'identity',
+  hostPart: string
+): CachedHttpResponse | undefined {
+  if (authKey === 'anon' && hostPart.length === 0) {
+    if (encoding === 'identity') return bucket.anonIdentity;
+    if (encoding === 'gzip') return bucket.anonGzip;
+    return bucket.anonBr;
+  }
+  return bucket.variants?.get(`${authKey}|${encoding}${hostPart}`);
+}
+
 export function clearApiResponseCache(): void {
-  cache.clear();
+  clearBucketsOnly();
   tokenHashCache.clear();
   lastObservedGen = -1;
+}
+
+/**
+ * Zero-Express Raw HTTP Fast-Path Interceptor.
+ * Uses a two-level URL bucket keyed directly by `req.url` so cached GET /api/* hits
+ * perform ZERO URL slicing, ZERO prototype-pollution string scans, and ZERO template-string
+ * allocations on anonymous/public routes — while preserving identical security headers,
+ * strict CORS, ETag 304, and O(1) dbGeneration consistency.
+ */
+export function tryServeFastApiCache(req: IncomingMessage, res: ServerResponse): boolean {
+  if (req.method !== 'GET') return false;
+  const rawUrl = req.url;
+  if (!rawUrl) return false;
+
+  const currentGen = getDbGeneration();
+  if (lastObservedGen !== currentGen) {
+    clearBucketsOnly();
+    lastObservedGen = currentGen;
+    return false;
+  }
+
+  // O(1) direct bucket lookup: uncacheable or prototype-polluted URLs are never stored here!
+  const bucket = urlBuckets.get(rawUrl);
+  if (!bucket) return false;
+
+  const authHeader = req.headers.authorization;
+  let authKey = 'anon';
+  if (typeof authHeader === 'string' && authHeader.length > 0) {
+    const spaceIdx = authHeader.indexOf(' ');
+    if (spaceIdx > 0 && authHeader.slice(0, spaceIdx).toLowerCase() === 'bearer') {
+      const rawToken = authHeader.slice(spaceIdx + 1).trim();
+      if (rawToken) {
+        authKey = getCachedTokenHash(rawToken);
+      }
+    } else {
+      return false;
+    }
+  }
+
+  const acceptEnc = req.headers['accept-encoding'];
+  const encoding = fastNegotiateEncoding(typeof acceptEnc === 'string' ? acceptEnc : undefined);
+
+  let hostPart = '';
+  if (rawUrl === '/api/cms/sitemap.xml') {
+    const xfh = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined;
+    const h = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+    const xfp = typeof req.headers['x-forwarded-proto'] === 'string' ? req.headers['x-forwarded-proto'] : undefined;
+    const safeHost = sanitizeHostHeader(xfh) || sanitizeHostHeader(h) || 'oxide-tech.com';
+    const safeProto = sanitizeProtoHeader(xfp || 'http');
+    hostPart = `|${safeProto}://${safeHost}`;
+  }
+
+  const hit = getBucketEntry(bucket, authKey, encoding, hostPart);
+  if (!hit || hit.gen !== currentGen || hit.expiresAtMs <= coarseNowMs) {
+    return false;
+  }
+
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  const xfp = typeof req.headers['x-forwarded-proto'] === 'string' ? req.headers['x-forwarded-proto'] : '';
+  const needsHsts = !IS_PROD_ENV && xfp.length > 0 && xfp.split(',')[0].trim().toLowerCase() === 'https';
+
+  const ifNoneMatch = req.headers['if-none-match'];
+  const is304 = typeof ifNoneMatch === 'string' && ifNoneMatch === hit.etag;
+
+  if (!origin && !needsHsts) {
+    if (is304) {
+      res.writeHead(304, hit.baseHeaders304);
+      res.end();
+      return true;
+    }
+    res.writeHead(200, hit.baseHeaders);
+    res.end(hit.body);
+    return true;
+  }
+
+  const headers: OutgoingHttpHeaders = { ...(is304 ? hit.baseHeaders304 : hit.baseHeaders) };
+  if (needsHsts) {
+    headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+  }
+  if (origin) {
+    const xfh = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined;
+    const h = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+    const safeHost = sanitizeHostHeader(xfh || h);
+    const allowed =
+      (safeHost !== null && (origin === `https://${safeHost}` || origin === `http://${safeHost}`)) ||
+      (CACHED_APP_ORIGIN !== null && origin === CACHED_APP_ORIGIN);
+    if (allowed) {
+      headers['access-control-allow-origin'] = origin;
+      headers.vary = hit.encoding ? 'Accept-Encoding, Origin' : 'Origin';
+      headers['access-control-allow-methods'] = 'GET, POST, PATCH, PUT, DELETE, OPTIONS';
+      headers['access-control-allow-headers'] = 'Authorization, Content-Type, X-Requested-With';
+      headers['access-control-max-age'] = '600';
+    }
+  }
+
+  if (is304) {
+    res.writeHead(304, headers);
+    res.end();
+    return true;
+  }
+
+  res.writeHead(200, headers);
+  res.end(hit.body);
+  return true;
 }
 
 /**
@@ -80,11 +323,9 @@ export function apiResponseCacheMiddleware(req: Request, res: Response, next: Ne
   }
 
   const reqPath = req.path;
-  for (let i = 0; i < UNCACHEABLE_PREFIXES.length; i++) {
-    if (reqPath.startsWith(UNCACHEABLE_PREFIXES[i])) {
-      next();
-      return;
-    }
+  if (isUncacheableApiSubpath(reqPath)) {
+    next();
+    return;
   }
 
   // Bypass cache if URL contains prototype-pollution keywords so prototypePollutionGuard sanitizes it
@@ -96,7 +337,7 @@ export function apiResponseCacheMiddleware(req: Request, res: Response, next: Ne
 
   const currentGen = getDbGeneration();
   if (lastObservedGen !== currentGen) {
-    cache.clear();
+    clearBucketsOnly();
     lastObservedGen = currentGen;
   }
 
@@ -131,9 +372,9 @@ export function apiResponseCacheMiddleware(req: Request, res: Response, next: Ne
     hostPart = `|${safeProto}://${safeHost}`;
   }
 
-  const cacheKey = `${authKey}|${encoding}|${req.originalUrl}${hostPart}`;
   const now = Date.now();
-  const hit = cache.get(cacheKey);
+  const existingBucket = urlBuckets.get(rawUrl);
+  const hit = existingBucket ? getBucketEntry(existingBucket, authKey, encoding, hostPart) : undefined;
 
   if (hit && hit.gen === currentGen && hit.expiresAtMs > now) {
     res.setHeader('Content-Type', hit.contentType);
@@ -156,6 +397,7 @@ export function apiResponseCacheMiddleware(req: Request, res: Response, next: Ne
 
   // Cache miss: capture 200 JSON/XML/Text body once, compress once, cache and serve
   const ttlMs = reqPath === '/health' ? 500 : 15_000;
+  const isPublic = reqPath.startsWith('/cms/public') || reqPath.startsWith('/cms/sitemap.xml');
   const origJson = res.json.bind(res);
   const origSend = res.send.bind(res);
 
@@ -173,18 +415,21 @@ export function apiResponseCacheMiddleware(req: Request, res: Response, next: Ne
     const { buffer, encoding: appliedEnc } = compressBufferFast(raw, encoding);
     const etag = computeFastEtag(buffer, postGen);
 
-    if (postGen === currentGen) {
-      if (cache.size >= MAX_CACHE_ENTRIES) {
-        const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
-      }
-      cache.set(cacheKey, {
+    if (postGen === currentGen && buffer.length <= MAX_CACHED_BODY_BYTES) {
+      const baseHeaders = buildPrebakedHeaders(contentType, appliedEnc, etag, buffer.length, isPublic);
+      const baseHeaders304 = { ...baseHeaders };
+      delete baseHeaders304['content-length'];
+      coarseNowMs = Date.now();
+      putBucketEntry(rawUrl, authKey, encoding, hostPart, {
         gen: postGen,
-        expiresAtMs: Date.now() + ttlMs,
+        expiresAtMs: coarseNowMs + ttlMs,
         contentType,
         encoding: appliedEnc,
         etag,
+        isPublic,
         body: buffer,
+        baseHeaders,
+        baseHeaders304,
       });
     }
 
