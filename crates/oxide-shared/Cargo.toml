@@ -1,0 +1,10 @@
+[package]
+name = "oxide-shared"
+version.workspace = true
+edition.workspace = true
+description = "Single source of truth for Oxide-OS: exact integer Rial money types, Jalali calendar math, RBAC enums, validation rules, industrial MRP/pricing math, and shared serde DTOs (native + wasm32)"
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

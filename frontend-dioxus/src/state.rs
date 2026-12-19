@@ -61,39 +61,15 @@ impl AppStore {
         };
         let actual = sess.user.role.as_str();
         let preview = self.preview_role.read().clone();
-        let role = if actual == "super_admin" {
-            preview.as_deref().unwrap_or("super_admin")
-        } else {
-            actual
-        };
-
-        if role == "super_admin" {
-            return true;
+        if actual == "super_admin" {
+            let effective = preview.as_deref().unwrap_or("super_admin");
+            return oxide_shared::rbac::user_has_permission(effective, None, perm);
         }
-        if matches!(perm, "users:manage" | "users:view" | "roles:assign") {
-            return false;
-        }
-        if actual != "super_admin" {
-            if let Some(custom) = &sess.user.custom_permissions {
-                return custom.iter().any(|p| p == perm);
-            }
-        }
-        match role {
-            "operations" => matches!(
-                perm,
-                "audit:view"
-                    | "ops:inventory"
-                    | "ops:bom"
-                    | "ops:rma"
-                    | "workorders:execute"
-                    | "finance:view"
-            ),
-            "accountant" => matches!(perm, "finance:manage" | "finance:view"),
-            "worker" => perm == "workorders:execute",
-            "vip_client" => matches!(perm, "vip:catalog" | "vip:orders" | "quotes:request"),
-            "visitor" => matches!(perm, "vip:catalog" | "quotes:request"),
-            _ => false,
-        }
+        oxide_shared::rbac::user_has_permission(
+            actual,
+            sess.user.custom_permissions.as_deref(),
+            perm,
+        )
     }
 }
 

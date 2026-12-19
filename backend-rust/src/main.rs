@@ -1,5 +1,6 @@
 mod config;
 mod db;
+mod jobs;
 mod math;
 mod routes;
 mod security;
@@ -11,7 +12,7 @@ use crate::db::surreal::AppState;
 use crate::security::security_headers;
 use crate::static_cache::StaticAssetCache;
 use actix_cors::Cors;
-use actix_web::{http::header, web, App, HttpRequest, HttpResponse, HttpServer};
+use actix_web::{http::header, middleware::DefaultHeaders, web, App, HttpRequest, HttpResponse, HttpServer};
 use mimalloc::MiMalloc;
 use rustls::ServerConfig;
 use serde_json::json;
@@ -78,8 +79,11 @@ fn load_daemon_env() {
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     load_daemon_env();
+    let env_filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env().add_directive("info".parse().unwrap()))
+        .with_env_filter(env_filter)
+        .with_target(true)
         .init();
 
     let cfg = AppConfig::from_env();
@@ -114,6 +118,8 @@ async fn main() -> std::io::Result<()> {
         .await
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
 
+    crate::jobs::sla_worker::spawn_sla_worker(state.clone());
+
     let has_static = static_cache.len() > 0;
 
     let mut server = HttpServer::new(move || {
@@ -123,7 +129,11 @@ async fn main() -> std::io::Result<()> {
                 header::AUTHORIZATION,
                 header::CONTENT_TYPE,
                 header::ACCEPT,
+                header::HeaderName::from_static("x-csrf-token"),
+                header::HeaderName::from_static("x-preview-role"),
+                header::HeaderName::from_static("x-request-id"),
             ])
+            .supports_credentials()
             .max_age(3600);
 
         if allowed_origins.is_empty() {
@@ -152,9 +162,14 @@ async fn main() -> std::io::Result<()> {
             }
         }
 
-        // Cached API read endpoints serve pre-compressed gzip Bytes + ETag 304 directly
-        // from L1 RAM (zero per-request zlib CPU on 2 vCore DDR3).
+        // All /api/* endpoints default strictly to `Cache-Control: no-store, private`
+        // to eliminate any possibility of cross-role cache poisoning.
         let api_scope = web::scope("/api")
+            .wrap(
+                DefaultHeaders::new()
+                    .add((header::CACHE_CONTROL, "no-store, private"))
+                    .add((header::VARY, "Authorization, Cookie")),
+            )
             .configure(routes::erp::configure_all)
             .default_service(web::route().to(api_not_found));
 
@@ -175,6 +190,7 @@ async fn main() -> std::io::Result<()> {
     .workers(workers)
     .backlog(backlog)
     .max_connections(max_connections)
+    .shutdown_timeout(15)
     .keep_alive(std::time::Duration::from_secs(if low_mem { 30 } else { 75 }));
 
     if let Some((cert_path, key_path)) = tls_pair {

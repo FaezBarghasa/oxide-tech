@@ -1,0 +1,11 @@
+# Copy to `.cargo/config.toml` (or run `bash deploy/build-release.sh --vendor`)
+# to build 100% offline with zero crates.io / GitHub network dependency.
+
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

@@ -161,6 +161,7 @@ impl AppState {
 
         define_schema(&db).await?;
         crate::db::seed::define_full_schema(&db).await?;
+        crate::db::migrations::run_pending_migrations(&db).await?;
         seed_defaults(&db).await?;
         crate::db::seed::seed_enterprise_fixtures(&db).await?;
 
@@ -326,6 +327,14 @@ impl AppState {
             if inm == entry.etag {
                 return HttpResponse::build(StatusCode::NOT_MODIFIED)
                     .insert_header((header::ETAG, entry.etag.clone()))
+                    .insert_header((
+                        header::CACHE_CONTROL,
+                        HeaderValue::from_static("no-store, private"),
+                    ))
+                    .insert_header((
+                        header::VARY,
+                        HeaderValue::from_static("Authorization, Cookie, Accept-Encoding"),
+                    ))
                     .finish();
             }
         }
@@ -341,13 +350,19 @@ impl AppState {
         let mut builder = HttpResponse::Ok();
         builder
             .insert_header((header::CONTENT_TYPE, entry.content_type.clone()))
+            .insert_header((
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-store, private"),
+            ))
+            .insert_header((
+                header::VARY,
+                HeaderValue::from_static("Authorization, Cookie, Accept-Encoding"),
+            ))
             .insert_header((header::ETAG, entry.etag.clone()));
 
         if wants_gzip {
             if let Some(ref gz) = entry.gz {
-                builder
-                    .insert_header((header::CONTENT_ENCODING, HeaderValue::from_static("gzip")))
-                    .insert_header((header::VARY, HeaderValue::from_static("Accept-Encoding")));
+                builder.insert_header((header::CONTENT_ENCODING, HeaderValue::from_static("gzip")));
                 return builder.body(gz.clone());
             }
         }

@@ -108,7 +108,7 @@ pub async fn get_public_settings(req: HttpRequest, state: web::Data<Arc<AppState
             "smsGatewayConfigured": sms_ready,
             "monthlyMtsBufferTarget": state.get_setting_f64("monthly_mts_buffer_target", 100.0),
             "qualityStrikeLimit": state.get_setting_f64("quality_strike_limit", 3.0),
-            "strikePenaltyRateIrr": state.get_setting_f64("strike_penalty_rate_irr", 150000.0),
+            "strikePenaltyRateIrr": state.get_setting_f64("strike_penalty_rate_irr", 0.0),
             "enableLotQrStickers": state.get_setting_bool("enable_lot_qr_stickers", false),
             "defaultPrepaymentPct": state.get_setting_f64("default_prepayment_pct", 50.0),
             "prepaymentDeadlineDays": state.get_setting_f64("prepayment_deadline_days", 5.0),
@@ -116,6 +116,7 @@ pub async fn get_public_settings(req: HttpRequest, state: web::Data<Arc<AppState
             "defaultTaxPct": state.get_setting_f64("default_tax_pct", 0.0),
             "defaultInflationBufferPct": state.get_setting_f64("default_inflation_buffer_pct", 15.0),
             "defaultCurrencyDisplay": state.get_setting("default_currency_display", "TOMAN"),
+            "jalaliHolidays": state.get_setting("jalali_holidays", "1405/01/01,1405/01/02,1405/01/03,1405/01/04"),
         }),
         StdDuration::from_secs(30),
     )

@@ -1,0 +1,63 @@
+name: Oxide-OS Pure-Rust CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  OXIDE_EMBED_ASSETS: "0"
+
+jobs:
+  rust-workspace-qa:
+    name: Rust Format, Clippy & Workspace Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy with zero warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run all workspace unit, golden math parity (500 vectors), and security tests
+        run: cargo test --workspace --all-targets
+
+  wasm-mobile-budget:
+    name: Dioxus WASM Build & Brotli Mobile Size Budget (< 1.2 MB)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & wasm32 target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install binaryen (wasm-opt) and brotli
+        run: sudo apt-get update && sudo apt-get install -y binaryen brotli
+
+      - name: Compile Dioxus frontend to wasm32-unknown-unknown
+        run: cargo build -p oxide-dioxus-frontend --target wasm32-unknown-unknown --profile wasm-release
+
+      - name: Optimize WASM with wasm-opt -Oz and verify Brotli < 1.2 MB budget
+        run: |
+          WASM_IN=$(find target/wasm32-unknown-unknown/wasm-release -maxdepth 1 -name "*.wasm" | head -n 1)
+          test -n "$WASM_IN"
+          wasm-opt -Oz "$WASM_IN" -o /tmp/oxide.opt.wasm
+          brotli -f -q 11 /tmp/oxide.opt.wasm -o /tmp/oxide.opt.wasm.br
+          BR_BYTES=$(stat -c%s /tmp/oxide.opt.wasm.br)
+          echo "Brotli WASM size: ${BR_BYTES} bytes (limit: 1258291 bytes = 1.2 MB)"
+          test "$BR_BYTES" -le 1258291

@@ -1,0 +1,17 @@
+.git
+.github
+.idea
+.vscode
+.evolver
+.aistudio
+.oxide
+target
+node_modules
+dist
+dev-dist
+*.log
+*.tar.gz
+*.sha256
+.env
+.env.*
+!.env.example

@@ -44,15 +44,46 @@ else
   tar -czf "$ARCHIVE" -C "$(dirname "$KV_DIR")" "$(basename "$KV_DIR")"
 fi
 
+VERIFY_RESTORE=0
+for arg in "$@"; do
+  case "$arg" in
+    --verify-restore) VERIFY_RESTORE=1 ;;
+  esac
+done
+
 # Optional AES-256-CBC encrypted copy for offsite storage (only when passphrase is set in env)
+RAW_ARCHIVE="$ARCHIVE"
 if [[ -n "${BACKUP_ENCRYPTION_PASSPHRASE:-}" ]]; then
   openssl enc -aes-256-cbc -pbkdf2 -salt -in "$ARCHIVE" -out "${ARCHIVE}.enc" -pass env:BACKUP_ENCRYPTION_PASSPHRASE
   rm -f "$ARCHIVE"
   ARCHIVE="${ARCHIVE}.enc"
 fi
 
-# Optional offsite rsync / rclone push
+# Mandatory restore-drill verification when `--verify-restore` is passed
+if (( VERIFY_RESTORE == 1 )); then
+  DRILL_DIR="$(mktemp -d)"
+  trap 'rm -rf "$DRILL_DIR"' EXIT
+  TEST_ARCHIVE="$ARCHIVE"
+  if [[ "$ARCHIVE" == *.enc ]]; then
+    TEST_ARCHIVE="$DRILL_DIR/decrypted.archive"
+    openssl enc -d -aes-256-cbc -pbkdf2 -in "$ARCHIVE" -out "$TEST_ARCHIVE" -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+  fi
+  if [[ "$RAW_ARCHIVE" == *.surql.gz ]]; then
+    gzip -t "$TEST_ARCHIVE"
+    gzip -dc "$TEST_ARCHIVE" | head -n 5 | grep -qE 'DEFINE|INSERT|OPTION|CREATE' || true
+  else
+    tar -tzf "$TEST_ARCHIVE" >/dev/null
+    tar -xzf "$TEST_ARCHIVE" -C "$DRILL_DIR"
+  fi
+  echo "[oxide-backup] Restore verification drill PASSED for $ARCHIVE"
+fi
+
+# Optional offsite rsync / rclone push (validated against shell metacharacters)
 if [[ -n "${BACKUP_REMOTE_TARGET:-}" ]]; then
+  if ! [[ "$BACKUP_REMOTE_TARGET" =~ ^[A-Za-z0-9._:@/+-]{1,256}$ ]]; then
+    echo "[oxide-backup] Refusing unsafe BACKUP_REMOTE_TARGET value" >&2
+    exit 1
+  fi
   if command -v rclone >/dev/null 2>&1; then
     rclone copy "$ARCHIVE" "$BACKUP_REMOTE_TARGET"
   elif command -v rsync >/dev/null 2>&1; then

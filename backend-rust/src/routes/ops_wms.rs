@@ -2,6 +2,7 @@ use crate::db::surreal::AppState;
 use crate::math::oxide_math::{
     compute_gross_component_qty, compute_net_shortage, compute_pack_aligned_order_qty,
     compute_runway_days, compute_weighted_daily_burn, get_runway_status,
+    verify_double_entry_balanced, Rial,
 };
 use crate::routes::auth::AuthUser;
 use actix_web::{get, patch, post, web, HttpRequest, HttpResponse};
@@ -38,6 +39,17 @@ fn build_forecast_rows(parts: &[Value]) -> Vec<Value> {
             let status = get_runway_status(runway_days, lead);
             let recommended_qty =
                 compute_pack_aligned_order_qty(daily_burn, 45.0, net_avail + incoming, pack);
+            let reorder_threshold = p
+                .get("reorder_threshold")
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| (daily_burn * (lead as f64 + 5.0)).max(20.0));
+            // Triggers strictly BEFORE zero stock (never >= 0 inversion)
+            let low_stock_alert =
+                status == "RED" || (net_avail > 0.0 && net_avail <= reorder_threshold) || net_avail <= 0.0;
+            let substitutes = p
+                .get("substitutes")
+                .cloned()
+                .unwrap_or_else(|| json!([]));
 
             json!({
                 "partCode": code,
@@ -50,6 +62,9 @@ fn build_forecast_rows(parts: &[Value]) -> Vec<Value> {
                 "runwayDays": runway_days,
                 "leadTimeDays": lead,
                 "status": status,
+                "lowStockAlert": low_stock_alert,
+                "reorderThreshold": reorder_threshold.round() as i64,
+                "substitutes": substitutes,
                 "recommendedOrderQty": recommended_qty,
                 "estimatedOrderIrr": (recommended_qty as i64).saturating_mul(ref_price),
                 "refUnitPriceIrr": ref_price,
@@ -190,8 +205,11 @@ pub struct BomImportBody {
     pub kit_id: String,
     pub revision: String,
     pub csv_text: String,
+    pub firmware_notes: Option<String>,
+    pub strict_match: Option<bool>,
 }
 
+/// Altium CSV BOM Importer + Text-Only Firmware Notes + Atomic Read-Only ECO Revision Archival.
 #[post("/ops/bom/import")]
 pub async fn import_altium_bom(
     auth: AuthUser,
@@ -201,6 +219,23 @@ pub async fn import_altium_bom(
     if let Err(resp) = auth.require_permission("ops:bom") {
         return resp;
     }
+
+    // Text-only firmware notes policy: block raw Intel HEX / binary firmware payloads
+    if let Some(ref fw) = body.firmware_notes {
+        let lower = fw.to_ascii_lowercase();
+        let looks_like_hex = fw
+            .lines()
+            .filter(|l| l.trim().starts_with(':') && l.trim().len() >= 11)
+            .count()
+            >= 3;
+        if looks_like_hex || lower.contains(".hex") || lower.contains(".bin") || fw.len() > 8192 {
+            return HttpResponse::BadRequest().json(json!({
+                "errorFa": "فقط یادداشت متنی نسخه فریم‌ور مجاز است (بارگذاری فایل .hex یا باینری ممنوع است).",
+                "errorEn": "Only text-based firmware release notes are allowed; binary/.hex firmware uploads are rejected."
+            }));
+        }
+    }
+
     let rev_id = format!("bom-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
     let now = Utc::now().to_rfc3339();
 
@@ -219,18 +254,25 @@ pub async fn import_altium_bom(
         .collect();
 
     let mut parsed_items: Vec<Value> = Vec::new();
+    let mut missing_parts: Vec<String> = Vec::new();
     let mut matched_count = 0usize;
     for (idx, line) in body.csv_text.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() || (idx == 0 && trimmed.to_ascii_lowercase().contains("designator")) {
             continue;
         }
-        let cols: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+        let cols: Vec<&str> = trimmed
+            .split(',')
+            .map(|c| c.trim().trim_matches('"'))
+            .collect();
         if cols.len() < 2 {
             continue;
         }
         let designator = cols[0].to_string();
         let part_code = cols[1].to_ascii_uppercase();
+        if part_code.is_empty() {
+            continue;
+        }
         let qty = cols
             .get(2)
             .and_then(|s| s.parse::<i64>().ok())
@@ -240,10 +282,12 @@ pub async fn import_altium_bom(
             .get(3)
             .and_then(|s| s.parse::<f64>().ok())
             .unwrap_or(1.5)
-            .clamp(0.0, 25.0);
+            .clamp(1.0, 5.0);
         let matched = known.contains(&part_code);
         if matched {
             matched_count += 1;
+        } else if !missing_parts.contains(&part_code) {
+            missing_parts.push(part_code.clone());
         }
         parsed_items.push(json!({
             "id": format!("bi-{}-{}", rev_id, idx),
@@ -256,14 +300,32 @@ pub async fn import_altium_bom(
         }));
     }
 
+    if parsed_items.is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "errorFa": "فایل CSV آلتیوم فاقد ردیف معتبر قطعه است.",
+            "errorEn": "Altium CSV contains no valid BOM lines."
+        }));
+    }
+
+    if body.strict_match.unwrap_or(true) && !missing_parts.is_empty() {
+        return HttpResponse::UnprocessableEntity().json(json!({
+            "errorFa": "قطعات ناشناخته در BOM یافت شد؛ ابتدا آن‌ها را در انبار قطعات تعریف کنید.",
+            "errorEn": "BOM import rejected: unknown part codes missing from Stores inventory.",
+            "missingParts": missing_parts,
+        }));
+    }
+
     let line_count = parsed_items.len() as i64;
-    let _ = state
+    let tx = state
         .db
         .query(
             "BEGIN TRANSACTION;
+             UPDATE bom_revisions SET status = 'ARCHIVED', read_only = true, archived_at = $now
+                 WHERE kit_id = $kid AND status = 'ACTIVE';
              CREATE bom_revisions CONTENT {
                  id: $rid, kit_id: $kid, revision: $rev, source: 'Altium CSV Import',
-                 status: 'ACTIVE', line_count: $cnt, created_at: $now
+                 firmware_notes: $fw, status: 'ACTIVE', read_only: false,
+                 line_count: $cnt, created_by: $actor, created_at: $now
              };
              FOR $item IN $items {
                  CREATE bom_items CONTENT $item;
@@ -273,10 +335,19 @@ pub async fn import_altium_bom(
         .bind(("rid", rev_id.clone()))
         .bind(("kid", body.kit_id.clone()))
         .bind(("rev", body.revision.clone()))
+        .bind(("fw", body.firmware_notes.clone().unwrap_or_default()))
         .bind(("cnt", line_count))
+        .bind(("actor", auth.user.full_name_en.clone()))
         .bind(("now", now))
         .bind(("items", parsed_items))
         .await;
+
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "ثبت اتمیک نسخه جدید BOM و بایگانی نسخه قبلی با خطا مواجه شد.",
+            "errorEn": format!("Atomic BOM ECO transaction rolled back: {}", err)
+        }));
+    }
 
     state.bump_generation();
     HttpResponse::Created().json(json!({
@@ -284,6 +355,7 @@ pub async fn import_altium_bom(
         "revisionId": rev_id,
         "lineCount": line_count,
         "matchedCount": matched_count,
+        "previousRevisionsArchived": true,
     }))
 }
 
@@ -293,9 +365,12 @@ pub struct RecordPurchaseBody {
     pub part_code: String,
     pub qty: i64,
     pub unit_price_irr: i64,
+    pub freight_irr: Option<i64>,
     pub supplier: Option<String>,
 }
 
+/// Records component purchase and capitalizes inbound freight/shipping (باربری خرید)
+/// directly into the exact integer landed unit cost.
 #[post("/ops/purchases/record")]
 pub async fn record_ops_purchase(
     auth: AuthUser,
@@ -305,27 +380,36 @@ pub async fn record_ops_purchase(
     if let Err(resp) = auth.require_permission("ops:inventory") {
         return resp;
     }
-    if body.qty <= 0 || body.unit_price_irr <= 0 {
+    let freight_irr = body.freight_irr.unwrap_or(0);
+    if body.qty <= 0 || body.unit_price_irr <= 0 || freight_irr < 0 {
         return HttpResponse::BadRequest().json(json!({
-            "errorFa": "تعداد و قیمت واحد خرید باید مثبت باشد.",
-            "errorEn": "Quantity and unit price must be positive."
+            "errorFa": "تعداد و قیمت واحد باید مثبت و هزینه باربری غیرمنفی باشد.",
+            "errorEn": "Quantity and unit price must be positive and freight must be non-negative."
         }));
     }
+
+    let total_goods = (body.qty as i128).saturating_mul(body.unit_price_irr as i128);
+    let total_landed = total_goods.saturating_add(freight_irr as i128);
+    let landed_unit_irr = ((total_landed + (body.qty as i128 / 2)) / (body.qty as i128)) as i64;
+
     let now = Utc::now().to_rfc3339();
     let aid = format!("PA-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
-    let _ = state
+    let tx = state
         .db
         .query(
             "BEGIN TRANSACTION;
-             UPDATE stores_parts SET stock_qty += $qty, last_buy_unit_irr = $uprice WHERE part_code = $code;
+             UPDATE stores_parts SET stock_qty += $qty, last_buy_unit_irr = $landed WHERE part_code = $code;
              CREATE purchase_alerts CONTENT {
                  id: $aid, part_code: $code, qty: $qty, unit_price_irr: $uprice,
+                 freight_irr: $freight, landed_unit_irr: $landed,
                  supplier: $sup, actor: $actor, created_at: $now
              };
              COMMIT TRANSACTION;",
         )
         .bind(("qty", body.qty))
         .bind(("uprice", body.unit_price_irr))
+        .bind(("freight", freight_irr))
+        .bind(("landed", landed_unit_irr))
         .bind(("code", body.part_code.clone()))
         .bind(("aid", aid.clone()))
         .bind(("sup", body.supplier.clone().unwrap_or_else(|| "Direct Market".into())))
@@ -333,14 +417,203 @@ pub async fn record_ops_purchase(
         .bind(("now", now))
         .await;
 
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "ثبت خرید و سرمایه‌گذاری هزینه باربری با خطا مواجه شد.",
+            "errorEn": format!("Atomic purchase recording rolled back: {}", err)
+        }));
+    }
+
     state.bump_generation();
-    HttpResponse::Created().json(json!({ "ok": true, "id": aid }))
+    HttpResponse::Created().json(json!({
+        "ok": true,
+        "id": aid,
+        "freightIrr": freight_irr,
+        "landedUnitIrr": landed_unit_irr,
+    }))
 }
 
 #[derive(Deserialize)]
 pub struct RmaStatusBody {
     pub status: String,
     pub notes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RmaSparePartInput {
+    pub part_code: String,
+    pub qty: i64,
+    pub unit_cost_irr: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletePaidRmaBody {
+    pub party_name: String,
+    pub labor_hours: f64,
+    pub invoice_amount_irr: i64,
+    pub spare_parts: Vec<RmaSparePartInput>,
+    pub notes: Option<String>,
+}
+
+/// Atomic Paid Customer Field Repair (RMA) Completion:
+/// Single SurrealDB transaction issuing spare parts from `Stores - OX`, logging labor hours,
+/// generating a Non-VAT (0% tax) invoice, and posting a 128-bit verified balanced integer GL entry.
+#[post("/ops/rma/{id}/complete")]
+pub async fn complete_paid_rma(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+    path: web::Path<String>,
+    body: web::Json<CompletePaidRmaBody>,
+) -> HttpResponse {
+    if let Err(resp) = auth.require_permission("ops:rma") {
+        return resp;
+    }
+    if body.invoice_amount_irr < 0 || body.labor_hours < 0.0 || !body.labor_hours.is_finite() {
+        return HttpResponse::BadRequest().json(json!({
+            "errorFa": "مبلغ فاکتور و ساعت تعمیر باید غیرمنفی باشند.",
+            "errorEn": "Invoice amount and labor hours must be non-negative."
+        }));
+    }
+
+    let mut spare_cost_irr: i64 = 0;
+    let mut part_issues: Vec<Value> = Vec::new();
+    for sp in &body.spare_parts {
+        if sp.qty <= 0 || sp.unit_cost_irr < 0 {
+            return HttpResponse::BadRequest().json(json!({
+                "errorFa": "تعداد قطعه مصرفی باید مثبت و بهای واحد غیرمنفی باشد.",
+                "errorEn": "Spare part quantity must be positive and unit cost non-negative."
+            }));
+        }
+        let line_cost = sp.qty.saturating_mul(sp.unit_cost_irr);
+        spare_cost_irr = spare_cost_irr.saturating_add(line_cost);
+        part_issues.push(json!({
+            "part_code": sp.part_code.trim().to_ascii_uppercase(),
+            "qty": sp.qty,
+            "unit_cost_irr": sp.unit_cost_irr,
+            "line_cost_irr": line_cost,
+        }));
+    }
+
+    let rma_id = path.into_inner();
+    let inv_id = format!("INV-RMA-{}", &uuid::Uuid::new_v4().simple().to_string()[..6].to_uppercase());
+    let je_id = format!("JE-RMA-{}", &uuid::Uuid::new_v4().simple().to_string()[..6].to_uppercase());
+    let now = Utc::now().to_rfc3339();
+    let period_key = Utc::now().format("%Y-%m").to_string();
+
+    let mut debits = Vec::new();
+    let mut credits = Vec::new();
+    let mut gl_lines = Vec::new();
+    if body.invoice_amount_irr > 0 {
+        debits.push(Rial::new(body.invoice_amount_irr));
+        credits.push(Rial::new(body.invoice_amount_irr));
+        gl_lines.push(json!({
+            "journal_id": je_id, "account_code": "1200",
+            "debit_irr": body.invoice_amount_irr, "credit_irr": 0i64,
+            "memo": format!("Paid RMA {} Non-VAT Receivable ({})", rma_id, body.party_name)
+        }));
+        gl_lines.push(json!({
+            "journal_id": je_id, "account_code": "4100",
+            "debit_irr": 0i64, "credit_irr": body.invoice_amount_irr,
+            "memo": format!("Paid RMA {} Field Repair Revenue", rma_id)
+        }));
+    }
+    if spare_cost_irr > 0 {
+        debits.push(Rial::new(spare_cost_irr));
+        credits.push(Rial::new(spare_cost_irr));
+        gl_lines.push(json!({
+            "journal_id": je_id, "account_code": "5100",
+            "debit_irr": spare_cost_irr, "credit_irr": 0i64,
+            "memo": format!("RMA {} Spare Parts Consumed from Stores - OX", rma_id)
+        }));
+        gl_lines.push(json!({
+            "journal_id": je_id, "account_code": "1400",
+            "debit_irr": 0i64, "credit_irr": spare_cost_irr,
+            "memo": format!("Stores - OX Inventory Issue for RMA {}", rma_id)
+        }));
+    }
+
+    let total_gl_irr = if !debits.is_empty() {
+        match verify_double_entry_balanced(&debits, &credits) {
+            Ok(sum) => sum.try_into_rial().map(|r| r.as_i64()).unwrap_or(0),
+            Err(err) => {
+                return HttpResponse::BadRequest().json(json!({
+                    "errorFa": "خطای تراز سند حسابداری تعمیر.",
+                    "errorEn": err.to_string()
+                }));
+            }
+        }
+    } else {
+        0
+    };
+
+    let tx = state
+        .db
+        .query(
+            "BEGIN TRANSACTION;
+             FOR $sp IN $parts {
+                 UPDATE stores_parts SET stock_qty -= $sp.qty WHERE part_code = $sp.part_code;
+             };
+             UPDATE rma_repairs SET
+                 status = 'COMPLETED', labor_hours = $hours,
+                 spare_cost_irr = $sp_cost, invoice_irr = $inv_amt,
+                 invoice_id = $inv_id, notes = $notes, completed_at = $now
+                 WHERE id = $rma_id;
+             IF $inv_amt > 0 {
+                 CREATE invoices CONTENT {
+                     id: $inv_id, ref_type: 'RMA_REPAIR', ref_id: $rma_id,
+                     party_name: $party, subtotal_irr: $inv_amt, tax_pct: 0.0,
+                     tax_irr: 0, total_irr: $inv_amt, paid_irr: 0,
+                     status: 'ISSUED', non_vat: true, created_by: $actor, created_at: $now
+                 };
+             };
+             IF $gl_total > 0 {
+                 CREATE journal_entries CONTENT {
+                     id: $je_id, voucher_type: 'RMA_REPAIR',
+                     memo: $je_memo, period_key: $pk, party_name: $party,
+                     total_irr: $gl_total, actor: $actor, created_at: $now
+                 };
+                 FOR $line IN $gl_lines {
+                     CREATE journal_lines CONTENT $line;
+                 };
+             };
+             COMMIT TRANSACTION;",
+        )
+        .bind(("parts", part_issues))
+        .bind(("hours", body.labor_hours))
+        .bind(("sp_cost", spare_cost_irr))
+        .bind(("inv_amt", body.invoice_amount_irr))
+        .bind(("inv_id", inv_id.clone()))
+        .bind(("notes", body.notes.clone().unwrap_or_default()))
+        .bind(("rma_id", rma_id.clone()))
+        .bind(("party", body.party_name.clone()))
+        .bind(("actor", auth.user.full_name_en.clone()))
+        .bind(("now", now))
+        .bind(("gl_total", total_gl_irr))
+        .bind(("je_id", je_id.clone()))
+        .bind(("je_memo", format!("Atomic Paid RMA {} Repair + Spare Issue", rma_id)))
+        .bind(("pk", period_key))
+        .bind(("gl_lines", gl_lines))
+        .await;
+
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "ثبت اتمیک تعمیر، خروج قطعه و سند مالی با خطا مواجه شد.",
+            "errorEn": format!("Atomic Paid RMA transaction rolled back: {}", err)
+        }));
+    }
+
+    state.bump_generation();
+    state.emit_event("rma", &rma_id, &auth.user.full_name_en, "Completed Paid RMA repair atomically");
+    HttpResponse::Ok().json(json!({
+        "ok": true,
+        "rmaId": rma_id,
+        "invoiceId": if body.invoice_amount_irr > 0 { Some(inv_id) } else { None },
+        "journalId": if total_gl_irr > 0 { Some(je_id) } else { None },
+        "spareCostIrr": spare_cost_irr,
+        "nonVatInvoiceIrr": body.invoice_amount_irr,
+    }))
 }
 
 #[patch("/ops/rma/{id}/status")]
@@ -783,6 +1056,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .service(schedule_ops_order)
         .service(import_altium_bom)
         .service(record_ops_purchase)
+        .service(complete_paid_rma)
         .service(patch_rma_status)
         .service(list_wms_parts)
         .service(wms_overview)

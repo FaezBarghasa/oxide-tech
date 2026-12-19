@@ -1,4 +1,5 @@
 mod api;
+mod browser_bridge;
 mod components;
 mod models;
 mod pages;
@@ -41,6 +42,10 @@ fn App() -> Element {
 
     use_effect(move || {
         sync_document_lang(*store.lang.read());
+    });
+
+    use_effect(move || {
+        browser_bridge::register_service_worker();
     });
 
     rsx! {

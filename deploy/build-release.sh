@@ -30,6 +30,8 @@ TARGET_CPU="x86-64-v2"
 OUT_DIR="dist-release"
 PUSH_HOST=""
 SKIP_TESTS=0
+RUN_VENDOR=0
+OFFLINE_BUILD=0
 
 log()  { printf '\033[1;36m[oxide-build]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m[oxide-build]\033[0m %s\n' "$*"; }
@@ -38,17 +40,19 @@ err()  { printf '\033[1;31m[oxide-build]\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Oxide-OS Desktop Single-Binary Builder (Fat LTO + Embedded Assets)
+Oxide-OS Pure Rust Workspace Single-Binary Builder (Fat LTO + Embedded WASM)
 
 Usage:
   bash deploy/build-release.sh [OPTIONS]
 
 Options:
-  --frontend=TYPE       dioxus (default, pure Rust WASM) | react (React + Three.js WebP)
+  --frontend=TYPE       dioxus (default, pure Rust WASM) | react (legacy Parity Oracle)
   --target=TRIPLE       Rust target triple (e.g. x86_64-unknown-linux-musl or x86_64-unknown-linux-gnu)
   --target-cpu=CPU      CPU microarch baseline (default: x86-64-v2 — ideal for DDR3 Xeon/Core CPUs)
   --out=DIR             Output bundle directory (default: dist-release)
   --push=USER@HOST      Optional: scp bundle to VPS and run deploy-vps.sh over SSH
+  --vendor              Vendor all crates into ./vendor and write .cargo/config.toml (Iran offline resilience)
+  --offline             Pass --offline --frozen to Cargo using committed Cargo.lock + ./vendor
   --skip-tests          Skip cargo test before packaging
   -h, --help            Show help
 EOF
@@ -61,6 +65,8 @@ for arg in "$@"; do
     --target-cpu=*) TARGET_CPU="${arg#*=}" ;;
     --out=*)        OUT_DIR="${arg#*=}" ;;
     --push=*)       PUSH_HOST="${arg#*=}" ;;
+    --vendor)       RUN_VENDOR=1 ;;
+    --offline)      OFFLINE_BUILD=1 ;;
     --skip-tests)   SKIP_TESTS=1 ;;
     -h|--help)      usage; exit 0 ;;
     *)              err "Unknown option: $arg (use --help for usage)" ;;
@@ -71,6 +77,19 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 command -v cargo >/dev/null 2>&1 || err "Rust toolchain ('cargo') is required on your desktop."
+
+if (( RUN_VENDOR == 1 )); then
+  log "Vendoring entire Rust workspace into ./vendor for offline / Iran-resilient builds..."
+  mkdir -p "$ROOT_DIR/.cargo"
+  cargo vendor "$ROOT_DIR/vendor"
+  cp -f "$ROOT_DIR/.cargo/config.toml.vendor-template" "$ROOT_DIR/.cargo/config.toml"
+  ok "Vendored dependencies ready in ./vendor and .cargo/config.toml"
+fi
+
+CARGO_OFFLINE_FLAGS=()
+if (( OFFLINE_BUILD == 1 )); then
+  CARGO_OFFLINE_FLAGS=(--offline --frozen)
+fi
 
 precompress_dir() {
   local dir="$1"
@@ -87,11 +106,15 @@ EMBED_DIR=""
 case "$FRONTEND" in
   dioxus)
     command -v dx >/dev/null 2>&1 || err "Dioxus CLI ('dx') not found. Install once on desktop: cargo install dioxus-cli --version '^0.6' --locked"
-    rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
+    if (( OFFLINE_BUILD == 0 )); then
+      rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
+    fi
     log "Building Dioxus 0.6 Rust WASM frontend (release)..."
     (cd "$ROOT_DIR/frontend-dioxus" && dx build --release --platform web)
 
-    if [[ -d "$ROOT_DIR/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public" ]]; then
+    if [[ -d "$ROOT_DIR/target/dx/oxide-dioxus-frontend/release/web/public" ]]; then
+      EMBED_DIR="$ROOT_DIR/target/dx/oxide-dioxus-frontend/release/web/public"
+    elif [[ -d "$ROOT_DIR/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public" ]]; then
       EMBED_DIR="$ROOT_DIR/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public"
     elif [[ -d "$ROOT_DIR/frontend-dioxus/dist" ]]; then
       EMBED_DIR="$ROOT_DIR/frontend-dioxus/dist"
@@ -99,16 +122,27 @@ case "$FRONTEND" in
       err "Could not locate Dioxus build output."
     fi
 
+    # Bundle static WebP product photography & minimal Service Worker (zero 3D JS bloat)
+    mkdir -p "$EMBED_DIR/assets"
+    if [[ -f "$ROOT_DIR/frontend-dioxus/assets/sw.js" ]]; then
+      cp -f "$ROOT_DIR/frontend-dioxus/assets/sw.js" "$EMBED_DIR/assets/sw.js"
+    fi
+    if [[ -d "$ROOT_DIR/assets" ]]; then
+      find "$ROOT_DIR/assets" -maxdepth 2 -type f -name '*.webp' -exec cp -f {} "$EMBED_DIR/assets/" \;
+    fi
+
     if command -v wasm-opt >/dev/null 2>&1; then
       log "Running wasm-opt -Oz on WASM artifacts..."
       find "$EMBED_DIR" -type f -name '*.wasm' | while IFS= read -r wf; do
         wasm-opt -Oz "$wf" -o "${wf}.opt" && mv "${wf}.opt" "$wf" || true
       done
+    else
+      warn "wasm-opt not found (install binaryen for 20-35% smaller mobile WASM bundles)."
     fi
     precompress_dir "$EMBED_DIR"
     ;;
   react)
-    log "Building optimized React + Three.js frontend (Vite + WebP + Brotli-11)..."
+    log "Building legacy React Parity Oracle frontend (Vite + WebP + Brotli-11)..."
     if command -v bun >/dev/null 2>&1; then
       bun install --frozen-lockfile || bun install
       bun run build
@@ -123,24 +157,26 @@ case "$FRONTEND" in
     ;;
 esac
 
-log "Compiling single self-contained binary 'oxide-os' (opt-level=3, fat LTO, target-cpu=${TARGET_CPU})..."
+log "Compiling single self-contained binary 'oxide-os' from workspace (opt-level=3, fat LTO, target-cpu=${TARGET_CPU})..."
 export OXIDE_EMBED_DIST_DIR="$EMBED_DIR"
 export OXIDE_EMBED_ASSETS="1"
 export RUSTFLAGS="-C target-cpu=${TARGET_CPU} ${RUSTFLAGS:-}"
 
-CARGO_ARGS=(build --release --manifest-path "$ROOT_DIR/backend-rust/Cargo.toml")
-BIN_PATH="$ROOT_DIR/backend-rust/target/release/oxide-os"
+CARGO_ARGS=(build --release -p oxide-actix-backend "${CARGO_OFFLINE_FLAGS[@]}")
+BIN_PATH="$ROOT_DIR/target/release/oxide-os"
 if [[ -n "$TARGET" ]]; then
-  rustup target add "$TARGET" >/dev/null 2>&1 || true
+  if (( OFFLINE_BUILD == 0 )); then
+    rustup target add "$TARGET" >/dev/null 2>&1 || true
+  fi
   CARGO_ARGS+=(--target "$TARGET")
-  BIN_PATH="$ROOT_DIR/backend-rust/target/${TARGET}/release/oxide-os"
+  BIN_PATH="$ROOT_DIR/target/${TARGET}/release/oxide-os"
 fi
 
 cargo "${CARGO_ARGS[@]}"
 
 if (( SKIP_TESTS == 0 )) && [[ -z "$TARGET" ]]; then
-  log "Running Rust backend unit & crypto tests..."
-  cargo test --manifest-path "$ROOT_DIR/backend-rust/Cargo.toml"
+  log "Running Rust workspace unit, money, Jalali, RBAC & crypto tests..."
+  cargo test -p oxide-shared -p oxide-actix-backend "${CARGO_OFFLINE_FLAGS[@]}"
 fi
 
 [[ -x "$BIN_PATH" ]] || err "Compiled binary not found at $BIN_PATH"
@@ -164,14 +200,14 @@ ok "Single-binary release ready!"
 cat <<EOF
 
 ================================================================================
-  Oxide-OS Single-Binary VPS Bundle Ready (${OUT_DIR}/)
+  Oxide-OS Pure Rust Single-Binary VPS Bundle Ready (${OUT_DIR}/)
 ================================================================================
-  Binary   : ${OUT_DIR}/oxide-os (${BIN_SIZE} — includes API + SurrealKV + embedded ${FRONTEND} UI + TLS 1.3)
+  Binary   : ${OUT_DIR}/oxide-os (${BIN_SIZE} — API + SurrealKV + embedded ${FRONTEND} UI + TLS 1.3)
   Config   : ${OUT_DIR}/oxide-os.env
   Daemon   : ${OUT_DIR}/oxide-os.service
   Bundle   : ${OUT_DIR}/oxide-os-vps-bundle.tar.gz (${TAR_SIZE})
 
-  Deploy to your 2 vCore / 1 GB DDR3 VPS (Zero Nginx / Zero Docker / Zero Compiler):
+  Deploy to Staging (192.168.100.121) or Iranian NVMe VPS (Zero Nginx / Zero Docker / Zero Compiler):
     scp ${OUT_DIR}/oxide-os-vps-bundle.tar.gz root@YOUR_VPS_IP:/tmp/
     ssh root@YOUR_VPS_IP 'mkdir -p /tmp/oxide && tar -xzf /tmp/oxide-os-vps-bundle.tar.gz -C /tmp/oxide && sudo bash /tmp/oxide/deploy-vps.sh && rm -rf /tmp/oxide /tmp/oxide-os-vps-bundle.tar.gz'
 ================================================================================

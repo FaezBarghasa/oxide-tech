@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/oxide-shared",
+    "backend-rust",
+    "frontend-dioxus",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "PROPRIETARY"
+publish = false
+
+[workspace.dependencies]
+oxide-shared = { path = "crates/oxide-shared" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Pinned SurrealDB minor version for deterministic embedded SurrealKV storage format & EXPORT/IMPORT drills
+surrealdb = { version = "~2.2.1", features = ["kv-surrealkv", "protocol-ws", "protocol-http"] }
+
+# Production backend profile (Fat LTO + stripped single binary)
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Low-memory server build profile (2 vCore / 1 GB DDR3 safety fallback)
+[profile.release-lowmem]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true
+
+# Size-optimized WebAssembly release profile for Iranian mobile networks (pair with wasm-opt -Oz + Brotli-11)
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.wasm-dev]
+inherits = "dev"
+opt-level = 1
+
+[profile.server-dev]
+inherits = "dev"

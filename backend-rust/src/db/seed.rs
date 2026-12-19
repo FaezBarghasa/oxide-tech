@@ -86,8 +86,19 @@ pub async fn define_full_schema(db: &Surreal<Any>) -> Result<(), surrealdb::Erro
         DEFINE TABLE IF NOT EXISTS comms_threads SCHEMALESS;
         DEFINE TABLE IF NOT EXISTS webauthn_credentials SCHEMALESS;
         DEFINE INDEX IF NOT EXISTS idx_wa_user ON webauthn_credentials FIELDS user_id;
+        DEFINE TABLE IF NOT EXISTS webauthn_challenges SCHEMALESS;
+        DEFINE INDEX IF NOT EXISTS idx_wa_challenge ON webauthn_challenges FIELDS challenge UNIQUE;
+        DEFINE TABLE IF NOT EXISTS schema_migrations SCHEMALESS;
+        DEFINE INDEX IF NOT EXISTS idx_mig_version ON schema_migrations FIELDS version UNIQUE;
         DEFINE TABLE IF NOT EXISTS sms_otps SCHEMALESS;
         DEFINE INDEX IF NOT EXISTS idx_otp_phone ON sms_otps FIELDS phone;
+
+        DEFINE TABLE IF NOT EXISTS quality_strike_proposals SCHEMALESS;
+        DEFINE INDEX IF NOT EXISTS idx_qsp_id ON quality_strike_proposals FIELDS id UNIQUE;
+        DEFINE TABLE IF NOT EXISTS vip_store_credits SCHEMALESS;
+        DEFINE INDEX IF NOT EXISTS idx_vsc_client ON vip_store_credits FIELDS client_name;
+        DEFINE TABLE IF NOT EXISTS hardware_telemetry SCHEMALESS;
+        DEFINE INDEX IF NOT EXISTS idx_hw_node ON hardware_telemetry FIELDS node_id UNIQUE;
         "#,
     )
     .await?;
@@ -105,8 +116,71 @@ async fn is_table_empty(db: &Surreal<Any>, table: &str) -> bool {
     }
 }
 
+/// Loads external domain fixtures from `OXIDE_FIXTURES_DIR` (e.g., `erpnext-configs/fixtures/`).
+/// Enforces zero-hardcode policy in production: strips any password fields from fixture users
+/// so credentials are only ever set via Admin Bootstrap or Scrypt/Argon2id flows.
+async fn try_load_external_fixtures(db: &Surreal<Any>) -> bool {
+    let Ok(dir_str) = std::env::var("OXIDE_FIXTURES_DIR") else {
+        return false;
+    };
+    let dir = std::path::Path::new(dir_str.trim());
+    if !dir.is_dir() {
+        return false;
+    }
+
+    let allowed_tables: &[(&str, &str)] = &[
+        ("kits.json", "kits"),
+        ("stores_parts.json", "stores_parts"),
+        ("crm_accounts.json", "crm_accounts"),
+        ("accounts.json", "accounts"),
+        ("macro_indices.json", "macro_indices"),
+        ("bom_revisions.json", "bom_revisions"),
+        ("bom_items.json", "bom_items"),
+        ("historical_board_costs.json", "historical_board_costs"),
+        ("sops.json", "sops"),
+        ("users.json", "users"),
+    ];
+
+    let mut loaded_any = false;
+    for (file_name, table) in allowed_tables {
+        let path = dir.join(file_name);
+        if !path.is_file() || !is_table_empty(db, table).await {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        let query = format!("CREATE {} CONTENT $rec;", table);
+        for mut rec in items {
+            if *table == "users" {
+                if let Some(obj) = rec.as_object_mut() {
+                    obj.remove("password");
+                    obj.insert("password_hash".to_string(), serde_json::Value::Null);
+                }
+            }
+            let _ = db.query(&query).bind(("rec", rec)).await;
+        }
+        loaded_any = true;
+    }
+    loaded_any
+}
+
 pub async fn seed_enterprise_fixtures(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
     let now = Utc::now().to_rfc3339();
+
+    // If production points OXIDE_FIXTURES_DIR to external JSON fixtures (e.g. erpnext-configs/fixtures),
+    // load them cleanly and skip fallback demo literals when OXIDE_SKIP_DEMO_SEED=1.
+    let loaded_external = try_load_external_fixtures(db).await;
+    if loaded_external
+        || std::env::var("OXIDE_SKIP_DEMO_SEED")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+    {
+        return Ok(());
+    }
 
     // 1. Additional Staff & VIP OEM Accounts (Super Admin has NO hardcoded password!)
     let mut non_admin_check = db

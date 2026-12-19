@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /erp/
+Disallow: /admin/
+Sitemap: https://oxide-tech.com/api/cms/sitemap.xml

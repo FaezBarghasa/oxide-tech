@@ -169,6 +169,12 @@ impl StaticAssetCache {
 
     pub fn serve(&self, req: &HttpRequest) -> HttpResponse {
         let mut path = req.path();
+        // Security invariant: StaticAssetCache must strictly serve immutable frontend assets, never /api/*.
+        if path == "/api" || path.starts_with("/api/") {
+            return HttpResponse::NotFound()
+                .insert_header((header::CACHE_CONTROL, HeaderValue::from_static("no-store, private")))
+                .finish();
+        }
         if path == "/" {
             path = "/index.html";
         }

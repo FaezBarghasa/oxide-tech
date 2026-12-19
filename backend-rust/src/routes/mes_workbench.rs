@@ -382,8 +382,13 @@ pub struct TriageBody {
     pub worker_id: String,
     pub defect_reason: String,
     pub serial_no: Option<String>,
+    pub photo_url: Option<String>,
+    pub lot_id: Option<String>,
 }
 
+/// Logs a post-test fault with optional photo/note into `quality_strike_proposals` (`PENDING_OPS_APPROVAL`).
+/// CRITICAL POLICY: Technician triage NEVER increments worker strike count or deducts pay directly;
+/// Operations leadership (Faez / Monib) must explicitly review and approve before any strike is recorded.
 #[post("/workbench/triage")]
 pub async fn workbench_triage(
     auth: AuthUser,
@@ -393,10 +398,165 @@ pub async fn workbench_triage(
     if let Err(resp) = auth.require_permission("workorders:execute") {
         return resp;
     }
+    if body.worker_id.trim().is_empty() || body.defect_reason.trim().is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "errorFa": "شناسه تکنسین و شرح ایراد الزامی است.",
+            "errorEn": "Worker ID and defect reason are required."
+        }));
+    }
+    let proposal_id = format!(
+        "QSP-{}",
+        &uuid::Uuid::new_v4().simple().to_string()[..8].to_uppercase()
+    );
+    let todo_id = format!(
+        "TD-QSP-{}",
+        &uuid::Uuid::new_v4().simple().to_string()[..6].to_uppercase()
+    );
+    let now = Utc::now().to_rfc3339();
+
+    let tx = state
+        .db
+        .query(
+            "BEGIN TRANSACTION;
+             CREATE quality_strike_proposals CONTENT {
+                 id: $pid, worker_id: $wid, defect_reason: $reason,
+                 serial_no: $sn, lot_id: $lot, photo_url: $photo,
+                 reported_by: $reporter, status: 'PENDING_OPS_APPROVAL',
+                 approved_by: NONE, penalty_irr: 0, created_at: $now
+             };
+             CREATE todos CONTENT {
+                 id: $tid, user_id: 'usr-ops-01',
+                 title: $todo_title,
+                 description: $todo_desc,
+                 source_type: 'QUALITY_TRIAGE', source_ref_id: $pid,
+                 priority: 'HIGH', status: 'TODO', due_date: $now, created_at: $now
+             };
+             COMMIT TRANSACTION;",
+        )
+        .bind(("pid", proposal_id.clone()))
+        .bind(("wid", body.worker_id.trim().to_string()))
+        .bind(("reason", body.defect_reason.trim().to_string()))
+        .bind(("sn", body.serial_no.clone()))
+        .bind(("lot", body.lot_id.clone()))
+        .bind(("photo", body.photo_url.clone()))
+        .bind(("reporter", auth.user.full_name_en.clone()))
+        .bind(("tid", todo_id))
+        .bind((
+            "todo_title",
+            format!("Review QA Fault Proposal {} ({})", proposal_id, body.worker_id.trim()),
+        ))
+        .bind((
+            "todo_desc",
+            format!(
+                "Reported by {}: {} — Requires Faez/Monib approval before updating strikes.",
+                auth.user.full_name_en,
+                body.defect_reason.trim()
+            ),
+        ))
+        .bind(("now", now))
+        .await;
+
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "ثبت گزارش کنترل کیفیت با خطا مواجه شد.",
+            "errorEn": format!("Failed to store quality triage proposal: {}", err)
+        }));
+    }
+
+    state.bump_generation();
+    state
+        .record_audit(
+            &auth.user.full_name_en,
+            &auth.user.role,
+            &format!("ثبت گزارش خطای کیفیت {} (در انتظار تایید عملیات)", proposal_id),
+            &format!(
+                "Logged QA triage proposal {} pending Ops approval ({})",
+                proposal_id,
+                body.defect_reason.trim()
+            ),
+            &body.worker_id,
+            "info",
+            body.serial_no.clone(),
+        )
+        .await;
+
+    HttpResponse::Created().json(json!({
+        "ok": true,
+        "proposalId": proposal_id,
+        "workerId": body.worker_id,
+        "status": "PENDING_OPS_APPROVAL",
+        "strikeIncremented": false,
+        "penaltyIrr": 0,
+    }))
+}
+
+#[get("/workbench/triage/pending")]
+pub async fn list_pending_triage(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+) -> HttpResponse {
+    if let Err(resp) = auth.require_permission("ops:inventory") {
+        return resp;
+    }
+    let Ok(mut res) = state
+        .db
+        .query("SELECT * FROM quality_strike_proposals ORDER BY created_at DESC LIMIT 100;")
+        .await
+    else {
+        return HttpResponse::InternalServerError().finish();
+    };
+    let proposals: Vec<Value> = res.take(0).unwrap_or_default();
+    HttpResponse::Ok().json(json!({ "proposals": proposals }))
+}
+
+/// Operations leadership (Faez / Monib) explicit approval gate for incrementing worker strike count.
+/// Reads `strike_penalty_rate_irr` from `system_settings` (defaults strictly to 0 IRR until labor-law verified).
+#[post("/workbench/triage/{id}/approve")]
+pub async fn approve_workbench_triage(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+    path: web::Path<String>,
+) -> HttpResponse {
+    if let Err(resp) = auth.require_permission("ops:inventory") {
+        return resp;
+    }
+    let proposal_id = path.into_inner();
+    let Ok(mut pres) = state
+        .db
+        .query("SELECT * FROM quality_strike_proposals WHERE id = $pid LIMIT 1;")
+        .bind(("pid", proposal_id.clone()))
+        .await
+    else {
+        return HttpResponse::InternalServerError().finish();
+    };
+    let proposals: Vec<Value> = pres.take(0).unwrap_or_default();
+    let Some(prop) = proposals.first() else {
+        return HttpResponse::NotFound().json(json!({
+            "errorFa": "گزارش خطای کیفیت یافت نشد.",
+            "errorEn": "Quality triage proposal not found."
+        }));
+    };
+    if prop.get("status").and_then(Value::as_str) != Some("PENDING_OPS_APPROVAL") {
+        return HttpResponse::Conflict().json(json!({
+            "errorFa": "این گزارش قبلاً بررسی و نهایی شده است.",
+            "errorEn": "This quality proposal has already been reviewed."
+        }));
+    }
+    let worker_id = prop
+        .get("worker_id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let defect_reason = prop
+        .get("defect_reason")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+
     let Ok(mut res) = state
         .db
         .query("SELECT worker_id, strikes, penalties_irr FROM worker_metrics WHERE worker_id = $wid LIMIT 1;")
-        .bind(("wid", body.worker_id.clone()))
+        .bind(("wid", worker_id.clone()))
         .await
     else {
         return HttpResponse::InternalServerError().finish();
@@ -408,36 +568,97 @@ pub async fn workbench_triage(
         .and_then(Value::as_u64)
         .unwrap_or(0) as u32;
     let next_strike = current_strikes + 1;
-    let penalty_rate = state.get_setting_f64("strike_penalty_rate_irr", 150_000.0) as i64;
+    // Labor-law safe default: 0 IRR unless explicitly set in Admin `system_settings`
+    let penalty_rate = state
+        .get_setting_f64("strike_penalty_rate_irr", 0.0)
+        .max(0.0) as i64;
     let penalty_irr = compute_strike_penalty_irr(next_strike, penalty_rate);
+    let now = Utc::now().to_rfc3339();
 
-    let _ = state
+    let tx = state
         .db
-        .query("UPDATE worker_metrics SET strikes = $st, penalties_irr += $pen WHERE worker_id = $wid;")
+        .query(
+            "BEGIN TRANSACTION;
+             UPDATE quality_strike_proposals SET status = 'APPROVED', approved_by = $actor, approved_at = $now, strike_number = $st, penalty_irr = $pen WHERE id = $pid;
+             UPDATE worker_metrics SET strikes = $st, penalties_irr += $pen WHERE worker_id = $wid;
+             UPDATE todos SET status = 'DONE' WHERE source_type = 'QUALITY_TRIAGE' AND source_ref_id = $pid;
+             COMMIT TRANSACTION;",
+        )
+        .bind(("pid", proposal_id.clone()))
+        .bind(("actor", auth.user.full_name_en.clone()))
+        .bind(("now", now))
         .bind(("st", next_strike as i64))
         .bind(("pen", penalty_irr))
-        .bind(("wid", body.worker_id.clone()))
+        .bind(("wid", worker_id.clone()))
         .await;
+
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "تایید اتمیک اخطار کیفیت با خطا مواجه شد.",
+            "errorEn": format!("Failed to approve strike proposal: {}", err)
+        }));
+    }
 
     state.bump_generation();
     state
         .record_audit(
             &auth.user.full_name_en,
             &auth.user.role,
-            &format!("ثبت خطای کیفیت (اخطار #{}) — جریمه {} ریال", next_strike, penalty_irr),
-            &format!("Quality triage strike #{} — penalty {} IRR ({})", next_strike, penalty_irr, body.defect_reason),
-            &body.worker_id,
+            &format!(
+                "تایید اخطار کیفیت #{} برای {} (جریمه {} ریال)",
+                next_strike, worker_id, penalty_irr
+            ),
+            &format!(
+                "Approved quality strike #{} for {} — penalty {} IRR ({})",
+                next_strike, worker_id, penalty_irr, defect_reason
+            ),
+            &worker_id,
             if penalty_irr > 0 { "warning" } else { "info" },
-            body.serial_no.clone(),
+            Some(proposal_id.clone()),
         )
         .await;
 
     HttpResponse::Ok().json(json!({
         "ok": true,
-        "workerId": body.worker_id,
+        "proposalId": proposal_id,
+        "workerId": worker_id,
         "strikeNumber": next_strike,
         "penaltyIrr": penalty_irr,
+        "status": "APPROVED",
     }))
+}
+
+#[post("/workbench/triage/{id}/reject")]
+pub async fn reject_workbench_triage(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+    path: web::Path<String>,
+) -> HttpResponse {
+    if let Err(resp) = auth.require_permission("ops:inventory") {
+        return resp;
+    }
+    let proposal_id = path.into_inner();
+    let now = Utc::now().to_rfc3339();
+    let tx = state
+        .db
+        .query(
+            "BEGIN TRANSACTION;
+             UPDATE quality_strike_proposals SET status = 'REJECTED', approved_by = $actor, approved_at = $now WHERE id = $pid AND status = 'PENDING_OPS_APPROVAL';
+             UPDATE todos SET status = 'DONE' WHERE source_type = 'QUALITY_TRIAGE' AND source_ref_id = $pid;
+             COMMIT TRANSACTION;",
+        )
+        .bind(("pid", proposal_id.clone()))
+        .bind(("actor", auth.user.full_name_en.clone()))
+        .bind(("now", now))
+        .await;
+    if let Err(err) = tx.and_then(|r| r.check()) {
+        return HttpResponse::InternalServerError().json(json!({
+            "errorFa": "رد گزارش خطای کیفیت با خطا مواجه شد.",
+            "errorEn": format!("Failed to reject strike proposal: {}", err)
+        }));
+    }
+    state.bump_generation();
+    HttpResponse::Ok().json(json!({ "ok": true, "proposalId": proposal_id, "status": "REJECTED" }))
 }
 
 #[get("/workbench/test-jig")]
@@ -594,6 +815,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .service(workshop_timers_sync)
         .service(advance_workorder)
         .service(workbench_triage)
+        .service(list_pending_triage)
+        .service(approve_workbench_triage)
+        .service(reject_workbench_triage)
         .service(list_test_jig_runs)
         .service(create_test_jig_run)
         .service(list_sops)

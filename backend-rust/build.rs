@@ -62,13 +62,12 @@ fn main() {
         .map(|v| v == "0" || v.eq_ignore_ascii_case("false"))
         .unwrap_or(false);
 
+    // Decoupled workspace build: NEVER implicitly read legacy `../dist` during `cargo build`.
+    // `deploy/build-release.sh` sets `OXIDE_EMBED_DIST_DIR` only when assembling a single-binary release.
     let dist_dir = env::var("OXIDE_EMBED_DIST_DIR")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../dist")
-        });
+        .map(PathBuf::from);
 
     let mut f = fs::File::create(&generated).expect("failed to create embedded_assets.rs");
     writeln!(f, "pub struct EmbeddedAsset {{").unwrap();
@@ -81,10 +80,10 @@ fn main() {
     writeln!(f, "    pub gz: Option<&'static [u8]>,").unwrap();
     writeln!(f, "}}\n").unwrap();
 
-    if embed_disabled || !dist_dir.exists() {
+    let Some(dist_dir) = dist_dir.filter(|p| !embed_disabled && p.exists()) else {
         writeln!(f, "pub static EMBEDDED_ASSETS: &[EmbeddedAsset] = &[];").unwrap();
         return;
-    }
+    };
 
     let canon_root = fs::canonicalize(&dist_dir).unwrap_or(dist_dir);
     println!("cargo:rerun-if-changed={}", canon_root.display());

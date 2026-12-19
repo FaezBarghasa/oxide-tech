@@ -8,60 +8,12 @@ use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 use url::Url;
 
-pub const ALL_VALID_PERMISSIONS: &[&str] = &[
-    "users:manage",
-    "users:view",
-    "roles:assign",
-    "audit:view",
-    "pricing:master",
-    "analytics:executive",
-    "ops:inventory",
-    "ops:bom",
-    "ops:rma",
-    "workorders:execute",
-    "finance:manage",
-    "finance:view",
-    "vip:catalog",
-    "vip:orders",
-    "quotes:request",
-];
-
-pub fn role_has_permission(role: &str, permission: &str) -> bool {
-    match role {
-        "super_admin" => true,
-        "operations" => matches!(
-            permission,
-            "audit:view"
-                | "ops:inventory"
-                | "ops:bom"
-                | "ops:rma"
-                | "workorders:execute"
-                | "finance:view"
-        ),
-        "accountant" => matches!(permission, "finance:manage" | "finance:view"),
-        "worker" => permission == "workorders:execute",
-        "vip_client" => matches!(permission, "vip:catalog" | "vip:orders" | "quotes:request"),
-        "visitor" => matches!(permission, "vip:catalog" | "quotes:request"),
-        _ => false,
-    }
-}
-
-pub fn user_has_permission(
-    role: &str,
-    custom_permissions: Option<&[String]>,
-    permission: &str,
-) -> bool {
-    if role == "super_admin" {
-        return true;
-    }
-    if matches!(permission, "users:manage" | "users:view" | "roles:assign") {
-        return false;
-    }
-    if let Some(perms) = custom_permissions {
-        return perms.iter().any(|p| p == permission);
-    }
-    role_has_permission(role, permission)
-}
+pub use oxide_shared::rbac::{
+    role_has_permission, user_has_permission, ALL_VALID_PERMISSIONS,
+};
+pub use oxide_shared::validation::{
+    is_safe_backup_remote_target, is_valid_telegram_chat_id, normalize_username,
+};
 
 /// Compatible with Node.js `crypto.scryptSync(password, saltHex, 64)` (N=16384, r=8, p=1).
 pub fn hash_password(password: &str) -> Result<String, String> {
@@ -116,13 +68,7 @@ pub fn hash_session_token(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-pub fn normalize_username(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        .collect()
-}
+
 
 pub fn mask_secret_preview(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -212,30 +158,7 @@ pub fn is_allowed_external_https_url(raw_url: &str) -> bool {
     true
 }
 
-/// Validates optional rclone/rsync backup remote target strings against shell metacharacters.
-pub fn is_safe_backup_remote_target(target: &str) -> bool {
-    if target.is_empty() {
-        return true;
-    }
-    if target.len() > 256 {
-        return false;
-    }
-    target.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '@' | '/' | '+' | '-')
-    })
-}
 
-pub fn is_valid_telegram_chat_id(chat_id: &str) -> bool {
-    if chat_id.is_empty() {
-        return true;
-    }
-    if chat_id.len() > 64 {
-        return false;
-    }
-    chat_id
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '_' | '-'))
-}
 
 /// Lock-free sharded sliding-window rate limiter backed by DashMap.
 #[derive(Default)]

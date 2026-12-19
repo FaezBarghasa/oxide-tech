@@ -700,6 +700,9 @@ pub async fn sales_sla_run(
     }
     let prepay_days = state.get_setting_f64("prepayment_deadline_days", 5.0) as i64;
     let hold_days = state.get_setting_f64("delivery_grace_hold_days", 10.0) as i64;
+    let report =
+        crate::jobs::sla_worker::run_hourly_maintenance_cycle(&state, &auth.user.full_name_en)
+            .await;
     state
         .record_audit(
             &auth.user.full_name_en,
@@ -715,6 +718,7 @@ pub async fn sales_sla_run(
         "ok": true,
         "prepaymentDeadlineDays": prepay_days,
         "deliveryGraceHoldDays": hold_days,
+        "report": report,
         "sweptAt": Utc::now().to_rfc3339(),
     }))
 }
@@ -722,7 +726,7 @@ pub async fn sales_sla_run(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateRmaBody {
-    pub serial_no: String,
+    pub serial_no: Option<String>,
     pub kit_code: String,
     pub fault_desc: String,
     pub client_name: Option<String>,
@@ -741,7 +745,7 @@ pub async fn create_sales_rma(
         .db
         .query("CREATE rma_repairs CONTENT { id: $id, serial_no: $sn, client_name: $cn, kit_code: $kc, fault_desc: $fd, status: 'RECEIVED', warranty: $w, created_at: $now };")
         .bind(("id", id.clone()))
-        .bind(("sn", body.serial_no.clone()))
+        .bind(("sn", body.serial_no.clone().unwrap_or_default()))
         .bind(("cn", body.client_name.clone().unwrap_or_else(|| auth.user.full_name_fa.clone())))
         .bind(("kc", body.kit_code.clone()))
         .bind(("fd", body.fault_desc.clone()))
