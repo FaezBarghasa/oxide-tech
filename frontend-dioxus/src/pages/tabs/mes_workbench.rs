@@ -1,11 +1,14 @@
-use crate::api::{api_get_json, api_patch_json, api_post_json};
+use crate::api::{api_get_json, api_patch_json, api_post_json, flush_offline_timer_queue};
+use crate::browser_bridge::{enqueue_timer_event, QueuedTimerEvent};
 use crate::models::Lang;
 use crate::pages::tabs::{jarr, jbool, jf64, ji64, jstr};
+use crate::state::AppStore;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 #[component]
 pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
+    let mut store = AppStore::use_store();
     let mut mes_data = use_signal(|| Value::Null);
     let mut wb_data = use_signal(|| Value::Null);
     let mut tt_data = use_signal(|| Value::Null);
@@ -115,33 +118,55 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
         let t = tok_tt_start.clone();
         let op = tt_op.read().clone();
         let lb = tt_label.read().clone();
+        let now_ms = js_sys::Date::now();
+        let evt_id = format!("tt-start-{:.0}", now_ms);
         spawn(async move {
-            let _ = api_post_json(
+            match api_post_json(
                 "/api/timetracker/start",
                 Some(&t),
-                &json!({ "category": "PRODUCTION", "operationCode": op, "label": lb }),
+                &json!({ "clientEventId": evt_id, "category": "PRODUCTION", "operationCode": op, "label": lb }),
                 lang,
             )
-            .await;
-            msg.set(Some(lang.pick("زمان‌سنج کارگاه آغاز شد.", "Workshop timer started.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            .await
+            {
+                Ok(_) => {
+                    store.is_offline.set(false);
+                    msg.set(Some(lang.pick("زمان‌سنج کارگاه آغاز شد.", "Workshop timer started.").into()));
+                    reload_tick.set(*reload_tick.read() + 1);
+                }
+                Err(_) => {
+                    let count = enqueue_timer_event(QueuedTimerEvent {
+                        client_event_id: evt_id,
+                        work_order_id: op,
+                        action: "START".to_string(),
+                        duration_sec: 0,
+                        units_completed: 0,
+                        notes: Some(lb),
+                        queued_at: format!("{:.0}", now_ms),
+                    });
+                    store.is_offline.set(true);
+                    store.pending_offline_count.set(count);
+                    msg.set(Some(lang.pick("حالت آفلاین: رویداد زمان‌سنج با شناسه یکتا در صف ذخیره شد.", "Offline mode: timer start queued with idempotent ID.").into()));
+                }
+            }
         });
     };
 
     let tok_tt_sync = token.clone();
     let on_tt_sync = move |_| {
         let t = tok_tt_sync.clone();
-        let op = tt_op.read().clone();
-        let q = tt_qty.read().parse::<i64>().unwrap_or(10);
         spawn(async move {
-            let _ = api_post_json(
-                "/api/workshop/timers/sync",
-                Some(&t),
-                &json!({ "sessions": [{ "operationCode": op, "durationSec": 600, "completedQty": q }] }),
-                lang,
-            )
-            .await;
-            msg.set(Some(lang.pick("همگام‌سازی آفلاین زمان‌سنج کارگاه انجام شد.", "Offline workshop timer batch synced.").into()));
+            let (synced, remaining) = flush_offline_timer_queue(&t, lang).await;
+            store.pending_offline_count.set(remaining);
+            if remaining == 0 {
+                store.is_offline.set(false);
+            }
+            msg.set(Some(format!(
+                "{} ({} synced, {} pending)",
+                lang.pick("همگام‌سازی صف آفلاین زمان‌سنج کارگاه", "Offline timer queue sync"),
+                synced,
+                remaining
+            )));
             reload_tick.set(*reload_tick.read() + 1);
         });
     };
@@ -214,11 +239,31 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                         onclick: move |_| {
                                             let t = tok_stop.clone();
                                             let eid = stop_id.clone();
-                                            let q = tt_qty.read().parse::<i64>().unwrap_or(10);
+                                            let q = tt_qty.read().parse::<i64>().unwrap_or(10).max(0) as u64;
+                                            let now_ms = js_sys::Date::now();
+                                            let evt_id = format!("tt-stop-{:.0}", now_ms);
                                             spawn(async move {
-                                                let _ = api_post_json("/api/timetracker/stop", Some(&t), &json!({ "entryId": eid, "completedQty": q }), lang).await;
-                                                msg.set(Some(lang.pick("زمان‌سنج متوقف و در گزارش کارکرد ثبت شد.", "Timer stopped and logged.").into()));
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                match api_post_json("/api/timetracker/stop", Some(&t), &json!({ "clientEventId": evt_id, "entryId": eid, "completedQty": q }), lang).await {
+                                                    Ok(_) => {
+                                                        store.is_offline.set(false);
+                                                        msg.set(Some(lang.pick("زمان‌سنج متوقف و در گزارش کارکرد ثبت شد.", "Timer stopped and logged.").into()));
+                                                        reload_tick.set(*reload_tick.read() + 1);
+                                                    }
+                                                    Err(_) => {
+                                                        let count = enqueue_timer_event(QueuedTimerEvent {
+                                                            client_event_id: evt_id,
+                                                            work_order_id: eid,
+                                                            action: "STOP".to_string(),
+                                                            duration_sec: 600,
+                                                            units_completed: q,
+                                                            notes: None,
+                                                            queued_at: format!("{:.0}", now_ms),
+                                                        });
+                                                        store.is_offline.set(true);
+                                                        store.pending_offline_count.set(count);
+                                                        msg.set(Some(lang.pick("توقف زمان‌سنج در صف آفلاین ذخیره شد.", "Timer stop queued offline.").into()));
+                                                    }
+                                                }
                                             });
                                         },
                                         {lang.pick("توقف", "Stop")}

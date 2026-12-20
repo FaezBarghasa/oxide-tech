@@ -11,5 +11,6 @@ pub fn configure_all(cfg: &mut web::ServiceConfig) {
         .configure(crate::routes::pricing_exec::configure)
         .configure(crate::routes::accounting::configure)
         .configure(crate::routes::crm_sales::configure)
-        .configure(crate::routes::logistics_hr_cms::configure);
+        .configure(crate::routes::logistics_hr_cms::configure)
+        .configure(crate::realtime::configure);
 }

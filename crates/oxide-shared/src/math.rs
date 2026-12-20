@@ -238,6 +238,18 @@ pub fn calculate_cash_advance_rollover(
     }
 }
 
+/// Allocates customs/freight landed costs across received units using exact integer math.
+/// Formula: `floor((qty * unit_price_irr + freight_irr) / qty)` via `i128` to prevent overflow.
+pub fn compute_landed_unit_cost_irr(qty: i64, unit_price_irr: i64, freight_irr: i64) -> i64 {
+    if qty <= 0 {
+        return unit_price_irr.max(0);
+    }
+    let total = (qty as i128)
+        .saturating_mul(unit_price_irr.max(0) as i128)
+        .saturating_add(freight_irr.max(0) as i128);
+    (total / (qty as i128)).clamp(0, i64::MAX as i128) as i64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,7 @@
-use crate::api::{api_delete_json, api_get_json, api_patch_json, api_post_json};
+use crate::api::{
+    api_delete_json, api_get_json, api_patch_json, api_post_json, fetch_crc_margin_analysis,
+    mark_sayadi_check_bounced,
+};
 use crate::models::{format_irr, Lang};
 use crate::pages::tabs::{jarr, jf64, ji64, jstr};
 use dioxus::prelude::*;
@@ -147,6 +150,7 @@ pub fn PricingTab(token: String, lang: Lang) -> Element {
 pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
     let mut data = use_signal(|| Value::Null);
     let mut v1_data = use_signal(|| Value::Null);
+    let mut crc_data = use_signal(|| Value::Null);
     let mut reload_tick = use_signal(|| 0u32);
     let mut msg = use_signal(|| Option::<String>::None);
 
@@ -185,6 +189,9 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
             }
             if let Ok(v) = api_get_json("/api/accounting/overview", Some(&t), lang).await {
                 v1_data.set(v);
+            }
+            if let Ok(v) = fetch_crc_margin_analysis(&t, lang).await {
+                crc_data.set(v);
             }
         });
     });
@@ -331,6 +338,13 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("دوره‌های مالی قفل‌شده", "Locked Fiscal Periods")} }
                     div { class: "mono", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{ji64(&summary, \"lockedPeriodsCount\")}" }
+                }
+                div { class: "hairline-cell",
+                    div { class: "meta-line", {lang.pick("حاشیه سود واقعی جایگزینی (CRC)", "CRC Real Replacement Margin")} }
+                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{format_irr(ji64(&crc_data.read(), \"crcRealProfitIrr\"))} IRR" }
+                    div { class: "meta-line", style: "margin-top: 4px; font-size: 0.74rem;",
+                        {format!("Book: {} · Erosion: {}", format_irr(ji64(&crc_data.read(), "historicalProfitIrr")), format_irr(ji64(&crc_data.read(), "inflationErosionIrr")))}
+                    }
                 }
             }
 
@@ -482,19 +496,43 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                             td { "{jstr(c, \"party_name\")}" }
                                             td { class: "mono dir-ltr", "{format_irr(ji64(c, \"amount_irr\"))}" }
                                             td { class: "mono", "{jstr(c, \"status\")}" }
-                                            td {
-                                                button {
-                                                    class: "btn-ghost",
-                                                    style: "padding: 2px 6px; font-size: 0.72rem;",
-                                                    onclick: move |_| {
-                                                        let t = tok_c.clone();
-                                                        let id = cid.clone();
-                                                        spawn(async move {
-                                                            let _ = api_patch_json(&format!("/api/accounting/v2/checks/{}/status", id), Some(&t), &json!({ "status": "CLEARED" }), lang).await;
-                                                            reload_tick.set(*reload_tick.read() + 1);
-                                                        });
-                                                    },
-                                                    "Clear"
+                                            td { style: "display: flex; gap: 6px;",
+                                                {
+                                                    let cid_b = cid.clone();
+                                                    let tok_b = token.clone();
+                                                    rsx! {
+                                                        button {
+                                                            class: "btn-ghost",
+                                                            style: "padding: 2px 6px; font-size: 0.72rem;",
+                                                            onclick: move |_| {
+                                                                let t = tok_c.clone();
+                                                                let id = cid.clone();
+                                                                spawn(async move {
+                                                                    let _ = api_patch_json(&format!("/api/accounting/v2/checks/{}/status", id), Some(&t), &json!({ "status": "CLEARED" }), lang).await;
+                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                });
+                                                            },
+                                                            {lang.pick("پاس شد", "Clear")}
+                                                        }
+                                                        button {
+                                                            class: "btn-ghost",
+                                                            style: "padding: 2px 6px; font-size: 0.72rem; color: var(--crimson);",
+                                                            onclick: move |_| {
+                                                                let t = tok_b.clone();
+                                                                let id = cid_b.clone();
+                                                                spawn(async move {
+                                                                    match mark_sayadi_check_bounced(&t, &id, "Insufficient funds / برگشتی بانکی", lang).await {
+                                                                        Ok(_) => {
+                                                                            msg.set(Some(lang.pick("چک برگشت خورد و سند معکوس حسابداری (DR 1100 / CR 1110) ثبت شد.", "Sayadi check bounced with atomic GL reversal.").into()));
+                                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                                        }
+                                                                        Err(e) => msg.set(Some(e)),
+                                                                    }
+                                                                });
+                                                            },
+                                                            {lang.pick("برگشتی (GL)", "Bounce")}
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

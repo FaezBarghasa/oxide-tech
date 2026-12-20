@@ -1,4 +1,4 @@
-use crate::api::{api_post_json, logout_user};
+use crate::api::{api_post_json, flush_offline_timer_queue, logout_user};
 use crate::models::Lang;
 use serde_json::json;
 use crate::pages::tabs::{
@@ -208,6 +208,42 @@ pub fn WorkspacePage() -> Element {
                 }
 
                 main { class: "ws-main",
+                    if *store.is_offline.read() || *store.pending_offline_count.read() > 0 {
+                        {
+                            let tok_sync = token.clone();
+                            let pending_n = *store.pending_offline_count.read();
+                            let offline_now = *store.is_offline.read();
+                            rsx! {
+                                div { style: "padding: 8px 16px; border-bottom: 1px solid var(--hairline); background: rgba(217,119,6,0.12); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;",
+                                    span { class: "mono state-copper", style: "font-size: 0.78rem;",
+                                        if offline_now {
+                                            {format!("{} · {} queued", lang.pick("حالت آفلاین کارگاه فعال است", "Offline Workshop Mode Active"), pending_n)}
+                                        } else {
+                                            {format!("{} ({})", lang.pick("رویدادهای آفلاین آماده همگام‌سازی", "Pending offline events ready to sync"), pending_n)}
+                                        }
+                                    }
+                                    if pending_n > 0 {
+                                        button {
+                                            class: "btn-primary",
+                                            style: "padding: 4px 10px; font-size: 0.74rem; min-height: 32px;",
+                                            onclick: move |_| {
+                                                let t = tok_sync.clone();
+                                                let l = *store.lang.read();
+                                                spawn(async move {
+                                                    let (_synced, rem) = flush_offline_timer_queue(&t, l).await;
+                                                    store.pending_offline_count.set(rem);
+                                                    if rem == 0 {
+                                                        store.is_offline.set(false);
+                                                    }
+                                                });
+                                            },
+                                            {lang.pick("همگام‌سازی فوری", "Sync Now")}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     div { class: "ws-content",
                         match current_tab {
                             WorkspaceTab::ExecutiveBi => rsx! { ExecutiveBiTab { token: token.clone(), lang } },

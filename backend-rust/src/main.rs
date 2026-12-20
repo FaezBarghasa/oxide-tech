@@ -1,7 +1,9 @@
 mod config;
 mod db;
 mod jobs;
+mod kernel;
 mod math;
+mod realtime;
 mod routes;
 mod security;
 mod services;
@@ -112,6 +114,27 @@ async fn main() -> std::io::Result<()> {
             },
             low_mem
         );
+    }
+
+    let cli_args: Vec<String> = std::env::args().collect();
+    if cli_args.get(1).map(String::as_str) == Some("seed") {
+        let mut fixtures_path: Option<String> = None;
+        for pair in cli_args.windows(2) {
+            if pair[0] == "--fixtures" && !pair[1].trim().is_empty() {
+                fixtures_path = Some(pair[1].trim().to_string());
+            }
+        }
+        if let Some(dir) = fixtures_path {
+            std::env::set_var("OXIDE_FIXTURES_DIR", &dir);
+            info!("CLI seed mode: loading external JSON fixtures from {}", dir);
+        } else {
+            info!("CLI seed mode: running migrations + idempotent fixture check");
+        }
+        let _state = AppState::init(cfg)
+            .await
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        info!("Oxide-OS CLI seed completed cleanly.");
+        return Ok(());
     }
 
     let state = AppState::init(cfg)

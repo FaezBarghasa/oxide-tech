@@ -317,3 +317,155 @@ pub async fn submit_public_inquiry(
     )
     .await
 }
+
+// --- Pure-Rust Parity Feature Helpers (3-Strike Gate, Paid RMA, Bounced Check, CRC, Telemetry, Copilot, Offline Sync) ---
+
+pub async fn fetch_pending_strikes(token: &str, lang: Lang) -> Result<Value, String> {
+    api_get_json("/api/workbench/triage/pending", Some(token), lang).await
+}
+
+pub async fn approve_strike_proposal(
+    token: &str,
+    proposal_id: &str,
+    note: &str,
+    lang: Lang,
+) -> Result<Value, String> {
+    api_post_json(
+        &format!("/api/workbench/triage/{}/approve", proposal_id),
+        Some(token),
+        &json!({ "note": note }),
+        lang,
+    )
+    .await
+}
+
+pub async fn reject_strike_proposal(
+    token: &str,
+    proposal_id: &str,
+    note: &str,
+    lang: Lang,
+) -> Result<Value, String> {
+    api_post_json(
+        &format!("/api/workbench/triage/{}/reject", proposal_id),
+        Some(token),
+        &json!({ "note": note }),
+        lang,
+    )
+    .await
+}
+
+pub async fn complete_paid_rma(
+    token: &str,
+    rma_id: &str,
+    labor_hours: f64,
+    labor_rate_irr: i64,
+    parts: Value,
+    lang: Lang,
+) -> Result<Value, String> {
+    api_post_json(
+        &format!("/api/ops/rma/{}/complete", rma_id),
+        Some(token),
+        &json!({
+            "laborHours": labor_hours,
+            "laborRateIrr": labor_rate_irr,
+            "parts": parts,
+        }),
+        lang,
+    )
+    .await
+}
+
+pub async fn fetch_crc_margin_analysis(token: &str, lang: Lang) -> Result<Value, String> {
+    api_get_json("/api/accounting/v2/crc-margin-analysis", Some(token), lang).await
+}
+
+pub async fn mark_sayadi_check_bounced(
+    token: &str,
+    check_id: &str,
+    reason: &str,
+    lang: Lang,
+) -> Result<Value, String> {
+    api_patch_json(
+        &format!("/api/accounting/v2/checks/{}/status", check_id),
+        Some(token),
+        &json!({ "status": "BOUNCED", "reason": reason }),
+        lang,
+    )
+    .await
+}
+
+pub async fn fetch_hardware_telemetry(token: &str, lang: Lang) -> Result<Value, String> {
+    api_get_json("/api/hardware/telemetry", Some(token), lang).await
+}
+
+pub async fn ask_readonly_copilot(
+    token: &str,
+    prompt: &str,
+    lang: Lang,
+) -> Result<Value, String> {
+    api_post_json(
+        "/api/copilot/query",
+        Some(token),
+        &json!({ "prompt": prompt, "lang": lang.code() }),
+        lang,
+    )
+    .await
+}
+
+pub async fn fetch_webauthn_auth_options(lang: Lang) -> Result<Value, String> {
+    api_post_json("/api/webauthn/authenticate/options", None, &json!({}), lang).await
+}
+
+pub async fn verify_webauthn_assertion(
+    credential_id: &str,
+    client_data_json: &str,
+    authenticator_data: &str,
+    signature: &str,
+    lang: Lang,
+) -> Result<StoredSession, String> {
+    let sess: StoredSession = api_json_body(
+        "POST",
+        "/api/webauthn/authenticate/verify",
+        None,
+        &json!({
+            "credentialId": credential_id,
+            "clientDataJson": client_data_json,
+            "authenticatorData": authenticator_data,
+            "signature": signature,
+        }),
+        lang,
+    )
+    .await?;
+    save_stored_session(&sess);
+    Ok(sess)
+}
+
+/// Flushes idempotent offline workshop timer events (`client_event_id`) to the Rust API upon reconnect.
+pub async fn flush_offline_timer_queue(token: &str, lang: Lang) -> (usize, usize) {
+    let pending = crate::browser_bridge::load_timer_queue();
+    if pending.is_empty() {
+        return (0, 0);
+    }
+    let mut synced_ids: Vec<String> = Vec::new();
+    for evt in &pending {
+        let endpoint = if evt.action == "START" {
+            "/api/timetracker/start"
+        } else {
+            "/api/timetracker/stop"
+        };
+        let payload = json!({
+            "clientEventId": evt.client_event_id,
+            "workOrderId": evt.work_order_id,
+            "durationSec": evt.duration_sec,
+            "unitsCompleted": evt.units_completed,
+            "notes": evt.notes,
+        });
+        if api_post_json(endpoint, Some(token), &payload, lang).await.is_ok() {
+            synced_ids.push(evt.client_event_id.clone());
+        }
+    }
+    let synced_count = synced_ids.len();
+    let remaining = crate::browser_bridge::remove_synced_timer_events(&synced_ids);
+    (synced_count, remaining)
+}
+

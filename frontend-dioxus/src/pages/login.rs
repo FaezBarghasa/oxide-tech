@@ -1,12 +1,12 @@
 use crate::api::{
-    api_post_json, claim_bootstrap_admin, fetch_bootstrap_status, login_user, login_visitor_demo,
-    register_user, send_sms_otp, verify_sms_otp,
+    claim_bootstrap_admin, fetch_bootstrap_status, login_user, login_visitor_demo, register_user,
+    send_sms_otp, verify_sms_otp,
 };
 use crate::models::{BootstrapStatus, Lang};
 use crate::state::AppStore;
 use crate::Route;
 use dioxus::prelude::*;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 #[component]
 pub fn LoginPage() -> Element {
@@ -119,14 +119,13 @@ pub fn LoginPage() -> Element {
     };
 
     let on_passkey_login = move |_| {
-        let ident = identifier.read().trim().to_string();
         let current_lang = *store.lang.read();
-        if ident.is_empty() {
+        if !crate::browser_bridge::is_webauthn_available() {
             error_msg.set(Some(
                 current_lang
                     .pick(
-                        "ابتدا نام کاربری یا موبایل را وارد کنید، سپس ورود بیومتریک را بزنید.",
-                        "Enter your username or mobile first, then tap Biometric Passkey.",
+                        "مرورگر یا دستگاه شما از ورود بیومتریک (WebAuthn) پشتیبانی نمی‌کند.",
+                        "WebAuthn biometric passkeys are not supported in this browser.",
                     )
                     .to_string(),
             ));
@@ -135,40 +134,39 @@ pub fn LoginPage() -> Element {
         loading.set(true);
         error_msg.set(None);
         spawn(async move {
-            match api_post_json(
-                "/api/webauthn/authenticate/options",
-                None,
-                &json!({ "identifier": ident }),
-                current_lang,
-            )
-            .await
-            {
+            match crate::api::fetch_webauthn_auth_options(current_lang).await {
                 Ok(opts) => {
                     let chal = opts.get("challenge").and_then(Value::as_str).unwrap_or("");
-                    let cred_id = opts
-                        .get("allowCredentials")
-                        .and_then(Value::as_array)
-                        .and_then(|a| a.first())
-                        .and_then(|c| c.get("id"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    match api_post_json(
-                        "/api/webauthn/authenticate/verify",
-                        None,
-                        &json!({ "identifier": ident, "credentialId": cred_id, "challenge": chal }),
-                        current_lang,
-                    )
-                    .await
-                    {
-                        Ok(val) => {
-                            if let Ok(sess) = serde_json::from_value(val) {
-                                crate::api::save_stored_session(&sess);
-                                store.session.set(Some(sess));
-                                loading.set(false);
-                                nav.push(Route::Workspace {});
-                            } else {
-                                info_msg.set(Some(current_lang.pick("چالش بیومتریک آماده است.", "Biometric challenge ready.").into()));
-                                loading.set(false);
+                    let rp_id = opts.get("rpId").and_then(Value::as_str).unwrap_or("");
+                    if chal.is_empty() || rp_id.is_empty() {
+                        error_msg.set(Some(
+                            current_lang
+                                .pick("چالش امنیتی WebAuthn نامعتبر است.", "Invalid WebAuthn challenge from server.")
+                                .to_string(),
+                        ));
+                        loading.set(false);
+                        return;
+                    }
+                    match crate::browser_bridge::request_webauthn_assertion(chal, rp_id).await {
+                        Ok(assertion) => {
+                            match crate::api::verify_webauthn_assertion(
+                                &assertion.credential_id,
+                                &assertion.client_data_json,
+                                &assertion.authenticator_data,
+                                &assertion.signature,
+                                current_lang,
+                            )
+                            .await
+                            {
+                                Ok(sess) => {
+                                    store.session.set(Some(sess));
+                                    loading.set(false);
+                                    nav.push(Route::Workspace {});
+                                }
+                                Err(e) => {
+                                    error_msg.set(Some(e));
+                                    loading.set(false);
+                                }
                             }
                         }
                         Err(e) => {

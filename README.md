@@ -1,50 +1,32 @@
-# oxide-tech
+# Oxide-OS — 100% Pure Rust Industrial Factory ERP, MES & VIP OEM Platform
 
-High-performance web portal and telemetry dashboard for **Oxide Industrial** embedded systems. Built with modern, premium aesthetics (glassmorphism, vibrant industrial accent colors, micro-animations) to showcase and monitor mission-critical hardware deployments.
+Sovereign manufacturing, inventory, dynamic pricing, Iranian double-entry accounting (`Rial(i64)` / `i128`), and VIP OEM portal engineered for **Oxide-Tech** (`oxide-tech.com`, `erp.oxide-tech.com`, `eshop.oxide-tech.com`).
 
-## 🛠️ Technology Stack
-- **Frontend Core:** React 19 (TypeScript)
-- **Build Tool:** Vite 6
-- **Styling:** Tailwind CSS v4 & custom variables (with dark mode and scanline/PCB overlays)
-- **Data Visualization:** Recharts
-- **Animations:** Motion (Framer Motion) & CSS keyframes
-- **Production Server:** Express.js (ES Module format)
+## Pure-Rust Cargo Workspace (`Track C`)
 
-## 📡 Key Features
-- **Critical Status Dashboard:** Real-time thermal and voltage warnings with Lucide indicators. Telemetry updates dynamically, and alerts link directly to the inventory items.
-- **Interactive Inventory Grid & Pinout Tooltips:** View hardware module descriptions, compatible equipment, and custom hover tooltips showing pinout names and types (comm/power/io).
-- **Vite-integrated Hologram Viewer:** Interactive 3D component projections corresponding to the selected hardware model.
-- **Floating Search & Filter:** Sticky query bar filtering inventory models in real-time by category, spec, or name (fully localization-aware).
-- **Telemetry Charts:** Recharts Line Charts displaying real-time power consumption levels per hardware unit.
-- **Multi-language Support:** Complete English (LTR) and Persian (RTL) localization handling.
+| Workspace Member | Role |
+| :--- | :--- |
+| **`crates/oxide-shared/`** | Single source of truth for exact integer `Rial(i64)` / `RialSum(i128)` money math, Jalali calendar & holidays, RBAC permissions, bilingual FA/EN `i18n`, manufacturing/pricing formulas, validation, and shared API DTOs. |
+| **`backend-rust/`** | High-concurrency Actix-Web 4 + exact-pinned SurrealDB (`=2.2.1`) server, transactional versioned migrations (`migrations/000..00N`), role-scoped SSE realtime hub, hourly SLA worker, and immutable static asset cache. |
+| **`frontend-dioxus/`** | Mobile-first Persian RTL Dioxus WASM PWA with bundled WebP product photography, offline IndexedDB/LocalStorage stopwatch queue (`client_event_id` idempotency), and WebAuthn biometric passkey login. |
 
-## 🚀 Getting Started
+> **Parity Oracle Policy:** Legacy TypeScript/React directories (`src/`, `server/`, `packages/`) remain strictly frozen as a read-only Parity Oracle for golden test vectors until 7 consecutive green live days on production VPS, after which they are retired cleanly per `docs/RUNBOOK.md`.
 
-### Prerequisites
-- Node.js (v18+ recommended)
-- `pnpm` package manager
+## Quick Start (Pop!\_OS Staging / CI)
 
-### 1. Install Dependencies
 ```bash
-pnpm install
+# 1. Verify Rust formatting, lints, 500 golden math vectors & security tests
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --all-targets
+
+# 2. Vendor crates once for offline / Iran-outage-proof builds
+./deploy/build-release.sh --vendor
+
+# 3. Build optimized offline release tarball (Rust binary + wasm-opt -Oz + Brotli-11)
+./deploy/build-release.sh --offline
 ```
 
-### 2. Development Mode
-Run the local hot-reloading development server:
-```bash
-pnpm dev
-```
-The application will be accessible at [http://localhost:3000](http://localhost:3000).
+## Production Operations & Runbook
 
-### 3. Build for Production
-Compile the TypeScript and package the assets into the `dist/` directory:
-```bash
-pnpm build
-```
-
-### 4. Run the Production Server
-Start the Express server to serve the compiled client-side assets:
-```bash
-pnpm start
-```
-The server will bind to `0.0.0.0` and listen on port `3000` (or `process.env.PORT` if set).
+See **[`docs/RUNBOOK.md`](docs/RUNBOOK.md)** for the canonical 5-command guide covering off-VPS builds, atomic `deploy/deploy.sh` symlink releases with automatic rollback, nightly encrypted backups & clean restore verification drills (`deploy/backup.sh --verify-restore`), bounced Sayadi check reversals, and post-cutover cleanup.

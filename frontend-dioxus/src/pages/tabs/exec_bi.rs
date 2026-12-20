@@ -1,4 +1,7 @@
-use crate::api::{api_get_json, api_patch_json, api_post_json};
+use crate::api::{
+    api_get_json, api_patch_json, api_post_json, ask_readonly_copilot, fetch_crc_margin_analysis,
+    fetch_hardware_telemetry,
+};
 use crate::models::{format_irr, Lang};
 use crate::pages::tabs::{jarr, jf64, ji64, jstr};
 use dioxus::prelude::*;
@@ -11,6 +14,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
     let mut pred_data = use_signal(|| Value::Null);
     let mut snap_data = use_signal(|| Value::Null);
     let mut iot_data = use_signal(|| Value::Null);
+    let mut crc_data = use_signal(|| Value::Null);
     let mut copilot_q = use_signal(String::new);
     let mut copilot_ans = use_signal(|| Option::<String>::None);
     let mut status_msg = use_signal(|| Option::<String>::None);
@@ -36,8 +40,11 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
             if let Ok(v) = api_get_json("/api/copilot/snapshot", Some(&t), lang).await {
                 snap_data.set(v);
             }
-            if let Ok(v) = api_get_json("/api/iot/telemetry", Some(&t), lang).await {
+            if let Ok(v) = fetch_hardware_telemetry(&t, lang).await {
                 iot_data.set(v);
+            }
+            if let Ok(v) = fetch_crc_margin_analysis(&t, lang).await {
+                crc_data.set(v);
             }
         });
     });
@@ -51,12 +58,14 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
         }
         let t = tok_ask.clone();
         spawn(async move {
-            match api_post_json("/api/copilot/ask", Some(&t), &json!({ "query": q }), lang).await {
+            match ask_readonly_copilot(&t, &q, lang).await {
                 Ok(v) => {
                     let ans = if lang.is_rtl() {
-                        jstr(&v, "answerFa").to_string()
+                        let fa = jstr(&v, "answerFa");
+                        if fa.is_empty() { jstr(&v, "answer").to_string() } else { fa.to_string() }
                     } else {
-                        jstr(&v, "answerEn").to_string()
+                        let en = jstr(&v, "answerEn");
+                        if en.is_empty() { jstr(&v, "answer").to_string() } else { en.to_string() }
                     };
                     copilot_ans.set(Some(ans));
                 }
@@ -94,9 +103,20 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
     let scrap = jarr(&root, "scrapMetrics");
     let workers = jarr(&root, "workerMetrics");
     let pred_items = jarr(&pred_data.read(), "stockoutForecasts");
-    let iot_nodes = jarr(&iot_data.read(), "telemetry");
+    let iot_nodes = {
+        let s = jarr(&iot_data.read(), "samples");
+        if s.is_empty() { jarr(&iot_data.read(), "telemetry") } else { s }
+    };
     let bi_margin = jf64(&bi_data.read(), "grossMarginPct");
     let snap_summary = jstr(&snap_data.read(), "status").to_string();
+    let crc_root = crc_data.read();
+    let hist_profit = ji64(&crc_root, "historicalProfitIrr").max(0);
+    let crc_profit = ji64(&crc_root, "crcRealProfitIrr").max(0);
+    let erosion_irr = ji64(&crc_root, "inflationErosionIrr").max(0);
+    let svg_max = hist_profit.max(crc_profit).max(erosion_irr).max(1);
+    let bar_hist_w = ((hist_profit as i128 * 240) / svg_max as i128).clamp(8, 240);
+    let bar_crc_w = ((crc_profit as i128 * 240) / svg_max as i128).clamp(8, 240);
+    let bar_erosion_w = ((erosion_irr as i128 * 240) / svg_max as i128).clamp(8, 240);
 
     rsx! {
         div { style: "display: flex; flex-direction: column; gap: 20px;",
@@ -154,8 +174,27 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                     }
                     div { style: "display: flex; gap: 8px; flex-wrap: wrap;",
                         button { class: "btn-primary", r#type: "submit", {lang.pick("ذخیره قیمت کیت", "Update Kit Price")} }
-                        a { href: "/api/executive/telemetry/stream", target: "_blank", class: "btn-ghost", style: "font-size: 0.78rem;", {lang.pick("جریان SSE تله‌متری", "Live Telemetry SSE")} }
+                        a { href: "/api/realtime/stream", target: "_blank", class: "btn-ghost", style: "font-size: 0.78rem;", {lang.pick("جریان زنده SSE", "Live Realtime SSE")} }
                     }
+                }
+            }
+
+            // Pure-Rust Inline SVG Chart: Historical Book Profit vs. CRC Real Margin
+            div { class: "panel", style: "padding: 18px; display: flex; flex-direction: column; gap: 10px;",
+                h3 { style: "font-size: 1rem;", {lang.pick("نمودار مقایسه سود دفتری و سود واقعی جایگزینی (CRC — نمودار SVG راست)", "Historical Book Profit vs. CRC Real Replacement Margin (Pure-Rust SVG)")} }
+                svg {
+                    view_box: "0 0 420 112",
+                    style: "width: 100%; max-width: 560px; height: auto;",
+                    rect { x: "0", y: "0", width: "420", height: "112", rx: "8", fill: "rgba(255,255,255,0.02)", stroke: "rgba(148,163,184,0.2)" }
+                    text { x: "14", y: "28", fill: "#cbd5e1", font_size: "11", "Book Profit" }
+                    rect { x: "110", y: "16", width: "{bar_hist_w}", height: "16", rx: "3", fill: "#10b981" }
+                    text { x: "14", y: "60", fill: "#cbd5e1", font_size: "11", "CRC Real" }
+                    rect { x: "110", y: "48", width: "{bar_crc_w}", height: "16", rx: "3", fill: "#d97706" }
+                    text { x: "14", y: "92", fill: "#cbd5e1", font_size: "11", "Erosion" }
+                    rect { x: "110", y: "80", width: "{bar_erosion_w}", height: "16", rx: "3", fill: "#ef4444" }
+                }
+                div { class: "meta-line mono dir-ltr",
+                    {format!("Book: {} IRR | CRC Real: {} IRR | Inflation Erosion: {} IRR", format_irr(hist_profit), format_irr(crc_profit), format_irr(erosion_irr))}
                 }
             }
 

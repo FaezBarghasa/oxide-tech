@@ -50,6 +50,9 @@ fn App() -> Element {
 
     rsx! {
         document::Stylesheet { href: OXIDE_CSS }
+        document::Link { rel: "manifest", href: "/assets/manifest.webmanifest" }
+        document::Link { rel: "icon", href: "/assets/icon.svg" }
+        document::Link { rel: "apple-touch-icon", href: "/assets/apple-touch-icon.png" }
         Router::<Route> {}
     }
 }

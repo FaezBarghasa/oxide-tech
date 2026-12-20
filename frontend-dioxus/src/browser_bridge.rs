@@ -121,3 +121,146 @@ pub fn remove_synced_timer_events(synced_ids: &[String]) -> usize {
 pub fn clear_timer_queue() {
     LocalStorage::delete(TIMER_QUEUE_KEY);
 }
+
+#[derive(Debug, Clone)]
+pub struct BrowserWebAuthnAssertion {
+    pub credential_id: String,
+    pub client_data_json: String,
+    pub authenticator_data: String,
+    pub signature: String,
+}
+
+fn encode_base64url(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity((bytes.len() * 4).div_ceil(3));
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b0 = bytes[i];
+        let b1 = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
+        let b2 = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if i + 1 < bytes.len() {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        }
+        if i + 2 < bytes.len() {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        }
+        i += 3;
+    }
+    out
+}
+
+fn decode_base64url(input: &str) -> Option<Vec<u8>> {
+    let mut vals = Vec::with_capacity(input.len());
+    for ch in input.bytes() {
+        let v = match ch {
+            b'A'..=b'Z' => ch - b'A',
+            b'a'..=b'z' => ch - b'a' + 26,
+            b'0'..=b'9' => ch - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            b'=' => continue,
+            _ => return None,
+        };
+        vals.push(v);
+    }
+    let mut out = Vec::with_capacity((vals.len() * 3) / 4);
+    let mut i = 0usize;
+    while i + 1 < vals.len() {
+        let a = vals[i];
+        let b = vals[i + 1];
+        out.push((a << 2) | (b >> 4));
+        if i + 2 < vals.len() {
+            let c = vals[i + 2];
+            out.push((b << 4) | (c >> 2));
+            if i + 3 < vals.len() {
+                let d = vals[i + 3];
+                out.push((c << 6) | d);
+            }
+        }
+        i += 4;
+    }
+    Some(out)
+}
+
+fn js_buffer_to_base64url(val: &wasm_bindgen::JsValue) -> Option<String> {
+    if val.is_null() || val.is_undefined() {
+        return None;
+    }
+    let u8_arr = js_sys::Uint8Array::new(val);
+    let mut bytes = vec![0u8; u8_arr.length() as usize];
+    u8_arr.copy_to(&mut bytes);
+    Some(encode_base64url(&bytes))
+}
+
+/// Invokes the browser's real WebAuthn (`navigator.credentials.get`) authenticator with a server-issued challenge.
+/// Never fabricates unsigned tokens when biometrics are unavailable.
+pub async fn request_webauthn_assertion(
+    challenge_b64url: &str,
+    rp_id: &str,
+) -> Result<BrowserWebAuthnAssertion, String> {
+    if !is_webauthn_available() {
+        return Err("WebAuthn is not supported in this browser or context.".to_string());
+    }
+    let challenge_bytes = decode_base64url(challenge_b64url)
+        .ok_or_else(|| "Invalid WebAuthn challenge encoding.".to_string())?;
+    let challenge_u8 = js_sys::Uint8Array::from(challenge_bytes.as_slice());
+
+    let public_key = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&public_key, &"challenge".into(), &challenge_u8.into());
+    let _ = js_sys::Reflect::set(&public_key, &"rpId".into(), &rp_id.into());
+    let _ = js_sys::Reflect::set(&public_key, &"timeout".into(), &60000u32.into());
+    let _ = js_sys::Reflect::set(
+        &public_key,
+        &"userVerification".into(),
+        &"required".into(),
+    );
+
+    let options = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&options, &"publicKey".into(), &public_key.into());
+
+    let window = web_sys::window().ok_or_else(|| "Window unavailable.".to_string())?;
+    let creds = window
+        .navigator()
+        .credentials()
+        .map_err(|_| "CredentialsContainer unavailable.".to_string())?;
+    let get_fn = js_sys::Reflect::get(&creds, &"get".into())
+        .map_err(|_| "navigator.credentials.get missing.".to_string())?;
+    let func = js_sys::Function::from(get_fn);
+    let promise_val = func
+        .call1(&creds, &options.into())
+        .map_err(|_| "Failed to start WebAuthn prompt.".to_string())?;
+    let promise = js_sys::Promise::from(promise_val);
+    let cred = wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map_err(|_| "Biometric authentication cancelled or rejected.".to_string())?;
+
+    let credential_id = js_sys::Reflect::get(&cred, &"id".into())
+        .ok()
+        .and_then(|v| v.as_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Missing credential ID in assertion.".to_string())?;
+    let response = js_sys::Reflect::get(&cred, &"response".into())
+        .map_err(|_| "Missing WebAuthn assertion response.".to_string())?;
+
+    let client_data_json = js_sys::Reflect::get(&response, &"clientDataJSON".into())
+        .ok()
+        .and_then(|v| js_buffer_to_base64url(&v))
+        .ok_or_else(|| "Missing clientDataJSON.".to_string())?;
+    let authenticator_data = js_sys::Reflect::get(&response, &"authenticatorData".into())
+        .ok()
+        .and_then(|v| js_buffer_to_base64url(&v))
+        .ok_or_else(|| "Missing authenticatorData.".to_string())?;
+    let signature = js_sys::Reflect::get(&response, &"signature".into())
+        .ok()
+        .and_then(|v| js_buffer_to_base64url(&v))
+        .ok_or_else(|| "Missing WebAuthn signature.".to_string())?;
+
+    Ok(BrowserWebAuthnAssertion {
+        credential_id,
+        client_data_json,
+        authenticator_data,
+        signature,
+    })
+}

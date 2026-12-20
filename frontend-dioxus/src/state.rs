@@ -8,15 +8,24 @@ pub struct AppStore {
     pub session: Signal<Option<StoredSession>>,
     pub active_product_idx: Signal<usize>,
     pub preview_role: Signal<Option<String>>,
+    pub pending_offline_count: Signal<usize>,
+    pub is_offline: Signal<bool>,
 }
 
 impl AppStore {
     pub fn provide() -> Self {
+        let initial_queued = crate::browser_bridge::load_timer_queue().len()
+            + crate::browser_bridge::load_offline_queue().len();
+        let initial_offline = web_sys::window()
+            .map(|w| !w.navigator().on_line())
+            .unwrap_or(false);
         let store = Self {
             lang: use_signal(|| Lang::Fa),
             session: use_signal(load_stored_session),
             active_product_idx: use_signal(|| 0usize),
             preview_role: use_signal(|| Option::<String>::None),
+            pending_offline_count: use_signal(move || initial_queued),
+            is_offline: use_signal(move || initial_offline),
         };
         use_context_provider(|| store);
         store

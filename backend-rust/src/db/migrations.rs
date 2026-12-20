@@ -10,11 +10,18 @@ struct Migration {
     surql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: "001_hardening_and_sla",
-    description: "Schema migrations ledger, WebAuthn single-use challenges, 3-strike approval gate, VIP store credits, and hardware telemetry",
-    surql: include_str!("../../migrations/001_hardening_and_sla.surql"),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: "000_init_schema",
+        description: "Baseline Oxide-OS ERP, MES, WMS, CRM, Accounting v2, and Auth schema tables & unique indexes",
+        surql: include_str!("../../migrations/000_init_schema.surql"),
+    },
+    Migration {
+        version: "001_hardening_and_sla",
+        description: "Schema migrations ledger, WebAuthn single-use challenges, 3-strike approval gate, VIP store credits, and hardware telemetry",
+        surql: include_str!("../../migrations/001_hardening_and_sla.surql"),
+    },
+];
 
 /// Runs all unapplied versioned SurrealQL migrations transactionally on startup.
 pub async fn run_pending_migrations(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {

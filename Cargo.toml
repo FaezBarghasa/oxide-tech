@@ -16,8 +16,8 @@ publish = false
 oxide-shared = { path = "crates/oxide-shared" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# Pinned SurrealDB minor version for deterministic embedded SurrealKV storage format & EXPORT/IMPORT drills
-surrealdb = { version = "~2.2.1", features = ["kv-surrealkv", "protocol-ws", "protocol-http"] }
+# Exact pinned SurrealDB version (zero wildcards) for deterministic SurrealKV storage & EXPORT/IMPORT drills
+surrealdb = { version = "=2.2.1", features = ["kv-surrealkv", "protocol-ws", "protocol-http"] }
 
 # Production backend profile (Fat LTO + stripped single binary)
 [profile.release]

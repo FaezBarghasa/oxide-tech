@@ -240,6 +240,28 @@ pub fn IndexPage() -> Element {
                             }
                         }
                     }
+                    div { class: "hairline-grid", style: "margin-top: 24px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));",
+                        for (src, alt_fa, alt_en) in [
+                            ("/assets/pics/laminar-hood-flow.webp", "کنترلر هود لامینار جریان آرام", "Laminar Flow Hood Controller"),
+                            ("/assets/pics/laboratory-autoclaves.webp", "کنترلر اتوکلاو آزمایشگاهی", "Laboratory Autoclave Controller"),
+                            ("/assets/pics/incubator_with_cooler.webp", "کنترلر انکوباتور یخچال‌دار", "Cooled Incubator Controller"),
+                            ("/assets/pics/laboratory-incubator-oven.webp", "کنترلر آون و انکوباتور صنعتی", "Industrial Oven & Incubator"),
+                            ("/assets/pics/centrifuge-rotator.webp", "کنترلر سانتریفیوژ و روتاتور", "Centrifuge & Rotator Drive"),
+                            ("/assets/pics/Thermocouple+Sensing+Temperature+Controller.webp", "سنسور ترموکوپل و کنترلر دما", "Thermocouple Temperature Controller"),
+                        ] {
+                            figure { class: "hairline-cell", style: "margin: 0; display: flex; flex-direction: column; gap: 10px;",
+                                img {
+                                    src: "{src}",
+                                    alt: "{lang.pick(alt_fa, alt_en)}",
+                                    loading: "lazy",
+                                    style: "width: 100%; height: 150px; object-fit: cover; border-radius: 6px; border: 1px solid var(--hairline);",
+                                }
+                                figcaption { style: "font-size: 0.82rem; color: var(--ink-secondary);",
+                                    {lang.pick(alt_fa, alt_en)}
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
