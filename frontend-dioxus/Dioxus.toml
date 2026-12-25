@@ -17,5 +17,5 @@ style = ["/assets/oxide.css"]
 [web.resource.dev]
 style = []
 
-[web.proxy]
+[[web.proxy]]
 backend = "http://127.0.0.1:8080/api"
