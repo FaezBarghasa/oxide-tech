@@ -8,13 +8,14 @@ publish = false
 [features]
 default = []
 web = ["dioxus/web"]
-server = ["dioxus/server", "dep:oxide-services", "dep:oxide-db"]
+server = ["dioxus/server", "dep:oxide-services", "dep:oxide-db", "dep:tokio"]
 
 [dependencies]
 oxide-core = { workspace = true }
 oxide-calculators = { workspace = true }
 oxide-services = { workspace = true, optional = true }
 oxide-db = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["router", "fullstack"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
