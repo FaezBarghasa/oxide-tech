@@ -1,10 +1,6 @@
 [workspace]
-resolver = "2"
-members = [
-    "crates/oxide-shared",
-    "backend-rust",
-    "frontend-dioxus",
-]
+resolver = "3"
+members = ["crates/oxide-shared", "backend-rust", "frontend-dioxus"]
 
 [workspace.package]
 version = "1.0.0"
@@ -17,7 +13,11 @@ oxide-shared = { path = "crates/oxide-shared" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # Exact pinned SurrealDB version (zero wildcards) for deterministic SurrealKV storage & EXPORT/IMPORT drills
-surrealdb = { version = "=2.2.1", features = ["kv-surrealkv", "protocol-ws", "protocol-http"] }
+surrealdb = { version = "4.1.5", features = [
+    "kv-surrealkv",
+    "protocol-ws",
+    "protocol-http",
+] }
 
 # Production backend profile (Fat LTO + stripped single binary)
 [profile.release]

@@ -7,9 +7,9 @@ publish = false
 
 [dependencies]
 oxide-shared = { workspace = true }
-dioxus = { version = "0.6", features = ["web", "router"] }
-gloo-net = { version = "0.6", features = ["http", "json"] }
-gloo-storage = "0.3"
+dioxus = { version = "0.7", features = ["web", "router"] }
+gloo-net = { version = "0.8", features = ["http", "json"] }
+gloo-storage = "0.4"
 js-sys = "0.3"
 serde = { workspace = true }
 serde_json = { workspace = true }
