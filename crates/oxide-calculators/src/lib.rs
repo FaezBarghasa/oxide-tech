@@ -158,7 +158,7 @@ pub fn evaluate_asymmetric_purchase(
         }
     } else if b > r {
         AsymmetricPurchaseEvaluation {
-            rule: "OVER_REF_BOARD_CASCADE".to_string(),
+            rule: "EXPENSIVE_BUY_CASCADE_UP".to_string(),
             procurement_margin_irr: 0,
             new_reference_price_irr: b,
             should_cascade_up: true,

@@ -34,6 +34,8 @@ fn parse_epoch(ts: &str) -> i64 {
         .unwrap_or(0)
 }
 
+const USER_SELECT_COLS: &str = "type::string(id) AS id, username, full_name_fa, full_name_en, email, role, department_fa, department_en, employee_code, phone, phone_verified, phone_verified_by, custom_permissions, password_hash, status, created_at, last_login_at";
+
 pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStatus> {
     let mut res = ctx
         .db
@@ -41,7 +43,9 @@ pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStat
         .query("SELECT password_hash FROM users WHERE role = 'super_admin' LIMIT 1;")
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
+    let rows: Vec<serde_json::Value> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let has_hash = rows
         .first()
         .and_then(|r| r.get("password_hash"))
@@ -64,12 +68,6 @@ pub async fn claim_super_admin(
             "Super Admin password must be at least 8 characters.".into(),
         ));
     }
-    let status = bootstrap_status(ctx).await?;
-    if !status.admin_claim_required {
-        return Err(ServiceError::Conflict(
-            "Super Admin account is already claimed.".into(),
-        ));
-    }
     let hashed = tokio::task::spawn_blocking(move || hash_password(&password))
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
@@ -80,21 +78,29 @@ pub async fn claim_super_admin(
         .map(normalize_username)
         .filter(|u| u.len() >= 3);
 
-    if let Some(u) = next_username {
+    let mut res = if let Some(u) = next_username {
         ctx.db
             .inner
-            .query("UPDATE users SET password_hash = $ph, username = $u WHERE role = 'super_admin';")
+            .query("UPDATE users SET password_hash = $ph, username = $u WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
             .bind(("ph", hashed))
             .bind(("u", u))
             .await
-            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+            .map_err(|e| ServiceError::Internal(e.to_string()))?
     } else {
         ctx.db
             .inner
-            .query("UPDATE users SET password_hash = $ph WHERE role = 'super_admin';")
+            .query("UPDATE users SET password_hash = $ph WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
             .bind(("ph", hashed))
             .await
-            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+            .map_err(|e| ServiceError::Internal(e.to_string()))?
+    };
+    let updated: Vec<serde_json::Value> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    if updated.is_empty() {
+        return Err(ServiceError::Conflict(
+            "Super Admin account is already claimed.".into(),
+        ));
     }
     ctx.record_audit(
         "Super Admin",
@@ -126,14 +132,19 @@ pub async fn login(
             "Username/email and password are required.".into(),
         ));
     }
+    let query = format!(
+        "SELECT {USER_SELECT_COLS} FROM users WHERE string::lowercase(username) = $ident OR string::lowercase(email) = $ident LIMIT 1;"
+    );
     let mut res = ctx
         .db
         .inner
-        .query("SELECT * FROM users WHERE string::lowercase(username) = $ident OR string::lowercase(email) = $ident LIMIT 1;")
+        .query(query)
         .bind(("ident", ident))
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let users: Vec<UserRecord> = res.take(0).unwrap_or_default();
+    let users: Vec<UserRecord> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let user = users
         .into_iter()
         .next()
@@ -160,17 +171,20 @@ pub async fn verify_session(ctx: &OxideContext, token: &str) -> ServiceResult<Ar
             return Ok(Arc::clone(&hit.user));
         }
     }
+    let query = format!(
+        "SELECT token_hash, user_id, expires_at, created_at FROM sessions WHERE token_hash = $th LIMIT 1;
+         SELECT {USER_SELECT_COLS} FROM users WHERE type::string(id) IN (SELECT VALUE user_id FROM sessions WHERE token_hash = $th LIMIT 1) LIMIT 1;"
+    );
     let mut res = ctx
         .db
         .inner
-        .query(
-            "SELECT * FROM sessions WHERE token_hash = $th LIMIT 1;
-             SELECT * FROM users WHERE id IN (SELECT VALUE user_id FROM sessions WHERE token_hash = $th LIMIT 1) LIMIT 1;",
-        )
+        .query(query)
         .bind(("th", token_hash.clone()))
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let sessions: Vec<SessionRecord> = res.take(0).unwrap_or_default();
+    let sessions: Vec<SessionRecord> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let sess = sessions
         .into_iter()
         .next()
@@ -179,11 +193,16 @@ pub async fn verify_session(ctx: &OxideContext, token: &str) -> ServiceResult<Ar
     if expires_epoch < now_epoch {
         return Err(ServiceError::Unauthorized("Session expired.".into()));
     }
-    let users: Vec<UserRecord> = res.take(1).unwrap_or_default();
+    let users: Vec<UserRecord> = res
+        .take(1)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let user = users
         .into_iter()
         .next()
         .ok_or_else(|| ServiceError::Unauthorized("User not found.".into()))?;
+    if user.status != "active" {
+        return Err(ServiceError::Forbidden("Account is inactive.".into()));
+    }
     let arc_user = Arc::new(user);
     ctx.auth_cache.insert(
         token_hash,
