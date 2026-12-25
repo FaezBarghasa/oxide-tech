@@ -299,10 +299,12 @@ pub async fn webauthn_auth_verify(
         .realip_remote_addr()
         .unwrap_or("unknown")
         .to_string();
-    if let Err(retry_after) = state
-        .rate_limiter
-        .check_and_record(&format!("webauthn:{}", ip_key), 15, 60)
-    {
+    let (allowed, retry_after) = state.rate_limiter.check(
+        &format!("webauthn:{}", ip_key),
+        15,
+        StdDuration::from_secs(60),
+    );
+    if !allowed {
         return HttpResponse::TooManyRequests()
             .insert_header(("Retry-After", retry_after.to_string()))
             .json(json!({

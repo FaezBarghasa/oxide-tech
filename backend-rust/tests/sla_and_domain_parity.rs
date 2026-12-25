@@ -13,8 +13,8 @@ fn is_iranian_holiday(date: NaiveDate) -> bool {
     }
     let j = gregorian_to_jalali(GregorianDate {
         year: date.format("%Y").to_string().parse::<i32>().unwrap_or(2026),
-        month: date.format("%m").to_string().parse::<u32>().unwrap_or(1),
-        day: date.format("%d").to_string().parse::<u32>().unwrap_or(1),
+        month: date.format("%m").to_string().parse::<u8>().unwrap_or(1),
+        day: date.format("%d").to_string().parse::<u8>().unwrap_or(1),
     });
     j.month == 1 && (1..=4).contains(&j.day)
 }
@@ -151,7 +151,7 @@ fn freight_landed_cost_exact_integer_allocation_and_bom_scrap_inflation() {
     // Hybrid MTS/MTO MRP scrap inflation (1%..5%) + pack-aligned ordering
     let gross = compute_gross_component_qty(100, 2, 3.0);
     assert_eq!(gross, 206);
-    let net = compute_net_shortage(gross, 50, 0, 0);
+    let net = compute_net_shortage(gross, 50, 0);
     assert_eq!(net, 156);
     let rec_order = compute_pack_aligned_order_qty(net, 100, 100);
     assert_eq!(rec_order, 200);

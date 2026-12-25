@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
+use subtle::ConstantTimeEq;
 
 #[get("/auth/bootstrap-status")]
 pub async fn bootstrap_status(req: HttpRequest, state: web::Data<Arc<AppState>>) -> HttpResponse {
@@ -498,12 +499,14 @@ pub async fn sms_send(
     let msg_en = format!("Your Oxide-OS verification code: {}", code_str);
     let dispatch = dispatch_omnichannel_alert(&state, "SMS", &phone, &msg_fa, &msg_en, "SMS_OTP").await;
 
+    let expose_dev_code =
+        dispatch.sandbox_mode && !state.config.is_production && cfg!(debug_assertions);
     HttpResponse::Ok().json(json!({
         "ok": true,
         "delivered": dispatch.delivered,
         "sandboxMode": dispatch.sandbox_mode,
         "message": dispatch.provider_message,
-        "devCode": if dispatch.sandbox_mode { Some(code_str) } else { None::<String> }
+        "devCode": if expose_dev_code { Some(code_str) } else { None::<String> }
     }))
 }
 
@@ -515,9 +518,26 @@ pub struct SmsVerifyBody {
 
 #[post("/auth/sms/verify")]
 pub async fn sms_verify(
+    req: HttpRequest,
     state: web::Data<Arc<AppState>>,
     body: web::Json<SmsVerifyBody>,
 ) -> HttpResponse {
+    let ip = req
+        .connection_info()
+        .realip_remote_addr()
+        .unwrap_or("unknown")
+        .to_string();
+    let (allowed, retry) = state
+        .rate_limiter
+        .check(&format!("sms_verify:{}", ip), 10, std::time::Duration::from_secs(300));
+    if !allowed {
+        return HttpResponse::TooManyRequests()
+            .insert_header(("Retry-After", retry.to_string()))
+            .json(json!({
+                "errorFa": "تعداد تلاش‌های تایید کد بیش از حد مجاز است.",
+                "errorEn": "Too many OTP verification attempts."
+            }));
+    }
     let phone = body.phone.trim().to_string();
     let code_hash = hash_session_token(body.code.trim());
     let Ok(mut res) = state
@@ -537,7 +557,8 @@ pub async fn sms_verify(
     };
     let stored = row.get("code_hash").and_then(|v| v.as_str()).unwrap_or("");
     let exp = row.get("expires_at").and_then(|v| v.as_str()).unwrap_or("");
-    if stored != code_hash || parse_rfc3339_epoch(exp) < Utc::now().timestamp() {
+    let hash_matches = bool::from(stored.as_bytes().ct_eq(code_hash.as_bytes()));
+    if !hash_matches || parse_rfc3339_epoch(exp) < Utc::now().timestamp() {
         return HttpResponse::Unauthorized().json(json!({
             "errorFa": "کد تایید اشتباه یا منقضی است.",
             "errorEn": "Invalid or expired OTP code."
@@ -604,6 +625,21 @@ pub async fn update_profile(
                 "errorFa": "رمز جدید باید حداقل ۸ کاراکتر باشد.",
                 "errorEn": "New password must be at least 8 characters."
             }));
+        }
+        let current_pw = body.current_password.clone().unwrap_or_default();
+        let stored_hash = auth.user.password_hash.clone();
+        if stored_hash.is_some() {
+            let valid = tokio::task::spawn_blocking(move || {
+                verify_password(&current_pw, stored_hash.as_deref())
+            })
+            .await
+            .unwrap_or(false);
+            if !valid {
+                return HttpResponse::Unauthorized().json(json!({
+                    "errorFa": "رمز عبور فعلی اشتباه است.",
+                    "errorEn": "Current password is required and must match."
+                }));
+            }
         }
         let pw_clone = next_pw.clone();
         let Ok(Ok(hashed)) = tokio::task::spawn_blocking(move || hash_password(&pw_clone)).await
