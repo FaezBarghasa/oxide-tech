@@ -208,11 +208,11 @@ fn Home() -> Element {
     let mut angle = use_signal(|| "front");
 
     let devices = [
-        ShowcaseDevice { code: "01", title_fa: "هود لامینار جریان خطی ISO-5", badge: "HEPA H14 · 0.45 m/s · RTIC v2", short_fa: "01 هود لامینار", img: IMG_ENCLOSURE },
-        ShowcaseDevice { code: "02", title_fa: "میکسر روتاتور آزمایشگاهی", badge: "BLDC Closed-Loop · CAN-FD", short_fa: "02 میکسر روتاتور", img: IMG_OSCILLOSCOPE },
-        ShowcaseDevice { code: "03", title_fa: "کنترلر صنعتی Oxide PLC-400", badge: "STM32H743 · 480MHz · no_std", short_fa: "03 کنترلر PLC", img: IMG_SILICON },
-        ShowcaseDevice { code: "04", title_fa: "درایو قدرت اینورتر ۱۵ کیلووات", badge: "1200V IGBT · Isolated Sense", short_fa: "04 درایو VFD", img: IMG_EXEC_BANNER },
-        ShowcaseDevice { code: "05", title_fa: "انکوباتور یخچال‌دار دقیق", badge: "PT100 · ±0.1°C PID · Watchdog", short_fa: "05 انکوباتور", img: IMG_VIP_BANNER },
+        ShowcaseDevice { code: "01", title_fa: "محفظه صنعتی لبه (Edge Enclosure)", badge: "IP65 · Anodized Aluminum", short_fa: "01 محفظه لبه", img: IMG_ENCLOSURE },
+        ShowcaseDevice { code: "02", title_fa: "تست اسیلوسکوپ و کالیبراسیون", badge: "500MHz · Lab QA", short_fa: "02 اسیلوسکوپ", img: IMG_OSCILLOSCOPE },
+        ShowcaseDevice { code: "03", title_fa: "معماری سیلیکون و برد ۴ لایه", badge: "STM32H743 · ENIG", short_fa: "03 معماری برد", img: IMG_SILICON },
+        ShowcaseDevice { code: "04", title_fa: "مرکز فرماندهی و تله‌متری", badge: "Real-Time Telemetry", short_fa: "04 تله‌متری", img: IMG_EXEC_BANNER },
+        ShowcaseDevice { code: "05", title_fa: "بنر تولید انبوه OEM", badge: "Series Production", short_fa: "05 تولید OEM", img: IMG_VIP_BANNER },
     ];
     let active = &devices[*device_idx.read() % devices.len()];
     let zoom = 1.0 + (*exploded.read() as f32) * 0.004;
@@ -230,23 +230,29 @@ fn Home() -> Element {
                 div {
                     div { class: "ox-eyebrow",
                         span { class: "ox-eyebrow-line" }
-                        span { "سیستم‌های نهفته صنعتی · RTIC v2 · Rust no_std" }
+                        span { if is_fa { "سیستم‌های نهفته صنعتی · RTIC v2 · Rust no_std" } else { "Industrial Embedded Systems · RTIC v2 · Rust no_std" } }
                     }
                     h1 {
-                        "نسل جدید سیستم‌های نهفته و صنعتی؛"
-                        span { class: "ox-hero-accent", "از پردازش لبه‌ای (Edge) تا هوش مصنوعی مستقل" }
+                        if is_fa { "نسل جدید سیستم‌های نهفته و صنعتی؛" } else { "Next-Generation Embedded & Industrial Systems;" }
+                        span { class: "ox-hero-accent",
+                            if is_fa { "از پردازش لبه‌ای (Edge) تا هوش مصنوعی مستقل" } else { "From Edge Compute to Sovereign AI" }
+                        }
                     }
                     div { class: "ox-hero-ticker",
-                        strong { "زبان Rust (no_std)" }
+                        strong { if is_fa { "زبان Rust (no_std)" } else { "Rust (no_std)" } }
                         span { "—" }
                         span { "{active.code} / 05" }
                     }
                     p { class: "ox-hero-lead",
-                        "ترکیب ۲۳ سال تجربه در طراحی سخت‌افزار با ایمنی و کارایی زبان Rust. ما سیستم‌هایی می‌سازیم که هوشمند، فوق‌العاده سریع و برای کارکرد دائمی در حساس‌ترین محیط‌های صنعتی و آزمایشگاهی طراحی شده‌اند."
+                        if is_fa {
+                            "ترکیب ۲۳ سال تجربه در طراحی سخت‌افزار با ایمنی و کارایی زبان Rust. ما سیستم‌هایی می‌سازیم که هوشمند، فوق‌العاده سریع و برای کارکرد دائمی در حساس‌ترین محیط‌های صنعتی و آزمایشگاهی طراحی شده‌اند."
+                        } else {
+                            "Combining 23+ years of industrial hardware design with Rust safety and determinism. Built for continuous operation in mission-critical factory and laboratory environments."
+                        }
                     }
                     div { class: "ox-hero-ctas",
-                        a { href: "#inventory", class: "ox-btn", "مشاهده راهکارهای فنی ←" }
-                        Link { to: Route::VipPortal {}, class: "ox-btn ox-btn-ghost", "پرتال مشتریان OEM" }
+                        a { href: "#inventory", class: "ox-btn", if is_fa { "مشاهده راهکارهای فنی ←" } else { "Explore Hardware →" } }
+                        Link { to: Route::VipPortal {}, class: "ox-btn ox-btn-ghost", if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
                     }
                 }
 
@@ -285,9 +291,9 @@ fn Home() -> Element {
                     }
                     div { class: "ox-showcase-controls",
                         div { style: "display:flex;align-items:center;gap:8px;",
-                            label { r#for: "explode-range", "انفجاری" }
+                            label { r#for: "zoom-range", if is_fa { "بزرگ‌نمایی" } else { "Zoom" } }
                             input {
-                                id: "explode-range", r#type: "range", min: "0", max: "40",
+                                id: "zoom-range", r#type: "range", min: "0", max: "40",
                                 value: "{exploded}",
                                 oninput: move |e| {
                                     if let Ok(v) = e.value().parse::<i32>() { exploded.set(v); }
@@ -295,9 +301,9 @@ fn Home() -> Element {
                             }
                         }
                         div { style: "display:flex;gap:6px;",
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("front"), "جلو" }
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("top"), "بالا" }
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("cad"), "CAD" }
+                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("front"), if is_fa { "مرکز" } else { "Center" } }
+                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("top"), if is_fa { "چپ" } else { "Left" } }
+                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("cad"), if is_fa { "راست" } else { "Right" } }
                         }
                     }
                     div { class: "ox-showcase-tabs",
@@ -314,10 +320,10 @@ fn Home() -> Element {
             }
 
             div { class: "ox-kpi-strip",
-                div { class: "ox-kpi", div { class: "ox-kpi-val", style: "color:var(--accent-bright);", "23+" } div { class: "ox-kpi-lbl", "سال طراحی برد و EMI/EMC صنعتی" } }
-                div { class: "ox-kpi", div { class: "ox-kpi-val", style: "color:var(--success);", "0 B" } div { class: "ox-kpi-lbl", "مصرف هیپ در فریمورک no_std" } }
-                div { class: "ox-kpi", div { class: "ox-kpi-val", "1500V" } div { class: "ox-kpi-lbl", "ایزولاسیون گالوانیک باس صنعتی" } }
-                div { class: "ox-kpi", div { class: "ox-kpi-val", style: "color:var(--accent-bright);", "100%" } div { class: "ox-kpi-lbl", "ذخیره‌سازی مستقل SurrealKV" } }
+                div { class: "ox-kpi", div { class: "ox-kpi-val", dir: "ltr", style: "color:var(--accent-bright);display:inline-block;", "23+" } div { class: "ox-kpi-lbl", if is_fa { "سال طراحی برد و EMI/EMC صنعتی" } else { "Years PCB & EMI/EMC Design" } } }
+                div { class: "ox-kpi", div { class: "ox-kpi-val", dir: "ltr", style: "color:var(--success);display:inline-block;", "0 B" } div { class: "ox-kpi-lbl", if is_fa { "مصرف هیپ در فریمورک no_std" } else { "Heap Allocation in no_std Firmware" } } }
+                div { class: "ox-kpi", div { class: "ox-kpi-val", dir: "ltr", style: "display:inline-block;", "1500V" } div { class: "ox-kpi-lbl", if is_fa { "ایزولاسیون گالوانیک باس صنعتی" } else { "Industrial Bus Galvanic Isolation" } } }
+                div { class: "ox-kpi", div { class: "ox-kpi-val", dir: "ltr", style: "color:var(--accent-bright);display:inline-block;", "100%" } div { class: "ox-kpi-lbl", if is_fa { "ذخیره‌سازی مستقل SurrealKV" } else { "Local-First SurrealKV Storage" } } }
             }
 
             section { id: "manifesto", class: "ox-section",
@@ -465,13 +471,21 @@ fn Login() -> Element {
 
                 div { style: "max-width:460px;width:100%;margin:40px auto;",
                     h1 { style: "font-size:1.75rem;margin:0 0 8px;",
-                        if claim_required { "راه‌اندازی اولیه مدیر کل" } else { "ورود به سامانه" }
+                        if claim_required {
+                            if is_fa { "راه‌اندازی اولیه مدیر کل" } else { "Initial Super Admin Setup" }
+                        } else if is_fa {
+                            "ورود به سامانه"
+                        } else {
+                            "Sign in to Oxide-OS"
+                        }
                     }
                     p { style: "color:var(--text-muted);font-size:0.9rem;margin:0 0 24px;",
                         if claim_required {
-                            "نام کاربری و رمز عبور مدیر کل را تنظیم کنید. پس از ثبت این بخش قفل می‌شود."
-                        } else {
+                            if is_fa { "نام کاربری و رمز عبور مدیر کل را تنظیم کنید. پس از ثبت این بخش قفل می‌شود." } else { "Configure the initial Super Admin username and password. This screen locks once claimed." }
+                        } else if is_fa {
                             "ورود مستقیم با نام کاربری و رمز عبور — بدون نیاز به پیامک."
+                        } else {
+                            "Direct username and password login — no paid SMS OTP required."
                         }
                     }
 
@@ -623,9 +637,14 @@ fn Executive() -> Element {
     let content = match token {
         None => rsx! { AuthRequiredCard { title: "داشبورد مدیریت کل" } },
         Some(tok) => {
+            let tok_aud = tok.clone();
             let summary = use_server_future(move || {
                 let t = tok.clone();
                 async move { get_executive_summary_action(t).await }
+            })?;
+            let logs = use_server_future(move || {
+                let t = tok_aud.clone();
+                async move { list_audit_logs_action(t).await }
             })?;
             rsx! {
                 div { class: "ox-banner",
@@ -651,6 +670,31 @@ fn Executive() -> Element {
                     Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا: {e}" } },
                     None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
                 }
+                div { class: "ox-card", style: "margin-top:20px;",
+                    h2 { style: "font-size:1.1rem;margin:0 0 12px;", "گزارش ممیزی اخیر (Audit Log)" }
+                    match &*logs.read() {
+                        Some(Ok(rows)) if rows.is_empty() => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", "هنوز رویدادی ثبت نشده است." } },
+                        Some(Ok(rows)) => rsx! {
+                            div { class: "ox-table-wrap",
+                                table { class: "ox-table",
+                                    thead { tr { th { "عامل" } th { "نقش" } th { "رویداد" } th { "هدف" } } }
+                                    tbody {
+                                        for a in rows {
+                                            tr {
+                                                td { "{a.actor_name}" }
+                                                td { class: "ox-mono", style: "font-size:0.8rem;", "{a.actor_role}" }
+                                                td { "{a.action_fa}" }
+                                                td { class: "ox-mono", style: "font-size:0.8rem;", "{a.target}" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        Some(Err(e)) => rsx! { p { style: "color:var(--danger);margin:0;font-size:0.86rem;", "خطا: {e}" } },
+                        None => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", "در حال بارگذاری..." } },
+                    }
+                }
             }
         }
     };
@@ -663,6 +707,7 @@ fn Ops() -> Element {
     let state = use_context::<AppState>();
     let token = state.session.read().as_ref().map(|s| s.token.clone());
 
+    let mut query = use_signal(String::new);
     let content = match token {
         None => rsx! { AuthRequiredCard { title: "عملیات، انبار و تولید" } },
         Some(tok) => {
@@ -670,23 +715,41 @@ fn Ops() -> Element {
                 let t = tok.clone();
                 async move { list_parts_action(t).await }
             })?;
+            let q = query.read().trim().to_ascii_lowercase();
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", "عملیات، انبار و تولید" }
-                p { style: "margin:0 0 20px;color:var(--text-muted);", "موجودی زنده قطعات انبار مرکزی." }
+                p { style: "margin:0 0 16px;color:var(--text-muted);", "موجودی زنده قطعات انبار مرکزی." }
+                div { class: "ox-field", style: "max-width:340px;margin-bottom:16px;",
+                    label { r#for: "ops-search", class: "ox-label", "جستجوی کد قطعه، نام یا تأمین‌کننده" }
+                    input {
+                        id: "ops-search", class: "ox-input", r#type: "search",
+                        placeholder: "STM32, CAP, ...",
+                        value: "{query}",
+                        oninput: move |e| query.set(e.value()),
+                    }
+                }
                 match &*parts.read() {
-                    Some(Ok(rows)) => rsx! {
-                        div { class: "ox-table-wrap",
-                            table { class: "ox-table",
-                                thead { tr { th { "کد قطعه" } th { "نام" } th { "موجودی" } th { "رزرو" } th { "قفسه" } th { "تأمین‌کننده" } } }
-                                tbody {
-                                    for p in rows {
-                                        tr {
-                                            td { class: "ox-mono", style: "color:var(--accent-bright);", "{p.part_code}" }
-                                            td { "{p.name_fa}" }
-                                            td { class: "ox-mono", "{p.stock_qty}" }
-                                            td { class: "ox-mono", "{p.reserved_qty}" }
-                                            td { class: "ox-mono", "{p.bin_location}" }
-                                            td { "{p.supplier}" }
+                    Some(Ok(rows)) => {
+                        let filtered: Vec<_> = rows.iter().filter(|p| {
+                            q.is_empty()
+                                || p.part_code.to_ascii_lowercase().contains(&q)
+                                || p.name_fa.to_ascii_lowercase().contains(&q)
+                                || p.supplier.to_ascii_lowercase().contains(&q)
+                        }).collect();
+                        rsx! {
+                            div { class: "ox-table-wrap",
+                                table { class: "ox-table",
+                                    thead { tr { th { "کد قطعه" } th { "نام" } th { "موجودی" } th { "رزرو" } th { "قفسه" } th { "تأمین‌کننده" } } }
+                                    tbody {
+                                        for p in filtered {
+                                            tr {
+                                                td { class: "ox-mono", style: "color:var(--accent-bright);", "{p.part_code}" }
+                                                td { "{p.name_fa}" }
+                                                td { class: "ox-mono", "{p.stock_qty}" }
+                                                td { class: "ox-mono", "{p.reserved_qty}" }
+                                                td { class: "ox-mono", "{p.bin_location}" }
+                                                td { "{p.supplier}" }
+                                            }
                                         }
                                     }
                                 }

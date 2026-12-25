@@ -34,5 +34,6 @@ web-sys = { version = "0.3", features = [
     "IdbOpenDbRequest",
     "Navigator",
     "ServiceWorkerContainer",
+    "Storage",
     "Window",
 ] }
