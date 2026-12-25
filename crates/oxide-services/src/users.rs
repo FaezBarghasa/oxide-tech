@@ -50,7 +50,7 @@ pub async fn list_users(ctx: &OxideContext, actor: &UserRecord) -> ServiceResult
     let mut res = ctx
         .db
         .inner
-        .query("SELECT type::string(id) AS id, username, full_name_fa, full_name_en, email, role, department_fa, department_en, employee_code, phone, phone_verified, phone_verified_by, custom_permissions, password_hash, status, created_at, last_login_at FROM users ORDER BY created_at DESC;")
+        .query("SELECT type::string(id) AS id, username, full_name_fa, full_name_en, email, role, department_fa, department_en, employee_code, (IF phone IS NULL THEN NONE ELSE phone END) AS phone, phone_verified, (IF phone_verified_by IS NULL THEN NONE ELSE phone_verified_by END) AS phone_verified_by, (IF custom_permissions IS NULL THEN NONE ELSE custom_permissions END) AS custom_permissions, (IF password_hash IS NULL THEN NONE ELSE password_hash END) AS password_hash, status, created_at, (IF last_login_at IS NULL THEN NONE ELSE last_login_at END) AS last_login_at FROM users ORDER BY created_at DESC;")
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))

@@ -263,7 +263,7 @@ mod tests {
         assert!(!cheaper.should_cascade_up);
 
         let expensive = evaluate_asymmetric_purchase(20, 1_000_000, 1_350_000);
-        assert_eq!(expensive.rule, "OVER_REF_BOARD_CASCADE");
+        assert_eq!(expensive.rule, "EXPENSIVE_BUY_CASCADE_UP");
         assert_eq!(expensive.new_reference_price_irr, 1_350_000);
         assert!(expensive.should_cascade_up);
 
