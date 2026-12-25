@@ -31,8 +31,9 @@ mod theme;
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
 use server_fns::{
-    claim_admin_action, get_bootstrap_status, get_executive_summary_action, list_kits_action,
-    list_parts_action, list_workorders_action, login_action, logout_action, SessionInfo,
+    claim_admin_action, get_bootstrap_status, get_executive_summary_action, get_session_action,
+    list_audit_logs_action, list_kits_action, list_parts_action, list_workorders_action,
+    login_action, logout_action, SessionInfo,
 };
 use theme::{
     build_stylesheet, IMG_AUTH_HERO, IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_LOGO, IMG_OSCILLOSCOPE,
@@ -63,11 +64,61 @@ struct AppState {
     lang_fa: Signal<bool>,
 }
 
+const SESSION_STORAGE_KEY: &str = "oxide_os_session_token_v1";
+
+fn save_session_token(token: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            let _ = storage.set_item(SESSION_STORAGE_KEY, token);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = token;
+    }
+}
+
+fn load_session_token() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.local_storage().ok().flatten())
+            .and_then(|s| s.get_item(SESSION_STORAGE_KEY).ok().flatten())
+            .filter(|t| !t.trim().is_empty())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+fn clear_session_token() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            let _ = storage.remove_item(SESSION_STORAGE_KEY);
+        }
+    }
+}
+
 #[component]
 pub fn App() -> Element {
-    let session = use_signal(|| Option::<SessionInfo>::None);
+    let mut session = use_signal(|| Option::<SessionInfo>::None);
     let lang_fa = use_signal(|| true);
     use_context_provider(|| AppState { session, lang_fa });
+
+    // Rehydrate persisted session token from localStorage on client boot
+    use_effect(move || {
+        if let Some(tok) = load_session_token() {
+            spawn(async move {
+                match get_session_action(tok).await {
+                    Ok(s) => session.set(Some(s)),
+                    Err(_) => clear_session_token(),
+                }
+            });
+        }
+    });
 
     let css = use_memo(build_stylesheet);
 
@@ -394,6 +445,7 @@ fn Login() -> Element {
         spawn(async move {
             match login_action(u, p).await {
                 Ok(s) => {
+                    save_session_token(&s.token);
                     state.session.set(Some(s));
                     nav.push(Route::Executive {});
                 }
@@ -515,6 +567,7 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
         let tok = state.session.read().as_ref().map(|s| s.token.clone()).unwrap_or_default();
         spawn(async move {
             let _ = logout_action(tok).await;
+            clear_session_token();
             state.session.set(None);
             nav.push(Route::Login {});
         });

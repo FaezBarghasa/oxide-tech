@@ -70,6 +70,86 @@ pub struct WorkorderSummary {
     pub status: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditLogSummary {
+    pub id: String,
+    pub timestamp: String,
+    pub actor_name: String,
+    pub actor_role: String,
+    pub action_fa: String,
+    pub action_en: String,
+    pub target: String,
+    pub severity: String,
+}
+
+/// Verifies a persisted session token on page reload and returns fresh user metadata.
+#[server]
+pub async fn get_session_action(token: String) -> Result<SessionInfo, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        if token.trim().is_empty() {
+            return Err(ServerFnError::new("Unauthorized: missing session token."));
+        }
+        let ctx = crate::server_ctx::get_context()
+            .await
+            .map_err(ServerFnError::new)?;
+        let user = oxide_services::auth::verify_session(&ctx, &token)
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        Ok(SessionInfo {
+            token,
+            expires_at: String::new(),
+            user_id: user.id.clone(),
+            username: user.username.clone(),
+            full_name_fa: user.full_name_fa.clone(),
+            full_name_en: user.full_name_en.clone(),
+            role: user.role.clone(),
+            phone: user.phone.clone(),
+            phone_verified: user.phone_verified,
+        })
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+/// Protected: Recent audit logs for Executive view.
+#[server]
+pub async fn list_audit_logs_action(token: String) -> Result<Vec<AuditLogSummary>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) =
+            require_route_access(&token, oxide_core::rbac::AppRoute::Executive).await?;
+        let mut res = ctx
+            .db
+            .inner
+            .query("SELECT id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity FROM audit_logs ORDER BY timestamp DESC LIMIT 12;")
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let rows: Vec<serde_json::Value> = res
+            .take(0)
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .map(|r| AuditLogSummary {
+                id: r.get("id").and_then(|v| v.as_str()).unwrap_or("").into(),
+                timestamp: r.get("timestamp").and_then(|v| v.as_str()).unwrap_or("").into(),
+                actor_name: r.get("actor_name").and_then(|v| v.as_str()).unwrap_or("").into(),
+                actor_role: r.get("actor_role").and_then(|v| v.as_str()).unwrap_or("").into(),
+                action_fa: r.get("action_fa").and_then(|v| v.as_str()).unwrap_or("").into(),
+                action_en: r.get("action_en").and_then(|v| v.as_str()).unwrap_or("").into(),
+                target: r.get("target").and_then(|v| v.as_str()).unwrap_or("").into(),
+                severity: r.get("severity").and_then(|v| v.as_str()).unwrap_or("info").into(),
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
 #[cfg(feature = "server")]
 async fn require_route_access(
     token: &str,
