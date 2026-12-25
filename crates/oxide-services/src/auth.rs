@@ -61,6 +61,7 @@ pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStat
 pub async fn claim_super_admin(
     ctx: &OxideContext,
     username: Option<String>,
+    phone: Option<String>,
     password: String,
 ) -> ServiceResult<()> {
     if password.len() < 8 {
@@ -77,22 +78,49 @@ pub async fn claim_super_admin(
         .as_deref()
         .map(normalize_username)
         .filter(|u| u.len() >= 3);
+    let next_phone = phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
 
-    let mut res = if let Some(u) = next_username {
-        ctx.db
-            .inner
-            .query("UPDATE users SET password_hash = $ph, username = $u WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
-            .bind(("ph", hashed))
-            .bind(("u", u))
-            .await
-            .map_err(|e| ServiceError::Internal(e.to_string()))?
-    } else {
-        ctx.db
-            .inner
-            .query("UPDATE users SET password_hash = $ph WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
-            .bind(("ph", hashed))
-            .await
-            .map_err(|e| ServiceError::Internal(e.to_string()))?
+    let mut res = match (next_username, next_phone) {
+        (Some(u), Some(p)) => {
+            ctx.db
+                .inner
+                .query("UPDATE users SET password_hash = $ph, username = $u, phone = $phone WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
+                .bind(("ph", hashed))
+                .bind(("u", u))
+                .bind(("phone", p))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?
+        }
+        (Some(u), None) => {
+            ctx.db
+                .inner
+                .query("UPDATE users SET password_hash = $ph, username = $u WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
+                .bind(("ph", hashed))
+                .bind(("u", u))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?
+        }
+        (None, Some(p)) => {
+            ctx.db
+                .inner
+                .query("UPDATE users SET password_hash = $ph, phone = $phone WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
+                .bind(("ph", hashed))
+                .bind(("phone", p))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?
+        }
+        (None, None) => {
+            ctx.db
+                .inner
+                .query("UPDATE users SET password_hash = $ph WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id;")
+                .bind(("ph", hashed))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?
+        }
     };
     let updated: Vec<serde_json::Value> = res
         .take(0)
@@ -166,10 +194,11 @@ pub async fn login(
 pub async fn verify_session(ctx: &OxideContext, token: &str) -> ServiceResult<Arc<UserRecord>> {
     let token_hash = hash_session_token(token);
     let now_epoch = Utc::now().timestamp();
-    if let Some(hit) = ctx.auth_cache.get(&token_hash) {
-        if hit.cached_until > Instant::now() && hit.expires_epoch >= now_epoch {
-            return Ok(Arc::clone(&hit.user));
-        }
+    if let Some(hit) = ctx.auth_cache.get(&token_hash)
+        && hit.cached_until > Instant::now()
+        && hit.expires_epoch >= now_epoch
+    {
+        return Ok(Arc::clone(&hit.user));
     }
     let query = format!(
         "SELECT token_hash, user_id, expires_at, created_at FROM sessions WHERE token_hash = $th LIMIT 1;

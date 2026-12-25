@@ -264,11 +264,11 @@ async fn try_load_external_fixtures(db: &Surreal<Any>) -> bool {
         };
         let query = format!("CREATE {} CONTENT $rec;", table);
         for mut rec in items {
-            if *table == "users" {
-                if let Some(obj) = rec.as_object_mut() {
-                    obj.remove("password");
-                    obj.insert("password_hash".to_string(), serde_json::Value::Null);
-                }
+            if *table == "users"
+                && let Some(obj) = rec.as_object_mut()
+            {
+                obj.remove("password");
+                obj.insert("password_hash".to_string(), serde_json::Value::Null);
             }
             let _ = db.query(&query).bind(("rec", rec)).await;
         }

@@ -1,3 +1,5 @@
+#![allow(unreachable_code)]
+
 #[cfg(feature = "server")]
 pub mod server_ctx {
     use oxide_db::{DbConfig, OxideDb};
@@ -31,9 +33,10 @@ mod theme;
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
 use server_fns::{
-    claim_admin_action, get_bootstrap_status, get_executive_summary_action, get_session_action,
-    list_audit_logs_action, list_kits_action, list_parts_action, list_workorders_action,
-    login_action, logout_action, SessionInfo,
+    adjust_part_stock_action, claim_admin_action, get_bootstrap_status,
+    get_executive_summary_action, get_session_action, list_audit_logs_action, list_kits_action,
+    list_parts_action, list_workorders_action, login_action, logout_action,
+    update_workorder_progress_action, SessionInfo,
 };
 use theme::{
     build_stylesheet, IMG_AUTH_HERO, IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_LOGO, IMG_OSCILLOSCOPE,
@@ -242,7 +245,7 @@ fn Home() -> Element {
                     div { class: "ox-hero-ticker",
                         strong { if is_fa { "زبان Rust (no_std)" } else { "Rust (no_std)" } }
                         span { "—" }
-                        span { "{active.code} / 05" }
+                        span { dir: "ltr", style: "unicode-bidi:isolate;", "{active.code} / 05" }
                     }
                     p { class: "ox-hero-lead",
                         if is_fa {
@@ -259,9 +262,9 @@ fn Home() -> Element {
 
                 div { class: "ox-showcase",
                     div { class: "ox-showcase-head",
-                        div { style: "font-weight:600;",
-                            span { class: "ox-mono", style: "color:var(--accent-bright);margin-inline-end:6px;", "{active.code}" }
-                            "{active.title_fa}"
+                        div { style: "font-weight:600;display:flex;align-items:center;gap:8px;",
+                            span { class: "ox-mono", style: "color:var(--accent-bright);", "{active.code}" }
+                            span { "{active.title_fa}" }
                         }
                         div { style: "display:flex;gap:6px;",
                             button {
@@ -386,8 +389,6 @@ fn Home() -> Element {
                 div { "© 1405 اکساید تک — سیستم‌های نهفته و کنترل صنعتی" }
                 div { class: "ox-mono", "oxide-tech.com" }
             }
-
-            Link { to: Route::Login {}, class: "ox-fab", title: "ورود به پرتال", "→" }
         }
     }
 }
@@ -416,6 +417,7 @@ fn Login() -> Element {
     let on_claim = move |ev: FormEvent| {
         ev.prevent_default();
         let u = ident.read().clone();
+        let ph = phone.read().clone();
         let p = pass.read().clone();
         let c = confirm_pass.read().clone();
         if p.len() < 8 {
@@ -430,7 +432,8 @@ fn Login() -> Element {
         status.set(None);
         spawn(async move {
             let opt_u = if u.trim().is_empty() { None } else { Some(u.trim().to_string()) };
-            match claim_admin_action(opt_u, p).await {
+            let opt_ph = if ph.trim().is_empty() { None } else { Some(ph.trim().to_string()) };
+            match claim_admin_action(opt_u, opt_ph, p).await {
                 Ok(()) => {
                     status.set(Some((true, "حساب مدیر کل فعال شد. اکنون وارد شوید.".into())));
                     pass.set(String::new());
@@ -467,7 +470,11 @@ fn Login() -> Element {
             div { class: "ox-auth-form-pane",
                 div { style: "display:flex;align-items:center;justify-content:space-between;",
                     button { class: "ox-lang-btn", r#type: "button", onclick: move |_| state.lang_fa.set(!is_fa), if is_fa { "EN" } else { "FA" } }
-                    span { class: "ox-mono", style: "font-size:0.78rem;color:var(--text-subtle);", "/login · ورود مستقیم فعال" }
+                    span { style: "font-size:0.78rem;color:var(--text-subtle);display:inline-flex;align-items:center;gap:6px;",
+                        span { class: "ox-mono", "/login" }
+                        span { "·" }
+                        span { if is_fa { "ورود مستقیم فعال" } else { "Direct Login" } }
+                    }
                 }
 
                 div { style: "max-width:460px;width:100%;margin:40px auto;",
@@ -499,7 +506,7 @@ fn Login() -> Element {
                                 }
                                 div { class: "ox-field",
                                     label { r#for: "claim-phone", class: "ox-label", "شماره موبایل (اختیاری)" }
-                                    input { id: "claim-phone", class: "ox-input", r#type: "tel", placeholder: "09123456789", value: "{phone}", oninput: move |e| phone.set(e.value()) }
+                                    input { id: "claim-phone", class: "ox-input", r#type: "tel", dir: "ltr", placeholder: "09123456789", value: "{phone}", oninput: move |e| phone.set(e.value()) }
                                 }
                                 div { class: "ox-field",
                                     label { r#for: "claim-pass", class: "ox-label", "رمز عبور (حداقل ۸ کاراکتر)" }
@@ -549,9 +556,9 @@ fn Login() -> Element {
                 div { style: "display:flex;align-items:center;justify-content:space-between;",
                     div { style: "display:inline-flex;align-items:center;gap:8px;font-weight:700;",
                         img { src: IMG_LOGO, alt: "Logo", style: "width:26px;height:26px;" }
-                        span { "اکسایدتک" }
+                        span { "اکساید تک" }
                     }
-                    Link { to: Route::Home {}, class: "ox-nav-link", style: "color:var(--text);", "← بازگشت به صفحه معرفی" }
+                    Link { to: Route::Home {}, class: "ox-nav-link", style: "color:var(--text);", if is_fa { "→ بازگشت به صفحه معرفی" } else { "← Back to home" } }
                 }
                 div {
                     div { style: "color:var(--accent-bright);font-size:0.84rem;font-weight:600;margin-bottom:8px;", "سامانه یکپارچه تولید و مهندسی · تهران / کرج" }
@@ -577,6 +584,8 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
     let mut state = use_context::<AppState>();
     let nav = use_navigator();
     let sess = state.session.read().clone();
+    let is_fa = *state.lang_fa.read();
+    let mut drawer_open = use_signal(|| false);
 
     let on_logout = move |_| {
         let tok = state.session.read().as_ref().map(|s| s.token.clone()).unwrap_or_default();
@@ -589,27 +598,67 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
     };
 
     rsx! {
-        div { class: "ox-ws", dir: "rtl", lang: "fa",
-            aside { class: "ox-ws-side",
+        div { class: "ox-ws", dir: if is_fa { "rtl" } else { "ltr" }, lang: if is_fa { "fa" } else { "en" },
+            div { class: "ox-ws-mobile-bar",
                 Link { to: Route::Home {}, class: "ox-brand",
                     img { src: IMG_LOGO, alt: "Logo" }
                     span { "oxide-" span { class: "ox-brand-accent", "tech" } }
                 }
+                div { style: "display:flex;align-items:center;gap:8px;",
+                    button {
+                        class: "ox-lang-btn", r#type: "button",
+                        onclick: move |_| state.lang_fa.set(!is_fa),
+                        if is_fa { "EN" } else { "FA" }
+                    }
+                    button {
+                        class: "ox-lang-btn", r#type: "button",
+                        aria_label: if is_fa { "منو" } else { "Menu" },
+                        onclick: move |_| {
+                            let cur = *drawer_open.read();
+                            drawer_open.set(!cur);
+                        },
+                        "☰"
+                    }
+                }
+            }
+            if *drawer_open.read() {
+                div { class: "ox-ws-drawer",
+                    Link { to: Route::Executive {}, class: if active == (Route::Executive {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "داشبورد مدیریت کل" } else { "Executive" } }
+                    Link { to: Route::Ops {}, class: if active == (Route::Ops {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "عملیات و انبار" } else { "Ops & Inventory" } }
+                    Link { to: Route::Workbench {}, class: if active == (Route::Workbench {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
+                    Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
+                    if sess.is_some() {
+                        button { class: "ox-btn ox-btn-ghost ox-btn-sm", r#type: "button", onclick: on_logout, if is_fa { "خروج از حساب" } else { "Sign Out" } }
+                    }
+                }
+            }
+            aside { class: "ox-ws-side",
+                div { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;",
+                    Link { to: Route::Home {}, class: "ox-brand",
+                        img { src: IMG_LOGO, alt: "Logo" }
+                        span { "oxide-" span { class: "ox-brand-accent", "tech" } }
+                    }
+                    button {
+                        class: "ox-lang-btn", r#type: "button",
+                        onclick: move |_| state.lang_fa.set(!is_fa),
+                        if is_fa { "EN" } else { "FA" }
+                    }
+                }
                 nav { class: "ox-ws-nav",
-                    Link { to: Route::Executive {}, class: if active == (Route::Executive {}) { "ox-ws-link active" } else { "ox-ws-link" }, "داشبورد مدیریت کل" }
-                    Link { to: Route::Ops {}, class: if active == (Route::Ops {}) { "ox-ws-link active" } else { "ox-ws-link" }, "عملیات و انبار" }
-                    Link { to: Route::Workbench {}, class: if active == (Route::Workbench {}) { "ox-ws-link active" } else { "ox-ws-link" }, "میز کارگاه SMT" }
-                    Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, "پرتال مشتریان OEM" }
+                    Link { to: Route::Executive {}, class: if active == (Route::Executive {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "داشبورد مدیریت کل" } else { "Executive" } }
+                    Link { to: Route::Ops {}, class: if active == (Route::Ops {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "عملیات و انبار" } else { "Ops & Inventory" } }
+                    Link { to: Route::Workbench {}, class: if active == (Route::Workbench {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
+                    Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
                 }
                 div { style: "margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border-subtle);padding-top:14px;",
                     if let Some(s) = sess {
                         div { style: "font-size:0.84rem;",
-                            div { style: "font-weight:600;", "{s.full_name_fa}" }
+                            div { style: "font-weight:600;", if is_fa { "{s.full_name_fa}" } else { "{s.full_name_en}" } }
                             span { class: "ox-badge ox-badge-accent", "{s.role}" }
                         }
-                        button { class: "ox-btn ox-btn-ghost ox-btn-sm", r#type: "button", onclick: on_logout, "خروج از حساب" }
-                    } else {
-                        Link { to: Route::Login {}, class: "ox-btn ox-btn-sm", "ورود به سامانه" }
+                        button { class: "ox-btn ox-btn-ghost ox-btn-sm", r#type: "button", onclick: on_logout, if is_fa { "خروج از حساب" } else { "Sign Out" } }
+                    } else if active == (Route::VipPortal {}) {
+                        Link { to: Route::Login {}, class: "ox-btn ox-btn-sm", if is_fa { "ورود به سامانه" } else { "Sign In" } }
                     }
                 }
             }
@@ -707,27 +756,33 @@ fn Executive() -> Element {
 fn Ops() -> Element {
     let state = use_context::<AppState>();
     let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let is_fa = *state.lang_fa.read();
 
     let mut query = use_signal(String::new);
+    let mut feedback = use_signal(|| Option::<(bool, String)>::None);
     let content = match token {
         None => rsx! { AuthRequiredCard { title: "عملیات، انبار و تولید" } },
         Some(tok) => {
-            let parts = use_server_future(move || {
+            let tok_mut = tok.clone();
+            let mut parts = use_server_future(move || {
                 let t = tok.clone();
                 async move { list_parts_action(t).await }
             })?;
             let q = query.read().trim().to_ascii_lowercase();
             rsx! {
-                h1 { style: "margin:0 0 6px;font-size:1.65rem;", "عملیات، انبار و تولید" }
-                p { style: "margin:0 0 16px;color:var(--text-muted);", "موجودی زنده قطعات انبار مرکزی." }
-                div { class: "ox-field", style: "max-width:340px;margin-bottom:16px;",
-                    label { r#for: "ops-search", class: "ox-label", "جستجوی کد قطعه، نام یا تأمین‌کننده" }
+                h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "عملیات، انبار و تولید" } else { "Operations & Inventory" } }
+                p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "موجودی زنده قطعات انبار مرکزی." } else { "Live central warehouse stock levels." } }
+                div { class: "ox-field", style: "max-width:380px;margin-bottom:16px;",
+                    label { r#for: "ops-search", class: "ox-label", if is_fa { "جستجوی کد قطعه، نام یا تأمین‌کننده" } else { "Search part code, name or supplier" } }
                     input {
                         id: "ops-search", class: "ox-input", r#type: "search",
-                        placeholder: "STM32, CAP, ...",
+                        placeholder: if is_fa { "مثلاً STM32 یا CAP" } else { "e.g. STM32 or CAP" },
                         value: "{query}",
                         oninput: move |e| query.set(e.value()),
                     }
+                }
+                if let Some((ok, msg)) = feedback.read().as_ref() {
+                    div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
                 }
                 match &*parts.read() {
                     Some(Ok(rows)) => {
@@ -740,16 +795,56 @@ fn Ops() -> Element {
                         rsx! {
                             div { class: "ox-table-wrap",
                                 table { class: "ox-table",
-                                    thead { tr { th { "کد قطعه" } th { "نام" } th { "موجودی" } th { "رزرو" } th { "قفسه" } th { "تأمین‌کننده" } } }
+                                    thead { tr { th { "کد قطعه" } th { "نام" } th { "موجودی" } th { "رزرو" } th { "قفسه" } th { "تأمین‌کننده" } th { "تعدیل" } } }
                                     tbody {
                                         for p in filtered {
-                                            tr {
-                                                td { class: "ox-mono", style: "color:var(--accent-bright);", "{p.part_code}" }
-                                                td { "{p.name_fa}" }
-                                                td { class: "ox-mono", "{p.stock_qty}" }
-                                                td { class: "ox-mono", "{p.reserved_qty}" }
-                                                td { class: "ox-mono", "{p.bin_location}" }
-                                                td { "{p.supplier}" }
+                                            {
+                                                let code_plus = p.part_code.clone();
+                                                let code_minus = p.part_code.clone();
+                                                let t_plus = tok_mut.clone();
+                                                let t_minus = tok_mut.clone();
+                                                rsx! {
+                                                    tr {
+                                                        td { class: "ox-mono", style: "color:var(--accent-bright);", "{p.part_code}" }
+                                                        td { "{p.name_fa}" }
+                                                        td { class: "ox-mono", "{p.stock_qty}" }
+                                                        td { class: "ox-mono", "{p.reserved_qty}" }
+                                                        td { class: "ox-mono", "{p.bin_location}" }
+                                                        td { "{p.supplier}" }
+                                                        td {
+                                                            div { style: "display:inline-flex;gap:6px;",
+                                                                button {
+                                                                    class: "ox-lang-btn", r#type: "button",
+                                                                    onclick: move |_| {
+                                                                        let t = t_plus.clone();
+                                                                        let c = code_plus.clone();
+                                                                        spawn(async move {
+                                                                            match adjust_part_stock_action(t, c.clone(), 10).await {
+                                                                                Ok(qty) => { feedback.set(Some((true, format!("{c}: {qty}")))); parts.restart(); }
+                                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                            }
+                                                                        });
+                                                                    },
+                                                                    "+10"
+                                                                }
+                                                                button {
+                                                                    class: "ox-lang-btn", r#type: "button",
+                                                                    onclick: move |_| {
+                                                                        let t = t_minus.clone();
+                                                                        let c = code_minus.clone();
+                                                                        spawn(async move {
+                                                                            match adjust_part_stock_action(t, c.clone(), -1).await {
+                                                                                Ok(qty) => { feedback.set(Some((true, format!("{c}: {qty}")))); parts.restart(); }
+                                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                            }
+                                                                        });
+                                                                    },
+                                                                    "-1"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -771,28 +866,76 @@ fn Ops() -> Element {
 fn Workbench() -> Element {
     let state = use_context::<AppState>();
     let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let is_fa = *state.lang_fa.read();
+    let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
     let content = match token {
         None => rsx! { AuthRequiredCard { title: "میز کارگاه SMT" } },
         Some(tok) => {
-            let wos = use_server_future(move || {
+            let tok_mut = tok.clone();
+            let mut wos = use_server_future(move || {
                 let t = tok.clone();
                 async move { list_workorders_action(t).await }
             })?;
             rsx! {
-                h1 { style: "margin:0 0 6px;font-size:1.65rem;", "میز کارگاه SMT" }
-                p { style: "margin:0 0 20px;color:var(--text-muted);", "دستور کارهای فعال خط مونتاژ و تست." }
+                h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
+                p { style: "margin:0 0 20px;color:var(--text-muted);", if is_fa { "دستور کارهای فعال خط مونتاژ و تست." } else { "Active assembly and test line workorders." } }
+                if let Some((ok, msg)) = feedback.read().as_ref() {
+                    div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
+                }
                 match &*wos.read() {
                     Some(Ok(rows)) => rsx! {
                         div { class: "ox-grid-2",
                             for w in rows {
-                                div { class: "ox-card",
-                                    div { style: "display:flex;justify-content:space-between;align-items:center;",
-                                        span { class: "ox-mono", style: "color:var(--success);font-size:0.82rem;", "{w.kit_code}" }
-                                        span { class: "ox-badge ox-badge-ok", "{w.status}" }
+                                {
+                                    let wid_inc = w.id.clone();
+                                    let wid_done = w.id.clone();
+                                    let t_inc = tok_mut.clone();
+                                    let t_done = tok_mut.clone();
+                                    let next_qty = (w.qty_done + 1).min(w.qty_target);
+                                    let next_st = if next_qty >= w.qty_target { "DONE" } else { "IN_PROGRESS" }.to_string();
+                                    let target_qty = w.qty_target;
+                                    rsx! {
+                                        div { class: "ox-card",
+                                            div { style: "display:flex;justify-content:space-between;align-items:center;",
+                                                span { class: "ox-mono", style: "color:var(--success);font-size:0.82rem;", "{w.kit_code}" }
+                                                span { class: "ox-badge ox-badge-ok", "{w.status}" }
+                                            }
+                                            h3 { style: "margin:10px 0 6px;", "مرحله: {w.stage}" }
+                                            div { style: "color:var(--text-muted);font-size:0.88rem;margin-bottom:12px;", "اپراتور: {w.worker_name} · پیشرفت: {w.qty_done}/{w.qty_target}" }
+                                            div { style: "display:flex;gap:8px;",
+                                                button {
+                                                    class: "ox-btn ox-btn-sm", r#type: "button",
+                                                    onclick: move |_| {
+                                                        let t = t_inc.clone();
+                                                        let id = wid_inc.clone();
+                                                        let st = next_st.clone();
+                                                        spawn(async move {
+                                                            match update_workorder_progress_action(t, id, next_qty, st).await {
+                                                                Ok(()) => { feedback.set(Some((true, format!("پیشرفت به {next_qty}/{target_qty} بروزرسانی شد.")))); wos.restart(); }
+                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                            }
+                                                        });
+                                                    },
+                                                    "+1"
+                                                }
+                                                button {
+                                                    class: "ox-btn ox-btn-ghost ox-btn-sm", r#type: "button",
+                                                    onclick: move |_| {
+                                                        let t = t_done.clone();
+                                                        let id = wid_done.clone();
+                                                        spawn(async move {
+                                                            match update_workorder_progress_action(t, id, target_qty, "DONE".into()).await {
+                                                                Ok(()) => { feedback.set(Some((true, "دستور کار تکمیل شد.".into()))); wos.restart(); }
+                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                            }
+                                                        });
+                                                    },
+                                                    if is_fa { "تکمیل" } else { "Complete" }
+                                                }
+                                            }
+                                        }
                                     }
-                                    h3 { style: "margin:10px 0 6px;", "مرحله: {w.stage}" }
-                                    div { style: "color:var(--text-muted);font-size:0.88rem;", "اپراتور: {w.worker_name} · پیشرفت: {w.qty_done}/{w.qty_target}" }
                                 }
                             }
                         }

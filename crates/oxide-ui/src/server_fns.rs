@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 pub struct HealthSnapshot {
     pub status: String,
     pub db_ok: bool,
-    pub architecture: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,7 +123,7 @@ pub async fn list_audit_logs_action(token: String) -> Result<Vec<AuditLogSummary
         let mut res = ctx
             .db
             .inner
-            .query("SELECT id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity FROM audit_logs ORDER BY timestamp DESC LIMIT 12;")
+            .query("SELECT type::string(id) AS id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity FROM audit_logs ORDER BY timestamp DESC LIMIT 12;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         let rows: Vec<serde_json::Value> = res
@@ -185,7 +184,6 @@ pub async fn get_health() -> Result<HealthSnapshot, ServerFnError> {
         Ok(HealthSnapshot {
             status: if db_ok { "ok".into() } else { "degraded".into() },
             db_ok,
-            architecture: "monolith: dioxus-0.7-fullstack + oxide-services + surrealdb-4.1.5".into(),
         })
     }
     #[cfg(not(feature = "server"))]
@@ -273,6 +271,7 @@ pub async fn logout_action(token: String) -> Result<(), ServerFnError> {
 #[server]
 pub async fn claim_admin_action(
     username: Option<String>,
+    phone: Option<String>,
     password: String,
 ) -> Result<(), ServerFnError> {
     #[cfg(feature = "server")]
@@ -280,7 +279,7 @@ pub async fn claim_admin_action(
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(ServerFnError::new)?;
-        oxide_services::auth::claim_super_admin(&ctx, username, password)
+        oxide_services::auth::claim_super_admin(&ctx, username, phone, password)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))
     }
@@ -520,14 +519,19 @@ pub async fn update_workorder_progress_action(
             "IN_PROGRESS" | "DONE" | "PAUSED" => status,
             _ => return Err(ServerFnError::new("Bad request: invalid workorder status.")),
         };
-        ctx.db
+        let mut res = ctx
+            .db
             .inner
-            .query("UPDATE workorders SET qty_done = $qty, status = $st, updated_at = type::string(time::now()) WHERE type::string(id) = $wid;")
+            .query("UPDATE workorders SET qty_done = $qty, status = $st, updated_at = type::string(time::now()) WHERE type::string(id) = $wid RETURN VALUE type::string(id);")
             .bind(("qty", safe_qty))
             .bind(("st", safe_status.clone()))
             .bind(("wid", wo_id.clone()))
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let updated: Vec<String> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
+        if updated.is_empty() {
+            return Err(ServerFnError::new("Not found: workorder id not found."));
+        }
         ctx.record_audit(
             &user.full_name_en,
             &user.role,

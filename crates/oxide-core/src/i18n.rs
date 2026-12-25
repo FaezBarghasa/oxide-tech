@@ -1,17 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 /// Supported UI languages for Oxide-OS (Persian RTL primary, English LTR secondary).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lang {
+    #[default]
     Fa,
     En,
-}
-
-impl Default for Lang {
-    fn default() -> Self {
-        Self::Fa
-    }
 }
 
 pub const fn is_rtl(lang: Lang) -> bool {

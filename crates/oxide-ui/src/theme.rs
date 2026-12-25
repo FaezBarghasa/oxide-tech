@@ -79,7 +79,9 @@ html, body {{
   letter-spacing: 0 !important;
 }}
 .ox-shell {{ min-height: 100dvh; background: var(--bg); color: var(--text); }}
-.ox-mono {{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; text-align: left; }}
+.ox-mono {{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }}
+input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
+:focus-visible {{ outline: 2px solid var(--accent-bright); outline-offset: 2px; }}
 .ox-pcb-bg {{
   background-image:
     radial-gradient(circle at 80% 15%, rgba(193,85,44,0.14), transparent 42%),
@@ -218,7 +220,7 @@ html, body {{
 .ox-auth-form-pane {{ display: flex; flex-direction: column; justify-content: space-between; padding: 24px 40px; border-inline-end: 1px solid var(--border-subtle); }}
 .ox-auth-visual {{ position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px; background: #060608; }}
 .ox-auth-visual img.ox-auth-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.58; }}
-.ox-auth-visual::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.55) 0%, rgba(9,9,11,0.2) 40%, rgba(9,9,11,0.92) 100%); }}
+.ox-auth-visual::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.65) 0%, rgba(9,9,11,0.32) 38%, rgba(9,9,11,0.95) 100%); }}
 .ox-auth-visual > * {{ position: relative; z-index: 2; }}
 .ox-form-grid-2 {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }}
 .ox-field {{ display: flex; flex-direction: column; gap: 6px; }}
@@ -246,13 +248,23 @@ html, body {{
 }}
 .ox-ws-link:hover {{ background: var(--elevated); color: var(--text); }}
 .ox-ws-link.active {{ background: rgba(193,85,44,0.16); color: var(--accent-bright); font-weight: 600; }}
+.ox-ws-mobile-bar {{
+  display: none; position: sticky; top: 0; z-index: 40;
+  align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; background: rgba(9,9,11,0.95); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+}}
+.ox-ws-drawer {{
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border-subtle);
+}}
 .ox-ws-main {{ padding: 28px 32px; min-width: 0; }}
 .ox-banner {{
   position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
   margin-bottom: 24px; min-height: 148px; display: flex; align-items: flex-end; padding: 22px 26px;
 }}
-.ox-banner img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; }}
-.ox-banner::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9,9,11,0.35), rgba(9,9,11,0.9)); }}
+.ox-banner img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.36; }}
+.ox-banner::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9,9,11,0.45), rgba(9,9,11,0.94)); }}
 .ox-banner > div {{ position: relative; z-index: 2; }}
 
 /* Table */
@@ -262,14 +274,7 @@ html, body {{
 .ox-table td {{ padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); }}
 .ox-table tr:last-child td {{ border-bottom: none; }}
 
-/* FAB */
-.ox-fab {{
-  position: fixed; bottom: 22px; inset-inline-end: 22px; z-index: 30;
-  width: 48px; height: 48px; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: #fff; text-decoration: none;
-  box-shadow: 0 10px 26px rgba(193,85,44,0.45); font-size: 1.15rem;
-}}
+/* Removed floating FAB */
 
 /* Footer */
 .ox-footer {{
@@ -280,11 +285,15 @@ html, body {{
 }}
 
 /* Responsive */
+@media (prefers-reduced-motion: reduce) {{
+  .ox-showcase-stage img, .ox-nav-link, .ox-btn {{ transition: none !important; }}
+}}
 @media (max-width: 960px) {{
   .ox-hero, .ox-grid-2, .ox-auth-split, .ox-ws {{ grid-template-columns: 1fr; }}
   .ox-grid-3, .ox-grid-4, .ox-kpi-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
   .ox-auth-visual {{ min-height: 220px; }}
-  .ox-ws-side {{ border-inline-end: none; border-bottom: 1px solid var(--border-subtle); }}
+  .ox-ws-side {{ display: none; }}
+  .ox-ws-mobile-bar {{ display: flex; }}
 }}
 @media (max-width: 768px) {{
   .ox-nav {{ padding: 12px 16px; }}

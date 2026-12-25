@@ -14,21 +14,27 @@ async fn auth_full_lifecycle_in_memory_surreal() {
     let st = bootstrap_status(&ctx).await.expect("bootstrap_status");
     assert!(st.admin_claim_required);
 
-    // 2. Claim succeeds once
-    claim_super_admin(&ctx, Some("fateh".into()), "StrongPass123!".into())
-        .await
-        .expect("claim_super_admin");
+    // 2. Claim succeeds once and persists optional phone
+    claim_super_admin(
+        &ctx,
+        Some("fateh".into()),
+        Some("09123456789".into()),
+        "StrongPass123!".into(),
+    )
+    .await
+    .expect("claim_super_admin");
 
     // 3. Second claim must conflict (atomic guard)
-    let second = claim_super_admin(&ctx, Some("hacker".into()), "HackerPass123!".into()).await;
+    let second = claim_super_admin(&ctx, Some("hacker".into()), None, "HackerPass123!".into()).await;
     assert!(matches!(second, Err(ServiceError::Conflict(_))));
 
-    // 4. Login succeeds with real RecordId -> String deserialization
+    // 4. Login succeeds with real RecordId -> String deserialization and phone persisted
     let sess = login(&ctx, "fateh", "StrongPass123!", "test-client")
         .await
         .expect("login must succeed after claim");
     assert_eq!(sess.username, "fateh");
     assert_eq!(sess.role, "super_admin");
+    assert_eq!(sess.phone.as_deref(), Some("09123456789"));
     assert!(!sess.user_id.is_empty());
 
     // 5. verify_session succeeds and list_users returns real rows
