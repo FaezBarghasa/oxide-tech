@@ -67,7 +67,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
             {
                 Ok(_) => {
                     msg.set(Some(lang.pick("سفارش با SLA پیش‌پرداخت ۵۰٪ ثبت شد.", "Order created with 50% prepayment SLA.").into()));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => msg.set(Some(e)),
             }
@@ -95,7 +95,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                         ji64(&v, "lineCount"),
                         ji64(&v, "matchedCount")
                     )));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => msg.set(Some(e)),
             }
@@ -121,7 +121,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
             .await;
             rma_sn.set(String::new());
             rma_fault.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -142,7 +142,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
             )
             .await;
             msg.set(Some(lang.pick("خرید قطعه با سرشکن کرایه حمل در انبار و حسابداری ثبت شد.", "Component purchase recorded with freight landed cost.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -169,7 +169,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                             spawn(async move {
                                 let _ = api_post_json("/api/ops/orders/schedule", Some(&t), &json!({ "kitId": "kit-plc-400", "qty": 10 }), lang).await;
                                 msg.set(Some(lang.pick("زمان‌بندی خط تولید به‌روزرسانی شد.", "Production schedule updated.").into()));
-                                reload_tick.set(*reload_tick.read() + 1);
+                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                             });
                         },
                         {lang.pick("زمان‌بندی تولید", "Schedule Order")}
@@ -227,7 +227,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                             spawn(async move {
                                                                 if approve_strike_proposal(&t, &id, "Approved by Operations", lang).await.is_ok() {
                                                                     msg.set(Some(lang.pick("اخطار کیفی تایید و ثبت شد.", "Strike proposal approved.").into()));
-                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                 }
                                                             });
                                                         },
@@ -242,7 +242,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                             spawn(async move {
                                                                 if reject_strike_proposal(&t, &id, "Rejected as false positive", lang).await.is_ok() {
                                                                     msg.set(Some(lang.pick("پیشنهاد اخطار رد شد.", "Strike proposal rejected.").into()));
-                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                 }
                                                             });
                                                         },
@@ -322,7 +322,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                         let id = oid_d.clone();
                                                         spawn(async move {
                                                             let _ = api_patch_json(&format!("/api/sales/orders/{}/verify-deposit", id), Some(&t), &json!({}), lang).await;
-                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                         });
                                                     },
                                                     {lang.pick("تایید ۵۰٪ پیش‌پرداخت", "Verify 50% Deposit")}
@@ -337,7 +337,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                         let id = oid_b.clone();
                                                         spawn(async move {
                                                             let _ = api_patch_json(&format!("/api/sales/orders/{}/verify-balance", id), Some(&t), &json!({}), lang).await;
-                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                         });
                                                     },
                                                     {lang.pick("تایید تسویه نهایی", "Verify Balance")}
@@ -397,7 +397,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                                 let id = rid.clone();
                                                                 spawn(async move {
                                                                     let _ = api_patch_json(&format!("/api/ops/rma/{}/status", id), Some(&t), &json!({ "status": "REPAIRED" }), lang).await;
-                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                 });
                                                             },
                                                             {lang.pick("تکمیل تعمیر", "Mark Repaired")}
@@ -412,7 +412,7 @@ pub fn OpsSalesTab(token: String, lang: Lang) -> Element {
                                                                     match complete_paid_rma(&t, &id, 1.5, 4_500_000, json!([]), lang).await {
                                                                         Ok(_) => {
                                                                             msg.set(Some(lang.pick("تعمیر غیرگارانتی تکمیل و سند درآمد و انبار ثبت شد.", "Paid RMA completed with atomic GL journal.").into()));
-                                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                         }
                                                                         Err(e) => msg.set(Some(e)),
                                                                     }

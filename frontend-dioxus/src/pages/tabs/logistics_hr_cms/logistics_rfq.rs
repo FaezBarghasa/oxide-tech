@@ -44,7 +44,7 @@ pub fn LogisticsRfqTab(token: String, lang: Lang) -> Element {
         let d = shp_dst.read().clone();
         spawn(async move {
             let _ = api_post_json("/api/logistics/shipments", Some(&t), &json!({ "orderId": o, "carrier": c, "trackingCode": tr, "destination": d }), lang).await;
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -58,7 +58,7 @@ pub fn LogisticsRfqTab(token: String, lang: Lang) -> Element {
         let tgt = rfq_target.read().parse::<i64>().unwrap_or(4_500_000);
         spawn(async move {
             let _ = api_post_json("/api/vendor/rfqs", Some(&t), &json!({ "partCode": p, "qty": q, "supplierName": s, "targetUnitIrr": tgt }), lang).await;
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -99,7 +99,7 @@ pub fn LogisticsRfqTab(token: String, lang: Lang) -> Element {
                                             let id = sid.clone();
                                             spawn(async move {
                                                 let _ = api_patch_json(&format!("/api/logistics/shipments/{}", id), Some(&t), &json!({ "status": "DELIVERED" }), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "Delivered"
@@ -140,7 +140,7 @@ pub fn LogisticsRfqTab(token: String, lang: Lang) -> Element {
                                                 let id = rid.clone();
                                                 spawn(async move {
                                                     let _ = api_post_json(&format!("/api/vendor/rfqs/{}/accept", id), Some(&t), &json!({}), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             "Accept"

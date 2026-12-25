@@ -51,7 +51,7 @@ pub fn PricingTab(token: String, lang: Lang) -> Element {
                         format_irr(ji64(&ev_obj, "procurementMarginIrr")),
                         format_irr(ji64(&ev_obj, "newReferencePriceIrr")),
                     )));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => eval_res.set(Some(e)),
             }
@@ -75,8 +75,8 @@ pub fn PricingTab(token: String, lang: Lang) -> Element {
                         let tok_u = token.clone();
                         rsx! {
                             div { key: "{code}", class: "hairline-cell",
-                                div { class: "meta-line", "{jstr(idx, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })}" }
-                                div { class: "mono", style: "margin-top: 6px; font-size: 1.05rem; font-weight: 600;", "{curr:.0} {jstr(idx, \"unit\")}" }
+                                div { class: "meta-line", {jstr(idx, if lang.is_rtl() { "name_fa" } else { "name_en" })} }
+                                div { class: "mono", style: "margin-top: 6px; font-size: 1.05rem; font-weight: 600;", {format!("{:.0} {}", curr, jstr(idx, "unit"))} }
                                 button {
                                     class: "btn-ghost",
                                     style: "margin-top: 8px; padding: 3px 8px; font-size: 0.72rem;",
@@ -86,7 +86,7 @@ pub fn PricingTab(token: String, lang: Lang) -> Element {
                                         let bumped = (curr * 1.02).round();
                                         spawn(async move {
                                             let _ = api_patch_json(&format!("/api/pricing/indices/{}", c), Some(&t), &json!({ "currentValue": bumped }), lang).await;
-                                            reload_tick.set(*reload_tick.read() + 1);
+                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                         });
                                     },
                                     "+2% Re-Index"
@@ -129,11 +129,11 @@ pub fn PricingTab(token: String, lang: Lang) -> Element {
                                 let dyn_p = k.get("dynamicSuggested").cloned().unwrap_or(Value::Null);
                                 rsx! {
                                     tr {
-                                        td { class: "mono dir-ltr", "{jstr(k, \"code\")}" }
-                                        td { "{jstr(k, if lang.is_rtl() { \"nameFa\" } else { \"nameEn\" })}" }
-                                        td { class: "mono dir-ltr", "{format_irr(ji64(k, \"baseCostIrr\"))}" }
-                                        td { class: "mono dir-ltr", "{format_irr(ji64(k, \"currentSalePriceIrr\"))}" }
-                                        td { class: "mono dir-ltr state-copper", "{format_irr(ji64(&dyn_p, \"suggestedPriceIrr\"))}" }
+                                        td { class: "mono dir-ltr", {jstr(k, "code")} }
+                                        td { {jstr(k, if lang.is_rtl() { "nameFa" } else { "nameEn" })} }
+                                        td { class: "mono dir-ltr", {format_irr(ji64(k, "baseCostIrr"))} }
+                                        td { class: "mono dir-ltr", {format_irr(ji64(k, "currentSalePriceIrr"))} }
+                                        td { class: "mono dir-ltr state-copper", {format_irr(ji64(&dyn_p, "suggestedPriceIrr"))} }
                                     }
                                 }
                             }
@@ -222,7 +222,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
             {
                 Ok(_) => {
                     msg.set(Some(lang.pick("سند تراز دوطرفه ثبت شد.", "Balanced double-entry journal posted.").into()));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => msg.set(Some(e)),
             }
@@ -245,7 +245,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                 lang,
             )
             .await;
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -256,7 +256,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
         let pk = lock_period.read().clone();
         spawn(async move {
             let _ = api_post_json("/api/accounting/v2/periods/lock", Some(&t), &json!({ "periodKey": pk }), lang).await;
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -279,7 +279,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
             )
             .await;
             msg.set(Some(lang.pick("مساعده حقوق ثبت شد.", "Salary advance recorded.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -303,7 +303,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
             .await;
             coa_name.set(String::new());
             msg.set(Some(lang.pick("کد حساب جدید به کدینگ اضافه شد.", "Custom GL account added to CoA.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -329,19 +329,19 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
             div { class: "hairline-grid", style: "grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));",
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("موجودی نقد و بانک", "Liquid Bank & Petty Cash")} }
-                    div { class: "mono state-ok", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{format_irr(ji64(&summary, \"totalCashIrr\"))} IRR" }
+                    div { class: "mono state-ok", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", {format!("{} IRR", format_irr(ji64(&summary, "totalCashIrr")))} }
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("چک‌های صیادی دریافتنی", "Receivable Sayadi Checks")} }
-                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{format_irr(ji64(&summary, \"receivableChecksIrr\"))} IRR" }
+                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", {format!("{} IRR", format_irr(ji64(&summary, "receivableChecksIrr")))} }
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("دوره‌های مالی قفل‌شده", "Locked Fiscal Periods")} }
-                    div { class: "mono", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{ji64(&summary, \"lockedPeriodsCount\")}" }
+                    div { class: "mono", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", {format!("{}", ji64(&summary, "lockedPeriodsCount"))} }
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("حاشیه سود واقعی جایگزینی (CRC)", "CRC Real Replacement Margin")} }
-                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", "{format_irr(ji64(&crc_data.read(), \"crcRealProfitIrr\"))} IRR" }
+                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.1rem; font-weight: 600;", {format!("{} IRR", format_irr(ji64(&crc_data.read(), "crcRealProfitIrr")))} }
                     div { class: "meta-line", style: "margin-top: 4px; font-size: 0.74rem;",
                         {format!("Book: {} · Erosion: {}", format_irr(ji64(&crc_data.read(), "historicalProfitIrr")), format_irr(ji64(&crc_data.read(), "inflationErosionIrr")))}
                     }
@@ -385,8 +385,8 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                         rsx! {
                                             tr { key: "{iid}",
                                                 td { class: "mono dir-ltr", "{iid}" }
-                                                td { "{jstr(inv, \"customer_name\")}" }
-                                                td { class: "mono dir-ltr", "{format_irr(ji64(inv, \"amount_irr\"))}" }
+                                                td { {jstr(inv, "customer_name")} }
+                                                td { class: "mono dir-ltr", {format_irr(ji64(inv, "amount_irr"))} }
                                                 td { class: if st == "PAID" { "mono state-ok" } else { "mono state-copper" }, "{st}" }
                                                 td {
                                                     if st != "PAID" {
@@ -399,7 +399,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                                                 spawn(async move {
                                                                     let _ = api_patch_json(&format!("/api/invoices/{}/pay", id), Some(&t), &json!({}), lang).await;
                                                                     msg.set(Some(lang.pick("فاکتور با موفقیت تسویه شد.", "Invoice marked as PAID.").into()));
-                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                 });
                                                             },
                                                             {lang.pick("تسویه", "Mark Paid")}
@@ -433,10 +433,10 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                     for w in wallets.iter() {
                         div { style: "padding: 10px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center;",
                             div {
-                                div { style: "font-weight: 600;", "{jstr(w, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })}" }
-                                div { class: "mono dir-ltr", style: "font-size: 0.76rem; color: var(--ink-muted);", "{jstr(w, \"wallet_type\")} · GL {jstr(w, \"account_code\")}" }
+                                div { style: "font-weight: 600;", {jstr(w, if lang.is_rtl() { "name_fa" } else { "name_en" })} }
+                                div { class: "mono dir-ltr", style: "font-size: 0.76rem; color: var(--ink-muted);", {format!("{} · GL {}", jstr(w, "wallet_type"), jstr(w, "account_code"))} }
                             }
-                            div { class: "mono dir-ltr state-ok", "{format_irr(ji64(w, \"balance_irr\"))} IRR" }
+                            div { class: "mono dir-ltr state-ok", {format!("{} IRR", format_irr(ji64(w, "balance_irr")))} }
                         }
                     }
 
@@ -460,7 +460,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                             let key = pk.clone();
                                             spawn(async move {
                                                 let _ = api_delete_json(&format!("/api/accounting/v2/periods/{}", key), Some(&t), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         {lang.pick("بازکردن", "Unlock")}
@@ -492,10 +492,10 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                     let tok_c = token.clone();
                                     rsx! {
                                         tr { key: "{cid}",
-                                            td { class: "mono dir-ltr", "{jstr(c, \"sayadi_id\")}" }
-                                            td { "{jstr(c, \"party_name\")}" }
-                                            td { class: "mono dir-ltr", "{format_irr(ji64(c, \"amount_irr\"))}" }
-                                            td { class: "mono", "{jstr(c, \"status\")}" }
+                                            td { class: "mono dir-ltr", {jstr(c, "sayadi_id")} }
+                                            td { {jstr(c, "party_name")} }
+                                            td { class: "mono dir-ltr", {format_irr(ji64(c, "amount_irr"))} }
+                                            td { class: "mono", {jstr(c, "status")} }
                                             td { style: "display: flex; gap: 6px;",
                                                 {
                                                     let cid_b = cid.clone();
@@ -509,7 +509,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                                                 let id = cid.clone();
                                                                 spawn(async move {
                                                                     let _ = api_patch_json(&format!("/api/accounting/v2/checks/{}/status", id), Some(&t), &json!({ "status": "CLEARED" }), lang).await;
-                                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                 });
                                                             },
                                                             {lang.pick("پاس شد", "Clear")}
@@ -524,7 +524,7 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                                                                     match mark_sayadi_check_bounced(&t, &id, "Insufficient funds / برگشتی بانکی", lang).await {
                                                                         Ok(_) => {
                                                                             msg.set(Some(lang.pick("چک برگشت خورد و سند معکوس حسابداری (DR 1100 / CR 1110) ثبت شد.", "Sayadi check bounced with atomic GL reversal.").into()));
-                                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                                         }
                                                                         Err(e) => msg.set(Some(e)),
                                                                     }
@@ -563,8 +563,8 @@ pub fn AccountingV2Tab(token: String, lang: Lang) -> Element {
                 div { style: "display: flex; flex-wrap: wrap; gap: 10px;",
                     for a in accounts.iter() {
                         div { style: "padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 6px; font-size: 0.8rem;",
-                            span { class: "mono state-copper", "{jstr(a, \"code\")} " }
-                            span { "{jstr(a, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })} ({jstr(a, \"account_type\")})" }
+                            span { class: "mono state-copper", {format!("{} ", jstr(a, "code"))} }
+                            span { {format!("{} ({})", jstr(a, if lang.is_rtl() { "name_fa" } else { "name_en" }), jstr(a, "account_type"))} }
                         }
                     }
                 }

@@ -54,7 +54,7 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                     fname.set(String::new());
                     pass.set(String::new());
                     msg.set(Some(lang.pick("حساب کاربری جدید ایجاد شد.", "New user account created.").into()));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => msg.set(Some(e)),
             }
@@ -124,8 +124,8 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                                     let tok_del = token.clone();
                                     rsx! {
                                         tr { key: "{uid}",
-                                            td { class: "mono dir-ltr", "{jstr(u, \"username\")}" }
-                                            td { "{jstr(u, if lang.is_rtl() { \"fullNameFa\" } else { \"fullNameEn\" })}" }
+                                            td { class: "mono dir-ltr", {jstr(u, "username")} }
+                                            td { {jstr(u, if lang.is_rtl() { "fullNameFa" } else { "fullNameEn" })} }
                                             td {
                                                 if rl != "super_admin" {
                                                     select {
@@ -139,7 +139,7 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                                                             spawn(async move {
                                                                 let _ = api_patch_json(&format!("/api/users/{}/role", id), Some(&t), &json!({ "role": new_role }), lang).await;
                                                                 msg.set(Some(lang.pick("نقش کاربر به‌روزرسانی شد.", "User role updated.").into()));
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         option { value: "operations", "operations" }
@@ -170,7 +170,7 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                                                                 )
                                                                 .await;
                                                                 msg.set(Some(lang.pick("دسترسی‌های RBAC اعمال شد.", "RBAC permission grants updated.").into()));
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         "RBAC"
@@ -203,7 +203,7 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                                                             let ns = next_st.to_string();
                                                             spawn(async move {
                                                                 let _ = api_patch_json(&format!("/api/users/{}/status", id), Some(&t), &json!({ "status": ns }), lang).await;
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         if st == "active" { "Suspend" } else { "Activate" }
@@ -216,7 +216,7 @@ pub fn UsersRbacTab(token: String, lang: Lang) -> Element {
                                                             let id = uid_del.clone();
                                                             spawn(async move {
                                                                 let _ = api_delete_json(&format!("/api/users/{}", id), Some(&t), lang).await;
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         "Delete"
@@ -320,7 +320,7 @@ pub fn SettingsAuditTab(token: String, lang: Lang, is_admin: bool) -> Element {
                     )
                     .await;
                     status_msg.set(Some(lang.pick("کلید بیومتریک دستگاه (Passkey) با موفقیت ثبت شد.", "Device biometric passkey enrolled.").into()));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(e) => status_msg.set(Some(e)),
             }
@@ -355,7 +355,7 @@ pub fn SettingsAuditTab(token: String, lang: Lang, is_admin: bool) -> Element {
                     }
                     for pk in passkeys.read().iter() {
                         div { class: "mono dir-ltr", style: "font-size: 0.76rem; padding: 6px 0; border-bottom: 1px solid var(--hairline);",
-                            "{jstr(pk, \"device_name\")} · {jstr(pk, \"id\")}"
+                            {format!("{} · {}", jstr(pk, "device_name"), jstr(pk, "id"))}
                         }
                     }
                 }
@@ -405,7 +405,7 @@ pub fn SettingsAuditTab(token: String, lang: Lang, is_admin: bool) -> Element {
             div { class: "panel", style: "padding: 16px;",
                 h3 { style: "font-size: 1rem; margin-bottom: 8px;", {lang.pick("وضعیت موتور تک‌فایل راست", "Single-Binary Rust Runtime Info")} }
                 div { class: "mono dir-ltr", style: "font-size: 0.8rem; color: var(--ink-secondary);",
-                    "{jstr(&scale_info.read(), \"runtime\")} · Allocator: {jstr(&scale_info.read(), \"allocator\")}"
+                    {format!("{} · Allocator: {}", jstr(&scale_info.read(), "runtime"), jstr(&scale_info.read(), "allocator"))}
                 }
             }
 
@@ -418,11 +418,11 @@ pub fn SettingsAuditTab(token: String, lang: Lang, is_admin: bool) -> Element {
                         tbody {
                             for log in audit_logs.read().iter().take(30) {
                                 tr {
-                                    td { class: "mono dir-ltr", style: "font-size: 0.74rem;", "{jstr(log, \"timestamp\")}" }
-                                    td { "{jstr(log, \"actor_name\")}" }
-                                    td { "{jstr(log, if lang.is_rtl() { \"action_fa\" } else { \"action_en\" })}" }
-                                    td { class: "mono dir-ltr", "{jstr(log, \"target\")}" }
-                                    td { class: "mono", "{jstr(log, \"severity\")}" }
+                                    td { class: "mono dir-ltr", style: "font-size: 0.74rem;", {jstr(log, "timestamp")} }
+                                    td { {jstr(log, "actor_name")} }
+                                    td { {jstr(log, if lang.is_rtl() { "action_fa" } else { "action_en" })} }
+                                    td { class: "mono dir-ltr", {jstr(log, "target")} }
+                                    td { class: "mono", {jstr(log, "severity")} }
                                 }
                             }
                         }

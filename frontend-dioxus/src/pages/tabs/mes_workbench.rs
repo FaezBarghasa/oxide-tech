@@ -60,7 +60,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/mes/lots", Some(&t), &json!({ "kitId": kid, "kitCode": kid, "qty": q }), lang).await;
             msg.set(Some(lang.pick("بچ ۵ مرحله‌ای MES ایجاد شد.", "5-stage MES lot created.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -76,7 +76,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/mes/andon", Some(&t), &json!({ "station": st, "messageFa": m, "messageEn": m }), lang).await;
             andon_msg.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -90,7 +90,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/workbench/test-jig", Some(&t), &json!({ "serialNo": sn, "kitCode": "OX-PLC-400-IND", "voltageV": v, "currentA": a, "passed": true }), lang).await;
             msg.set(Some(lang.pick("نتیجه تست جیگ سخت‌افزاری ثبت شد.", "Hardware test-jig run logged.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -108,7 +108,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
             let _ = api_post_json("/api/sops", Some(&t), &json!({ "code": c, "titleFa": title, "titleEn": title, "category": "PRODUCTION", "steps": steps }), lang).await;
             sop_title.set(String::new());
             sop_steps.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -132,7 +132,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                 Ok(_) => {
                     store.is_offline.set(false);
                     msg.set(Some(lang.pick("زمان‌سنج کارگاه آغاز شد.", "Workshop timer started.").into()));
-                    reload_tick.set(*reload_tick.read() + 1);
+                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                 }
                 Err(_) => {
                     let count = enqueue_timer_event(QueuedTimerEvent {
@@ -167,7 +167,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                 synced,
                 remaining
             )));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -188,7 +188,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
             .await;
             rma_notes.set(String::new());
             msg.set(Some(lang.pick("گزارش تریاژ خرابی برد (RMA) ثبت شد.", "RMA defect triage logged.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -247,7 +247,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                                     Ok(_) => {
                                                         store.is_offline.set(false);
                                                         msg.set(Some(lang.pick("زمان‌سنج متوقف و در گزارش کارکرد ثبت شد.", "Timer stopped and logged.").into()));
-                                                        reload_tick.set(*reload_tick.read() + 1);
+                                                        { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                     }
                                                     Err(_) => {
                                                         let count = enqueue_timer_event(QueuedTimerEvent {
@@ -277,7 +277,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                     div { style: "display: flex; flex-wrap: wrap; gap: 8px;",
                         for te in tt_entries.iter().take(4) {
                             div { class: "mono", style: "font-size: 0.76rem; padding: 4px 8px; border: 1px solid var(--hairline); border-radius: 6px;",
-                                "{jstr(te, \"operation_code\")} · {jstr(te, \"label\")} ({ji64(te, \"duration_sec\")}s)"
+                                {format!("{} · {} ({}s)", jstr(te, "operation_code"), jstr(te, "label"), ji64(te, "duration_sec"))}
                             }
                         }
                     }
@@ -312,9 +312,9 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                         rsx! {
                                             tr { key: "{woid}",
                                                 td { class: "mono dir-ltr", "{woid}" }
-                                                td { class: "mono dir-ltr", "{jstr(wo, \"kit_code\")}" }
-                                                td { class: "mono", "{ji64(wo, \"qty\")}" }
-                                                td { class: "mono state-copper", "{jstr(wo, \"stage\")}" }
+                                                td { class: "mono dir-ltr", {jstr(wo, "kit_code")} }
+                                                td { class: "mono", {format!("{}", ji64(wo, "qty"))} }
+                                                td { class: "mono state-copper", {jstr(wo, "stage")} }
                                                 td {
                                                     button {
                                                         class: "btn-ghost",
@@ -324,7 +324,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                                             let id = woid.clone();
                                                             spawn(async move {
                                                                 let _ = api_patch_json(&format!("/api/workorders/{}/advance", id), Some(&t), &json!({}), lang).await;
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         {lang.pick("پیشبرد مرحله", "Advance WO")}
@@ -355,9 +355,9 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                 rsx! {
                                     tr { key: "{lid}",
                                         td { class: "mono dir-ltr", "{lid}" }
-                                        td { class: "mono dir-ltr", "{jstr(l, \"kit_code\")}" }
-                                        td { class: "mono", "{ji64(l, \"qty\")}" }
-                                        td { class: "mono state-copper", "{jstr(l, \"current_stage\")}" }
+                                        td { class: "mono dir-ltr", {jstr(l, "kit_code")} }
+                                        td { class: "mono", {format!("{}", ji64(l, "qty"))} }
+                                        td { class: "mono state-copper", {jstr(l, "current_stage")} }
                                         td { class: if bom_ok { "mono state-ok" } else { "mono state-err" }, if bom_ok { "VERIFIED" } else { "UNCHECKED" } }
                                         td {
                                             if !bom_ok {
@@ -369,7 +369,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                                         let id = lid.clone();
                                                         spawn(async move {
                                                             let _ = api_post_json(&format!("/api/mes/lots/{}/bom-check", id), Some(&t), &json!({}), lang).await;
-                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                         });
                                                     },
                                                     {lang.pick("تایید BOM", "Verify BOM")}
@@ -395,8 +395,8 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                 rsx! {
                                     tr { key: "{sid}",
                                         td { class: "mono dir-ltr", "{sid}" }
-                                        td { class: "mono dir-ltr", "{jstr(st, \"lot_id\")}" }
-                                        td { class: "mono", "{jstr(st, \"stage\")}" }
+                                        td { class: "mono dir-ltr", {jstr(st, "lot_id")} }
+                                        td { class: "mono", {jstr(st, "stage")} }
                                         td { class: if status == "DONE" { "mono state-ok" } else { "mono" }, "{status}" }
                                         td {
                                             if status == "IN_PROGRESS" {
@@ -408,7 +408,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                                         let id = sid.clone();
                                                         spawn(async move {
                                                             let _ = api_patch_json(&format!("/api/mes/routing/{}/advance", id), Some(&t), &json!({}), lang).await;
-                                                            reload_tick.set(*reload_tick.read() + 1);
+                                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                         });
                                                     },
                                                     {lang.pick("تکمیل و مرحله بعد", "Advance Stage")}
@@ -441,8 +441,8 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                             rsx! {
                                 div { key: "{aid}", style: "padding: 10px; border: 1px solid var(--hairline); border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px;",
                                     div {
-                                        div { class: "mono", style: "font-size: 0.78rem;", "{jstr(a, \"station\")} · {st}" }
-                                        div { style: "font-size: 0.85rem;", "{jstr(a, if lang.is_rtl() { \"message_fa\" } else { \"message_en\" })}" }
+                                        div { class: "mono", style: "font-size: 0.78rem;", {format!("{} · {}", jstr(a, "station"), st)} }
+                                        div { style: "font-size: 0.85rem;", {jstr(a, if lang.is_rtl() { "message_fa" } else { "message_en" })} }
                                     }
                                     if st == "OPEN" {
                                         button {
@@ -453,7 +453,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                                                 let id = aid.clone();
                                                 spawn(async move {
                                                     let _ = api_patch_json(&format!("/api/mes/andon/{}/resolve", id), Some(&t), &json!({}), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             {lang.pick("رفع شد", "Resolve")}
@@ -483,7 +483,7 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                     }
                     for j in jig_runs.iter().take(6) {
                         div { class: "mono dir-ltr", style: "font-size: 0.78rem; padding: 6px 0; border-bottom: 1px solid var(--hairline);",
-                            "{jstr(j, \"serial_no\")} · {jf64(j, \"voltage_v\"):.1}V / {jf64(j, \"current_a\"):.1}A · PASS"
+                            {format!("{} · {:.1}V / {:.1}A · PASS", jstr(j, "serial_no"), jf64(j, "voltage_v"), jf64(j, "current_a"))}
                         }
                     }
 
@@ -496,9 +496,9 @@ pub fn MesWorkbenchTab(token: String, lang: Lang) -> Element {
                     }
                     for s in sops.iter() {
                         div { style: "padding: 8px; border: 1px solid var(--hairline); border-radius: 6px;",
-                            div { class: "mono", style: "font-size: 0.78rem;", "{jstr(s, \"code\")} · {jstr(s, \"revision\")}" }
-                            div { style: "font-size: 0.86rem; font-weight: 600;", "{jstr(s, if lang.is_rtl() { \"title_fa\" } else { \"title_en\" })}" }
-                            div { style: "font-size: 0.78rem; color: var(--ink-secondary);", "{jstr(s, \"steps\")}" }
+                            div { class: "mono", style: "font-size: 0.78rem;", {format!("{} · {}", jstr(s, "code"), jstr(s, "revision"))} }
+                            div { style: "font-size: 0.86rem; font-weight: 600;", {jstr(s, if lang.is_rtl() { "title_fa" } else { "title_en" })} }
+                            div { style: "font-size: 0.78rem; color: var(--ink-secondary);", {jstr(s, "steps")} }
                         }
                     }
                 }

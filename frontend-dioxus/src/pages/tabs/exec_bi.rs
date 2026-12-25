@@ -92,7 +92,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
             )
             .await;
             status_msg.set(Some(lang.pick("قیمت فروش کیت به‌روزرسانی شد.", "Kit sale price updated.").to_string()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -131,7 +131,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
             div { class: "hairline-grid", style: "grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));",
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("ارزش کل سفارش‌ها", "Total Order Book")} }
-                    div { class: "mono", style: "margin-top: 6px; font-size: 1.15rem; font-weight: 600;", "{format_irr(ji64(&kpis, \"totalOrderBookIrr\"))} IRR" }
+                    div { class: "mono", style: "margin-top: 6px; font-size: 1.15rem; font-weight: 600;", {format!("{} IRR", format_irr(ji64(&kpis, "totalOrderBookIrr")))} }
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("سفارش‌های فعال", "Active Orders")} }
@@ -139,7 +139,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("پیشنهاد قیمت در انتظار", "Pending CRC Proposals")} }
-                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.15rem; font-weight: 600;", "{ji64(&kpis, \"pendingProposals\")}" }
+                    div { class: "mono state-copper", style: "margin-top: 6px; font-size: 1.15rem; font-weight: 600;", {format!("{}", ji64(&kpis, "pendingProposals"))} }
                 }
                 div { class: "hairline-cell",
                     div { class: "meta-line", {lang.pick("حاشیه سود ناخالص BI", "BI Gross Margin")} }
@@ -208,10 +208,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                             tbody {
                                 for pr in pred_items.iter().take(6) {
                                     tr {
-                                        td { class: "mono dir-ltr", "{jstr(pr, \"partCode\")}" }
-                                        td { class: "mono", "{ji64(pr, \"stockQty\")}" }
-                                        td { class: "mono", "{ji64(pr, \"daysRemaining\")}d" }
-                                        td { class: "mono state-copper", "{jstr(pr, \"risk\")}" }
+                                        td { class: "mono dir-ltr", {jstr(pr, "partCode")} }
+                                        td { class: "mono", {format!("{}", ji64(pr, "stockQty"))} }
+                                        td { class: "mono", {format!("{}d", ji64(pr, "daysRemaining"))} }
+                                        td { class: "mono state-copper", {jstr(pr, "risk")} }
                                     }
                                 }
                             }
@@ -227,10 +227,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                             tbody {
                                 for n in iot_nodes.iter().take(6) {
                                     tr {
-                                        td { class: "mono dir-ltr", "{jstr(n, \"deviceId\")}" }
-                                        td { class: "mono", "{jf64(n, \"tempC\"):.1}°C" }
-                                        td { class: "mono state-copper", "{jf64(n, \"powerW\"):.1}W" }
-                                        td { class: "mono state-ok", "{jstr(n, \"status\")}" }
+                                        td { class: "mono dir-ltr", {jstr(n, "deviceId")} }
+                                        td { class: "mono", {format!("{:.1}°C", jf64(n, "tempC"))} }
+                                        td { class: "mono state-copper", {format!("{:.1}W", jf64(n, "powerW"))} }
+                                        td { class: "mono state-ok", {jstr(n, "status")} }
                                     }
                                 }
                             }
@@ -267,10 +267,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                                     rsx! {
                                         tr { key: "{pid}",
                                             td { class: "mono dir-ltr", "{pid}" }
-                                            td { class: "mono dir-ltr", "{jstr(p, \"kit_name\")}" }
-                                            td { style: "font-size: 0.82rem;", "{jstr(p, \"trigger_reason\")}" }
-                                            td { class: "mono dir-ltr", "{format_irr(ji64(p, \"old_price_irr\"))}" }
-                                            td { class: "mono dir-ltr state-copper", "{format_irr(ji64(p, \"proposed_price_irr\"))}" }
+                                            td { class: "mono dir-ltr", {jstr(p, "kit_name")} }
+                                            td { style: "font-size: 0.82rem;", {jstr(p, "trigger_reason")} }
+                                            td { class: "mono dir-ltr", {format_irr(ji64(p, "old_price_irr"))} }
+                                            td { class: "mono dir-ltr state-copper", {format_irr(ji64(p, "proposed_price_irr"))} }
                                             td { class: "mono", "{st}" }
                                             td { style: "display: flex; gap: 6px;",
                                                 if st == "PENDING" {
@@ -283,7 +283,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                                                             spawn(async move {
                                                                 let _ = api_post_json(&format!("/api/executive/proposals/{}/approve", id), Some(&t), &json!({}), lang).await;
                                                                 status_msg.set(Some(lang.pick("پیشنهاد قیمت تایید و اعمال شد.", "Proposal approved & applied.").to_string()));
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         {lang.pick("تایید", "Approve")}
@@ -296,7 +296,7 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                                                             let id = pid_rj.clone();
                                                             spawn(async move {
                                                                 let _ = api_post_json(&format!("/api/executive/proposals/{}/reject", id), Some(&t), &json!({}), lang).await;
-                                                                reload_tick.set(*reload_tick.read() + 1);
+                                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                             });
                                                         },
                                                         {lang.pick("رد", "Reject")}
@@ -322,10 +322,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                             tbody {
                                 for h in hist.iter() {
                                     tr {
-                                        td { class: "mono", "{jstr(h, \"year_jalali\")}" }
-                                        td { class: "mono dir-ltr", "{format_irr(ji64(h, \"avg_board_cost_irr\"))}" }
-                                        td { class: "mono dir-ltr", "{format_irr(ji64(h, \"avg_sale_price_irr\"))}" }
-                                        td { class: "mono state-ok", "{jf64(h, \"margin_pct\"):.1}%" }
+                                        td { class: "mono", {jstr(h, "year_jalali")} }
+                                        td { class: "mono dir-ltr", {format_irr(ji64(h, "avg_board_cost_irr"))} }
+                                        td { class: "mono dir-ltr", {format_irr(ji64(h, "avg_sale_price_irr"))} }
+                                        td { class: "mono state-ok", {format!("{:.1}%", jf64(h, "margin_pct"))} }
                                     }
                                 }
                             }
@@ -341,10 +341,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                             tbody {
                                 for s in scrap.iter() {
                                     tr {
-                                        td { class: "mono", "{jstr(s, \"month\")}" }
-                                        td { class: "mono", "{ji64(s, \"boards_built\")}" }
-                                        td { class: "mono", "{ji64(s, \"scrap_count\")}" }
-                                        td { class: "mono", "{jf64(s, \"scrap_pct\"):.2}%" }
+                                        td { class: "mono", {jstr(s, "month")} }
+                                        td { class: "mono", {format!("{}", ji64(s, "boards_built"))} }
+                                        td { class: "mono", {format!("{}", ji64(s, "scrap_count"))} }
+                                        td { class: "mono", {format!("{:.2}%", jf64(s, "scrap_pct"))} }
                                     }
                                 }
                             }
@@ -356,10 +356,10 @@ pub fn ExecutiveBiTab(token: String, lang: Lang) -> Element {
                             tbody {
                                 for w in workers.iter() {
                                     tr {
-                                        td { "{jstr(w, if lang.is_rtl() { \"worker_name_fa\" } else { \"worker_name_en\" })}" }
-                                        td { class: "mono", "{ji64(w, \"boards_completed\")}" }
-                                        td { class: "mono state-copper", "{ji64(w, \"strikes\")} / 3" }
-                                        td { class: "mono dir-ltr", "{format_irr(ji64(w, \"earned_piecework_irr\"))}" }
+                                        td { {jstr(w, if lang.is_rtl() { "worker_name_fa" } else { "worker_name_en" })} }
+                                        td { class: "mono", {format!("{}", ji64(w, "boards_completed"))} }
+                                        td { class: "mono state-copper", {format!("{} / 3", ji64(w, "strikes"))} }
+                                        td { class: "mono dir-ltr", {format_irr(ji64(w, "earned_piecework_irr"))} }
                                     }
                                 }
                             }

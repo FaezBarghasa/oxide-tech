@@ -48,7 +48,8 @@ pub fn is_webauthn_available() -> bool {
         return false;
     };
     let has_pkc = js_sys::Reflect::has(&window, &"PublicKeyCredential".into()).unwrap_or(false);
-    has_pkc && window.navigator().credentials().is_ok()
+    let has_creds = js_sys::Reflect::has(&window.navigator(), &"credentials".into()).unwrap_or(false);
+    has_pkc && has_creds
 }
 
 /// Returns true when browser IndexedDB is available for offline workshop persistence.
@@ -221,10 +222,7 @@ pub async fn request_webauthn_assertion(
     let _ = js_sys::Reflect::set(&options, &"publicKey".into(), &public_key.into());
 
     let window = web_sys::window().ok_or_else(|| "Window unavailable.".to_string())?;
-    let creds = window
-        .navigator()
-        .credentials()
-        .map_err(|_| "CredentialsContainer unavailable.".to_string())?;
+    let creds = window.navigator().credentials();
     let get_fn = js_sys::Reflect::get(&creds, &"get".into())
         .map_err(|_| "navigator.credentials.get missing.".to_string())?;
     let func = js_sys::Function::from(get_fn);

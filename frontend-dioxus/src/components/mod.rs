@@ -61,7 +61,10 @@ pub fn TopBar() -> Element {
                     button {
                         class: "btn-ghost mobile-only",
                         style: "padding: 6px 11px; font-size: 0.82rem; min-height: 40px;",
-                        onclick: move |_| mobile_open.set(!*mobile_open.read()),
+                        onclick: move |_| {
+                            let next = !*mobile_open.read();
+                            mobile_open.set(next);
+                        },
                         if *mobile_open.read() { "×" } else { "≡" }
                     }
                 }
@@ -143,7 +146,7 @@ pub fn HardwareBlueprintStage(
                     width: "100%",
                     style: "max-height: 240px; height: auto;",
                     role: "img",
-                    aria_label: "{item.name_en}",
+                    title { "{item.name_en}" }
                     // Subtle PCB coordinate grid
                     defs {
                         pattern { id: "pcbGrid", width: "20", height: "20", pattern_units: "userSpaceOnUse",

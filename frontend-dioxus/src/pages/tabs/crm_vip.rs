@@ -54,7 +54,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
             .await;
             acc_fa.set(String::new());
             acc_en.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -71,7 +71,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
             let _ = api_post_json("/api/crm/leads", Some(&t), &json!({ "companyName": co, "contactName": ct }), lang).await;
             lead_co.set(String::new());
             lead_ct.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -92,7 +92,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
             )
             .await;
             msg.set(Some(lang.pick("پیش‌فاکتور جدید OEM صادر شد.", "New OEM quote created.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -112,7 +112,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
             )
             .await;
             msg.set(Some(lang.pick("ارسال نمونه مهندسی ثبت شد.", "Engineering sample logged.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -161,9 +161,9 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                                     rsx! {
                                         tr { key: "{aid}",
                                             td { class: "mono dir-ltr", "{aid}" }
-                                            td { "{jstr(a, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })}" }
-                                            td { class: "mono state-ok", "{ji64(a, \"health_score\")}/100" }
-                                            td { class: "mono dir-ltr", "{format_irr(ji64(a, \"annual_potential_irr\"))}" }
+                                            td { {jstr(a, if lang.is_rtl() { "name_fa" } else { "name_en" })} }
+                                            td { class: "mono state-ok", {format!("{}/100", ji64(a, "health_score"))} }
+                                            td { class: "mono dir-ltr", {format_irr(ji64(a, "annual_potential_irr"))} }
                                             td { class: "mono", "{ago}d / {cyc}d" }
                                             td {
                                                 button {
@@ -210,8 +210,8 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                             rsx! {
                                 div { key: "{qid}", style: "padding: 8px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center; gap: 8px;",
                                     div {
-                                        div { class: "mono", style: "font-size: 0.8rem;", "{qid} · {jstr(q, \"kit_code\")} x{ji64(q, \"qty\")}" }
-                                        div { class: "mono dir-ltr state-copper", style: "font-size: 0.82rem;", "{format_irr(ji64(q, \"total_irr\"))} IRR · {st}" }
+                                        div { class: "mono", style: "font-size: 0.8rem;", {format!("{} · {} x{}", qid, jstr(q, "kit_code"), ji64(q, "qty"))} }
+                                        div { class: "mono dir-ltr state-copper", style: "font-size: 0.82rem;", {format!("{} IRR · {}", format_irr(ji64(q, "total_irr")), st)} }
                                     }
                                     if st != "CONVERTED" {
                                         button {
@@ -223,7 +223,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                                                 spawn(async move {
                                                     let _ = api_post_json(&format!("/api/crm/v2/quotes/{}/convert-order", id), Some(&t), &json!({}), lang).await;
                                                     msg.set(Some(lang.pick("پیش‌فاکتور به سفارش تولید تبدیل شد.", "Quote converted to Production Order.").into()));
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             {lang.pick("تبدیل به سفارش", "Convert")}
@@ -246,7 +246,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                             let tok_s = token.clone();
                             rsx! {
                                 div { key: "{sid}", style: "display: flex; justify-content: space-between; padding: 6px 0; font-size: 0.82rem;",
-                                    span { class: "mono", "{jstr(s, \"kit_code\")} x{ji64(s, \"qty\")} · {jstr(s, \"status\")}" }
+                                    span { class: "mono", {format!("{} x{} · {}", jstr(s, "kit_code"), ji64(s, "qty"), jstr(s, "status"))} }
                                     button {
                                         class: "btn-ghost",
                                         style: "padding: 2px 6px; font-size: 0.7rem;",
@@ -255,7 +255,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                                             let id = sid.clone();
                                             spawn(async move {
                                                 let _ = api_patch_json(&format!("/api/crm/v2/samples/{}", id), Some(&t), &json!({ "status": "APPROVED" }), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "Approve"
@@ -276,8 +276,8 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                             rsx! {
                                 div { key: "{lid}", style: "padding: 8px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center; gap: 8px;",
                                     div {
-                                        div { style: "font-weight: 600; font-size: 0.88rem;", "{jstr(l, \"company_name\")}" }
-                                        div { class: "mono", style: "font-size: 0.76rem; color: var(--ink-muted);", "{jstr(l, \"contact_name\")} · {st}" }
+                                        div { style: "font-weight: 600; font-size: 0.88rem;", {jstr(l, "company_name")} }
+                                        div { class: "mono", style: "font-size: 0.76rem; color: var(--ink-muted);", {format!("{} · {}", jstr(l, "contact_name"), st)} }
                                     }
                                     if st != "WON" {
                                         button {
@@ -288,7 +288,7 @@ pub fn CrmV2Tab(token: String, lang: Lang) -> Element {
                                                 let id = lid.clone();
                                                 spawn(async move {
                                                     let _ = api_post_json(&format!("/api/crm/leads/{}/graduate", id), Some(&t), &json!({}), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             {lang.pick("ارتقا به VIP", "Graduate")}
@@ -357,7 +357,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                             div { key: "{kid}", class: "hairline-cell", style: "display: flex; flex-direction: column; justify-content: space-between; gap: 10px;",
                                 div {
                                     div { class: "mono dir-ltr", style: "font-size: 0.78rem; color: var(--ink-muted);", "{kcode}" }
-                                    h3 { style: "margin-top: 6px; font-size: 0.98rem;", "{jstr(k, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })}" }
+                                    h3 { style: "margin-top: 6px; font-size: 0.98rem;", {jstr(k, if lang.is_rtl() { "name_fa" } else { "name_en" })} }
                                     div { class: "mono dir-ltr state-copper", style: "margin-top: 8px; font-weight: 600;", "{format_irr(price)} IRR" }
                                 }
                                 button {
@@ -369,7 +369,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                                         let c = kcode.clone();
                                         spawn(async move {
                                             let _ = api_post_json("/api/vip/cart", Some(&t), &json!({ "kitId": id, "kitCode": c, "qty": 5, "unitPriceIrr": price }), lang).await;
-                                            reload_tick.set(*reload_tick.read() + 1);
+                                            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                         });
                                     },
                                     {lang.pick("افزودن ۵ عدد به سبد", "Add 5x to B2B Cart")}
@@ -394,7 +394,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                                     spawn(async move {
                                         let _ = api_post_json("/api/vip/cart/checkout", Some(&t), &json!({}), lang).await;
                                         msg.set(Some(lang.pick("سفارش‌های سبد خرید با موفقیت نهایی شد.", "B2B cart checked out into production orders.").into()));
-                                        reload_tick.set(*reload_tick.read() + 1);
+                                        { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                     });
                                 },
                                 {lang.pick("ثبت نهایی سفارش", "Checkout Cart")}
@@ -410,7 +410,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                             let tok_rm = token.clone();
                             rsx! {
                                 div { key: "{cid}", style: "display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--hairline);",
-                                    span { class: "mono", "{jstr(c, \"kit_code\")} x{ji64(c, \"qty\")}" }
+                                    span { class: "mono", {format!("{} x{}", jstr(c, "kit_code"), ji64(c, "qty"))} }
                                     button {
                                         class: "btn-ghost",
                                         style: "padding: 2px 6px; font-size: 0.72rem;",
@@ -419,7 +419,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                                             let id = cid.clone();
                                             spawn(async move {
                                                 let _ = api_delete_json(&format!("/api/vip/cart/{}", id), Some(&t), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "×"
@@ -439,8 +439,8 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                             rsx! {
                                 div { key: "{oid}", style: "display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hairline);",
                                     div {
-                                        div { class: "mono", style: "font-size: 0.8rem;", "{oid} · {jstr(o, \"kit_name\")} x{ji64(o, \"qty\")}" }
-                                        div { class: "mono", style: "font-size: 0.76rem; color: var(--ink-muted);", "{jstr(o, \"status\")}" }
+                                        div { class: "mono", style: "font-size: 0.8rem;", {format!("{} · {} x{}", oid, jstr(o, "kit_name"), ji64(o, "qty"))} }
+                                        div { class: "mono", style: "font-size: 0.76rem; color: var(--ink-muted);", {jstr(o, "status")} }
                                     }
                                     button {
                                         class: "btn-ghost",
@@ -451,7 +451,7 @@ pub fn VipPortalTab(token: String, lang: Lang) -> Element {
                                             spawn(async move {
                                                 let _ = api_post_json(&format!("/api/vip/orders/{}/reorder", id), Some(&t), &json!({}), lang).await;
                                                 msg.set(Some(lang.pick("سفارش مجدد ثبت شد.", "1-Click reorder submitted.").into()));
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         {lang.pick("سفارش مجدد", "Reorder")}

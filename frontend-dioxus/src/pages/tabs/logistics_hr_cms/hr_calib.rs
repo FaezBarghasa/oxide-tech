@@ -41,7 +41,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/todos", Some(&t), &json!({ "title": title, "priority": "HIGH" }), lang).await;
             todo_title.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -55,7 +55,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/projects", Some(&t), &json!({ "code": c, "titleFa": title, "titleEn": title }), lang).await;
             prj_title.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -76,7 +76,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
             )
             .await;
             lv_reason.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -110,7 +110,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                 div { key: "{pid}", style: "padding: 8px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center;",
                                     div {
                                         div { class: "mono", style: "font-size: 0.78rem;", "{jstr(p, \"code\")} · {jstr(p, \"stage\")} ({ji64(p, \"progress_pct\")}%)" }
-                                        div { style: "font-size: 0.86rem;", "{jstr(p, if lang.is_rtl() { \"title_fa\" } else { \"title_en\" })}" }
+                                        div { style: "font-size: 0.86rem;", {jstr(p, if lang.is_rtl() { "title_fa" } else { "title_en" })} }
                                     }
                                     button {
                                         class: "btn-ghost",
@@ -120,7 +120,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                             let id = pid.clone();
                                             spawn(async move {
                                                 let _ = api_post_json(&format!("/api/projects/{}/graduate", id), Some(&t), &json!({}), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "Release"
@@ -148,7 +148,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                                     let id = tkid.clone();
                                                     spawn(async move {
                                                         let _ = api_patch_json(&format!("/api/projects/tasks/{}", id), Some(&t), &json!({ "status": "DONE" }), lang).await;
-                                                        reload_tick.set(*reload_tick.read() + 1);
+                                                        { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                     });
                                                 },
                                                 "Complete"
@@ -171,7 +171,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                 let t = tok_ci.clone();
                                 spawn(async move {
                                     let _ = api_post_json("/api/attendance/check-in", Some(&t), &json!({}), lang).await;
-                                    reload_tick.set(*reload_tick.read() + 1);
+                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                 });
                             },
                             {lang.pick("ثبت ورود (Check-In)", "Check In")}
@@ -182,7 +182,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                 let t = tok_co.clone();
                                 spawn(async move {
                                     let _ = api_post_json("/api/attendance/check-out", Some(&t), &json!({}), lang).await;
-                                    reload_tick.set(*reload_tick.read() + 1);
+                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                 });
                             },
                             {lang.pick("ثبت خروج (Check-Out)", "Check Out")}
@@ -224,7 +224,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                                 let id = lrid.clone();
                                                 spawn(async move {
                                                     let _ = api_patch_json(&format!("/api/attendance/leave/{}", id), Some(&t), &json!({ "status": "APPROVED" }), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             "Approve"
@@ -247,7 +247,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                 div { key: "{cid}", style: "padding: 8px 0; border-bottom: 1px solid var(--hairline); display: flex; justify-content: space-between; align-items: center;",
                                     div {
                                         div { class: "mono", style: "font-size: 0.78rem;", "{jstr(c, \"asset_code\")} · {jstr(c, \"status\")}" }
-                                        div { style: "font-size: 0.85rem;", "{jstr(c, if lang.is_rtl() { \"name_fa\" } else { \"name_en\" })}" }
+                                        div { style: "font-size: 0.85rem;", {jstr(c, if lang.is_rtl() { "name_fa" } else { "name_en" })} }
                                     }
                                     button {
                                         class: "btn-ghost",
@@ -257,7 +257,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                             let id = cid.clone();
                                             spawn(async move {
                                                 let _ = api_post_json(&format!("/api/equipment/calibrations/{}/certify", id), Some(&t), &json!({}), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "Certify"
@@ -294,7 +294,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                                 let id = tid.clone();
                                                 spawn(async move {
                                                     let _ = api_patch_json(&format!("/api/todos/{}", id), Some(&t), &json!({ "done": !done }), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             if done { "Undo" } else { "Done" }
@@ -307,7 +307,7 @@ pub fn ProjectsHrCalTab(token: String, lang: Lang) -> Element {
                                                 let id = tid_d.clone();
                                                 spawn(async move {
                                                     let _ = api_delete_json(&format!("/api/todos/{}", id), Some(&t), lang).await;
-                                                    reload_tick.set(*reload_tick.read() + 1);
+                                                    { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                                 });
                                             },
                                             "×"

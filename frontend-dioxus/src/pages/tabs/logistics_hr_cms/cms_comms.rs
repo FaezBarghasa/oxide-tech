@@ -44,7 +44,7 @@ pub fn TelemetryCommsCmsTab(token: String, lang: Lang) -> Element {
         spawn(async move {
             let _ = api_post_json("/api/comms/notify", Some(&t), &json!({ "channel": c, "recipient": r, "messageFa": m, "messageEn": m }), lang).await;
             msg_txt.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -61,7 +61,7 @@ pub fn TelemetryCommsCmsTab(token: String, lang: Lang) -> Element {
             cms_slug.set(String::new());
             cms_title.set(String::new());
             cms_sum.set(String::new());
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -84,7 +84,7 @@ pub fn TelemetryCommsCmsTab(token: String, lang: Lang) -> Element {
                             let t = tok_ls.clone();
                             spawn(async move {
                                 let _ = api_post_json("/api/executive/telemetry/load-step", Some(&t), &json!({ "targetCurrentA": 18.5 }), lang).await;
-                                reload_tick.set(*reload_tick.read() + 1);
+                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                             });
                         },
                         {lang.pick("تزریق بار ۱۸.۵ آمپر", "Inject 18.5A Load Step")}
@@ -168,7 +168,7 @@ pub fn TelemetryCommsCmsTab(token: String, lang: Lang) -> Element {
                                 div { key: "{eid}", style: "display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--hairline);",
                                     div {
                                         div { class: "mono dir-ltr", style: "font-size: 0.76rem; color: var(--ink-muted);", "/articles/{jstr(e, \"slug\")} · {jstr(e, \"status\")}" }
-                                        div { style: "font-size: 0.85rem;", "{jstr(e, if lang.is_rtl() { \"title_fa\" } else { \"title_en\" })}" }
+                                        div { style: "font-size: 0.85rem;", {jstr(e, if lang.is_rtl() { "title_fa" } else { "title_en" })} }
                                     }
                                     button {
                                         class: "btn-ghost",
@@ -178,7 +178,7 @@ pub fn TelemetryCommsCmsTab(token: String, lang: Lang) -> Element {
                                             let id = eid.clone();
                                             spawn(async move {
                                                 let _ = api_delete_json(&format!("/api/cms/entries/{}", id), Some(&t), lang).await;
-                                                reload_tick.set(*reload_tick.read() + 1);
+                                                { let next = *reload_tick.read() + 1; reload_tick.set(next); }
                                             });
                                         },
                                         "×"

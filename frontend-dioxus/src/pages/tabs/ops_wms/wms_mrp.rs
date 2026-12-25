@@ -49,7 +49,7 @@ pub fn WmsMrpTab(token: String, lang: Lang) -> Element {
             )
             .await;
             status_msg.set(Some(lang.pick("حواله انتقال انبار ثبت شد.", "Warehouse transfer logged.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -87,7 +87,7 @@ pub fn WmsMrpTab(token: String, lang: Lang) -> Element {
             )
             .await;
             status_msg.set(Some(lang.pick("انبارگردانی دوره‌ای (Cycle Count) ثبت شد.", "WMS cycle count logged.").into()));
-            reload_tick.set(*reload_tick.read() + 1);
+            { let next = *reload_tick.read() + 1; reload_tick.set(next); }
         });
     };
 
@@ -124,7 +124,7 @@ pub fn WmsMrpTab(token: String, lang: Lang) -> Element {
                             for r in forecast.iter() {
                                 tr { key: "{jstr(r, \"partCode\")}",
                                     td { class: "mono dir-ltr", "{jstr(r, \"partCode\")}" }
-                                    td { "{jstr(r, if lang.is_rtl() { \"nameFa\" } else { \"nameEn\" })}" }
+                                    td { {jstr(r, if lang.is_rtl() { "nameFa" } else { "nameEn" })} }
                                     td { class: "mono", "{ji64(r, \"stockQty\")}" }
                                     td { class: "mono", "{jf64(r, \"dailyBurn\"):.1}/d" }
                                     td { class: "mono", "{ji64(r, \"runwayDays\")}d" }

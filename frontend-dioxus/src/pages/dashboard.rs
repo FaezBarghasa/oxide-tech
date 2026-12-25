@@ -72,8 +72,8 @@ pub fn WorkspacePage() -> Element {
         (WorkspaceTab::CrmV2, "CRM", "CRM v2 مشتریان OEM", "CRM v2 & Leads", store.has_permission("ops:inventory")),
         (WorkspaceTab::VipPortal, "VIP", "پورتال و سبد VIP", "VIP OEM Portal", store.has_permission("vip:catalog") || is_super_admin),
         (WorkspaceTab::LogisticsRfq, "LOG", "لجستیک و RFQ", "Logistics & RFQs", store.has_permission("ops:inventory")),
-        (WorkspaceTab::ProjectsHrCal, "R&D", "R&D، HR و کالیبراسیون", "R&D, HR & Calibrations", true),
-        (WorkspaceTab::TelemetryCommsCms, "IOT", "تله‌متری، پیامک و CMS", "Telemetry, Comms & CMS", true),
+        (WorkspaceTab::ProjectsHrCal, "R&D", "R&D، HR و کالیبراسیون", "R&D, HR & Calibrations", store.has_permission("ops:inventory") || store.has_permission("workorders:execute")),
+        (WorkspaceTab::TelemetryCommsCms, "IOT", "تله‌متری، پیامک و CMS", "Telemetry, Comms & CMS", store.has_permission("analytics:executive") || store.has_permission("ops:inventory")),
         (WorkspaceTab::UsersRbac, "USR", "کاربران و RBAC", "Users & RBAC", store.has_permission("users:view")),
         (WorkspaceTab::SettingsAudit, "SYS", "تنظیمات و ممیزی", "Settings & Audit", store.has_permission("audit:view")),
     ];
