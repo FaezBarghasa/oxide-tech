@@ -216,7 +216,10 @@ fn Home() -> Element {
                             }
                             button {
                                 class: "ox-lang-btn", r#type: "button", aria_label: "بعدی",
-                                onclick: move |_| device_idx.set((*device_idx.read() + 1) % 5),
+                                onclick: move |_| {
+                                    let cur = *device_idx.read();
+                                    device_idx.set((cur + 1) % 5);
+                                },
                                 "›"
                             }
                         }
