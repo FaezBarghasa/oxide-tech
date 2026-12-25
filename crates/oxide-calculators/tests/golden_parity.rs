@@ -1,11 +1,12 @@
-use oxide_shared::{
+use oxide_calculators::{
     calculate_bom_cascade_delta, calculate_cash_advance_rollover, calculate_dynamic_suggested_price,
     compute_gross_component_qty, compute_net_shortage, compute_pack_aligned_order_qty,
     compute_runway_days, compute_station_load_pct, compute_strike_penalty_irr,
-    compute_weighted_daily_burn, evaluate_asymmetric_purchase, get_runway_status, irr_to_toman,
-    toman_to_irr, AsymmetricPurchaseEvaluation, BomCascadeDelta, CashAdvanceRollover,
+    compute_weighted_daily_burn, evaluate_asymmetric_purchase, get_runway_status,
+    AsymmetricPurchaseEvaluation, BomCascadeDelta, CashAdvanceRollover,
     DynamicSuggestedPrice,
 };
+use oxide_core::{irr_to_toman, toman_to_irr};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

@@ -1,42 +1,69 @@
+[package]
+name = "oxide-os"
+version = "2.0.0"
+edition = "2024"
+license = "PROPRIETARY"
+publish = false
+description = "Oxide-OS v2.0 — single monolithic pure-Rust application (Dioxus 0.7 fullstack + embedded SurrealDB 4.1.5)"
+
 [workspace]
 resolver = "3"
-members = ["crates/oxide-shared", "backend-rust", "frontend-dioxus"]
+members = [
+    ".",
+    "crates/oxide-core",
+    "crates/oxide-calculators",
+    "crates/oxide-db",
+    "crates/oxide-services",
+    "crates/oxide-ui",
+]
 
 [workspace.package]
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 license = "PROPRIETARY"
 publish = false
 
 [workspace.dependencies]
-oxide-shared = { path = "crates/oxide-shared" }
+oxide-core = { path = "crates/oxide-core" }
+oxide-calculators = { path = "crates/oxide-calculators" }
+oxide-db = { path = "crates/oxide-db" }
+oxide-services = { path = "crates/oxide-services" }
+oxide-ui = { path = "crates/oxide-ui" }
+dioxus = { version = "0.7", features = ["router", "fullstack"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# Exact pinned SurrealDB version (zero wildcards) for deterministic SurrealKV storage & EXPORT/IMPORT drills
-surrealdb = { version = "4.1.5", features = [
-    "kv-surrealkv",
-    "protocol-ws",
-    "protocol-http",
-] }
+surrealdb = { version = "4.1.5", features = ["kv-surrealkv", "kv-mem"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+dashmap = "6"
+scrypt = "0.12"
+rand = "0.10"
+hex = "0.4"
+sha2 = "0.11"
+hmac = "0.13"
+subtle = "2"
+url = "2"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-# Production backend profile (Fat LTO + stripped single binary)
+[features]
+default = []
+web = ["oxide-ui/web", "dioxus/web"]
+server = ["oxide-ui/server", "dioxus/server", "dep:tracing-subscriber"]
+
+[dependencies]
+oxide-ui = { workspace = true }
+dioxus = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+
 [profile.release]
 opt-level = 3
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = true
 
-# Low-memory server build profile (1 vCore / 1 GB DDR3 safety fallback)
-[profile.release-lowmem]
-inherits = "release"
-opt-level = "s"
-lto = "thin"
-codegen-units = 4
-panic = "abort"
-strip = true
-
-# Size-optimized WebAssembly release profile for Iranian mobile networks (pair with wasm-opt -Oz + Brotli-11)
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
@@ -44,10 +71,3 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = false
-
-[profile.wasm-dev]
-inherits = "dev"
-opt-level = 1
-
-[profile.server-dev]
-inherits = "dev"

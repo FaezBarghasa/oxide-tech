@@ -1,0 +1,10 @@
+[application]
+name = "oxide-os"
+default_platform = "web"
+
+[web.app]
+title = "Oxide-OS v2.0 | Monolithic Rust ERP"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "crates"]
