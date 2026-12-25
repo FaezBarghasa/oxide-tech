@@ -39,7 +39,7 @@ strip = true
 # Size-optimized WebAssembly release profile for Iranian mobile networks (pair with wasm-opt -Oz + Brotli-11)
 [profile.wasm-release]
 inherits = "release"
-opt-level = "z"
+opt-level = "Z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"

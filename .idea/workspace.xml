@@ -6,7 +6,8 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="d426abea-35a0-47f8-b122-41c877d2139a" name="Changes" comment="finilize">
-      <change beforePath="$PROJECT_DIR$/pnpm-lock.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pnpm-lock.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -28,6 +29,65 @@
     &quot;accountId&quot;: &quot;e2d27a95-a3a9-4125-854d-88e81f1c7aba&quot;
   }
 }</component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0000010886317134" />
+      <entry key="S2" value="1.0541626205489487" />
+      <entry key="S5" value="1.472056248411787" />
+      <entry key="S10" value="1.971615676604063" />
+      <entry key="S30" value="2.5722235971280787" />
+      <entry key="S60" value="2.7732569500210396" />
+      <entry key="M2" value="2.8832185032374738" />
+      <entry key="M5" value="2.952442503894223" />
+      <entry key="M10" value="2.9760781667396383" />
+      <entry key="M15" value="2.984020144175866" />
+      <entry key="M30" value="2.9919940458143834" />
+      <entry key="H1" value="2.99599300829712" />
+      <entry key="H2" value="2.9979954994890656" />
+      <entry key="H4" value="2.9989974984536767" />
+      <entry key="D1" value="2.99983288149674" />
+      <entry key="W1" value="2.9999761250729735" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.8950250709279725" />
+      <entry key="MS500" value="0.9780642642774822" />
+      <entry key="S2" value="1.0445390035744548" />
+      <entry key="S5" value="1.4552797708548166" />
+      <entry key="S10" value="1.955421679639699" />
+      <entry key="S30" value="2.5636806992721533" />
+      <entry key="S60" value="2.7684578017912815" />
+      <entry key="M2" value="2.8806744890971423" />
+      <entry key="M5" value="2.9513885104482864" />
+      <entry key="M10" value="2.9755449565648484" />
+      <entry key="M15" value="2.9836632787406026" />
+      <entry key="M30" value="2.991814914280488" />
+      <entry key="H1" value="2.995903267294899" />
+      <entry key="H2" value="2.997950585112579" />
+      <entry key="H4" value="2.9989750302882596" />
+      <entry key="D1" value="2.9998291352771895" />
+      <entry key="W1" value="2.9999755898613882" />
+    </decayedShown>
+  </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 2,
   &quot;fromUser&quot;: false
@@ -81,7 +141,8 @@
       <workItem from="1782907484111" duration="2540000" />
       <workItem from="1797660547995" duration="115000" />
       <workItem from="1797660676493" duration="1541000" />
-      <workItem from="1797662270777" duration="370000" />
+      <workItem from="1797662270777" duration="614000" />
+      <workItem from="1797662890323" duration="2254000" />
     </task>
     <task id="LOCAL-00001" summary="finilize">
       <option name="closed" value="true" />
@@ -91,7 +152,15 @@
       <option name="project" value="LOCAL" />
       <updated>1782909181436</updated>
     </task>
-    <option name="localTasksCounter" value="2" />
+    <task id="LOCAL-00002" summary="finilize">
+      <option name="closed" value="true" />
+      <created>1797662804354</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1797662804354</updated>
+    </task>
+    <option name="localTasksCounter" value="3" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
