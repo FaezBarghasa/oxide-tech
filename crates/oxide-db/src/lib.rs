@@ -18,8 +18,6 @@ pub struct DbConfig {
     pub database: String,
     pub user: Option<String>,
     pub pass: Option<String>,
-    pub cache_mb: u64,
-    pub memtable_mb: u64,
     pub fixtures_dir: Option<PathBuf>,
 }
 
@@ -49,16 +47,6 @@ impl Default for DbConfig {
                 .ok()
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
-            cache_mb: std::env::var("SURREALDB_CACHE_MB")
-                .ok()
-                .and_then(|s| s.trim().parse::<u64>().ok())
-                .filter(|&v| v > 0)
-                .unwrap_or(128),
-            memtable_mb: std::env::var("SURREALDB_MEMTABLE_MB")
-                .ok()
-                .and_then(|s| s.trim().parse::<u64>().ok())
-                .filter(|&v| v > 0)
-                .unwrap_or(64),
             fixtures_dir: None,
         }
     }
@@ -95,8 +83,8 @@ impl OxideDb {
         seed::seed_enterprise_fixtures(&db).await?;
 
         info!(
-            "OxideDb ready (ns={} db={} url={} cache_mb={} memtable_mb={})",
-            config.namespace, config.database, config.url, config.cache_mb, config.memtable_mb
+            "OxideDb ready (ns={} db={} url={})",
+            config.namespace, config.database, config.url
         );
 
         Ok(Self {
@@ -113,8 +101,6 @@ impl OxideDb {
             database: "erp_test".to_string(),
             user: None,
             pass: None,
-            cache_mb: 32,
-            memtable_mb: 16,
             fixtures_dir: None,
         })
         .await

@@ -14,7 +14,7 @@ pub struct BootstrapInfo {
     pub sms_required: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionInfo {
     pub token: String,
     pub expires_at: String,
@@ -27,14 +27,80 @@ pub struct SessionInfo {
     pub phone_verified: bool,
 }
 
-/// Direct in-process health check via `oxide-db` (no inner HTTP/REST API).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutiveSummary {
+    pub users_count: usize,
+    pub kits_count: usize,
+    pub parts_count: usize,
+    pub orders_count: usize,
+    pub db_ok: bool,
+    pub architecture: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KitSummary {
+    pub code: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub category: String,
+    pub sale_price_irr: i64,
+    pub stock_qty: i64,
+    pub spec_summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PartSummary {
+    pub part_code: String,
+    pub name_fa: String,
+    pub category: String,
+    pub stock_qty: i64,
+    pub reserved_qty: i64,
+    pub bin_location: String,
+    pub supplier: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkorderSummary {
+    pub id: String,
+    pub kit_code: String,
+    pub worker_name: String,
+    pub stage: String,
+    pub qty_done: i64,
+    pub qty_target: i64,
+    pub status: String,
+}
+
+#[cfg(feature = "server")]
+async fn require_route_access(
+    token: &str,
+    route: oxide_core::rbac::AppRoute,
+) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
+    if token.trim().is_empty() {
+        return Err(ServerFnError::new("Unauthorized: authentication required."));
+    }
+    let ctx = crate::server_ctx::get_context()
+        .await
+        .map_err(ServerFnError::new)?;
+    let user = oxide_services::auth::verify_session(&ctx, token)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    if !oxide_core::rbac::can_access_route(
+        &user.role,
+        route,
+        user.custom_permissions.as_deref(),
+    ) {
+        return Err(ServerFnError::new("Forbidden: insufficient permissions for this module."));
+    }
+    Ok((ctx, user))
+}
+
 #[server]
 pub async fn get_health() -> Result<HealthSnapshot, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let ctx = crate::server_ctx::get_context()
             .await
-            .map_err(|e| ServerFnError::new(e))?;
+            .map_err(ServerFnError::new)?;
         let db_ok = ctx.db.is_healthy().await;
         Ok(HealthSnapshot {
             status: if db_ok { "ok".into() } else { "degraded".into() },
@@ -54,13 +120,13 @@ pub async fn get_bootstrap_status() -> Result<BootstrapInfo, ServerFnError> {
     {
         let ctx = crate::server_ctx::get_context()
             .await
-            .map_err(|e| ServerFnError::new(e))?;
+            .map_err(ServerFnError::new)?;
         let st = oxide_services::auth::bootstrap_status(&ctx)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(BootstrapInfo {
             admin_claim_required: st.admin_claim_required,
-            sms_required: false, // Zero-cost default: admins verify phone numbers directly
+            sms_required: false,
         })
     }
     #[cfg(not(feature = "server"))]
@@ -75,7 +141,7 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
     {
         let ctx = crate::server_ctx::get_context()
             .await
-            .map_err(|e| ServerFnError::new(e))?;
+            .map_err(ServerFnError::new)?;
         let client_key = format!("id:{}", identifier.trim().to_ascii_lowercase());
         let s = oxide_services::auth::login(&ctx, &identifier, &password, &client_key)
             .await
@@ -99,6 +165,32 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
 }
 
 #[server]
+pub async fn logout_action(token: String) -> Result<(), ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        if token.trim().is_empty() {
+            return Ok(());
+        }
+        let ctx = crate::server_ctx::get_context()
+            .await
+            .map_err(ServerFnError::new)?;
+        let hash = oxide_services::security::hash_session_token(&token);
+        ctx.auth_cache.remove(&hash);
+        let _ = ctx
+            .db
+            .inner
+            .query("DELETE sessions WHERE token_hash = $th;")
+            .bind(("th", hash))
+            .await;
+        Ok(())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
 pub async fn claim_admin_action(
     username: Option<String>,
     password: String,
@@ -107,7 +199,7 @@ pub async fn claim_admin_action(
     {
         let ctx = crate::server_ctx::get_context()
             .await
-            .map_err(|e| ServerFnError::new(e))?;
+            .map_err(ServerFnError::new)?;
         oxide_services::auth::claim_super_admin(&ctx, username, password)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))
@@ -118,7 +210,6 @@ pub async fn claim_admin_action(
     }
 }
 
-/// Zero-cost phone verification: admin marks a user's phone number verified without paid SMS OTP.
 #[server]
 pub async fn admin_verify_phone_action(
     token: String,
@@ -129,7 +220,7 @@ pub async fn admin_verify_phone_action(
     {
         let ctx = crate::server_ctx::get_context()
             .await
-            .map_err(|e| ServerFnError::new(e))?;
+            .map_err(ServerFnError::new)?;
         let admin = oxide_services::auth::verify_session(&ctx, &token)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -143,50 +234,14 @@ pub async fn admin_verify_phone_action(
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ExecutiveSummary {
-    pub users_count: usize,
-    pub kits_count: usize,
-    pub parts_count: usize,
-    pub orders_count: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct KitSummary {
-    pub code: String,
-    pub name_fa: String,
-    pub category: String,
-    pub sale_price_irr: i64,
-    pub stock_qty: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PartSummary {
-    pub part_code: String,
-    pub name_fa: String,
-    pub stock_qty: i64,
-    pub reserved_qty: i64,
-    pub bin_location: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WorkorderSummary {
-    pub id: String,
-    pub kit_code: String,
-    pub worker_name: String,
-    pub stage: String,
-    pub qty_done: i64,
-    pub qty_target: i64,
-    pub status: String,
-}
-
+/// Protected: Executive dashboard summary + system health (never exposed anonymously).
 #[server]
-pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFnError> {
+pub async fn get_executive_summary_action(token: String) -> Result<ExecutiveSummary, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let ctx = crate::server_ctx::get_context()
-            .await
-            .map_err(ServerFnError::new)?;
+        let (ctx, _user) =
+            require_route_access(&token, oxide_core::rbac::AppRoute::Executive).await?;
+        let db_ok = ctx.db.is_healthy().await;
         let mut res = ctx
             .db
             .inner
@@ -213,6 +268,8 @@ pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFn
             kits_count: extract(k),
             parts_count: extract(p),
             orders_count: extract(o),
+            db_ok,
+            architecture: "monolith: dioxus-0.7-fullstack + oxide-services + surrealdb-4.1.5".into(),
         })
     }
     #[cfg(not(feature = "server"))]
@@ -221,6 +278,7 @@ pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFn
     }
 }
 
+/// Public catalog view for OEM showcase & VIP portal.
 #[server]
 pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
     #[cfg(feature = "server")]
@@ -231,7 +289,7 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
         let mut res = ctx
             .db
             .inner
-            .query("SELECT code, name_fa, category, sale_price_irr, stock_qty FROM kits ORDER BY code ASC;")
+            .query("SELECT code, name_fa, name_en, category, sale_price_irr, stock_qty, spec_summary FROM kits ORDER BY code ASC;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         let rows: Vec<serde_json::Value> = res
@@ -242,9 +300,11 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
             .map(|r| KitSummary {
                 code: r.get("code").and_then(|v| v.as_str()).unwrap_or("").into(),
                 name_fa: r.get("name_fa").and_then(|v| v.as_str()).unwrap_or("").into(),
+                name_en: r.get("name_en").and_then(|v| v.as_str()).unwrap_or("").into(),
                 category: r.get("category").and_then(|v| v.as_str()).unwrap_or("").into(),
                 sale_price_irr: r.get("sale_price_irr").and_then(|v| v.as_i64()).unwrap_or(0),
                 stock_qty: r.get("stock_qty").and_then(|v| v.as_i64()).unwrap_or(0),
+                spec_summary: r.get("spec_summary").and_then(|v| v.as_str()).unwrap_or("").into(),
             })
             .collect())
     }
@@ -254,17 +314,16 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
     }
 }
 
+/// Protected: Central warehouse inventory (`stores_parts`).
 #[server]
-pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
+pub async fn list_parts_action(token: String) -> Result<Vec<PartSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let ctx = crate::server_ctx::get_context()
-            .await
-            .map_err(ServerFnError::new)?;
+        let (ctx, _user) = require_route_access(&token, oxide_core::rbac::AppRoute::Ops).await?;
         let mut res = ctx
             .db
             .inner
-            .query("SELECT part_code, name_fa, stock_qty, reserved_qty, bin_location FROM stores_parts ORDER BY part_code ASC;")
+            .query("SELECT part_code, name_fa, category, stock_qty, reserved_qty, bin_location, supplier FROM stores_parts ORDER BY part_code ASC;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         let rows: Vec<serde_json::Value> = res
@@ -275,9 +334,11 @@ pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
             .map(|r| PartSummary {
                 part_code: r.get("part_code").and_then(|v| v.as_str()).unwrap_or("").into(),
                 name_fa: r.get("name_fa").and_then(|v| v.as_str()).unwrap_or("").into(),
+                category: r.get("category").and_then(|v| v.as_str()).unwrap_or("").into(),
                 stock_qty: r.get("stock_qty").and_then(|v| v.as_i64()).unwrap_or(0),
                 reserved_qty: r.get("reserved_qty").and_then(|v| v.as_i64()).unwrap_or(0),
                 bin_location: r.get("bin_location").and_then(|v| v.as_str()).unwrap_or("").into(),
+                supplier: r.get("supplier").and_then(|v| v.as_str()).unwrap_or("").into(),
             })
             .collect())
     }
@@ -287,13 +348,13 @@ pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
     }
 }
 
+/// Protected: Active shop-floor work orders (`workorders`).
 #[server]
-pub async fn list_workorders_action() -> Result<Vec<WorkorderSummary>, ServerFnError> {
+pub async fn list_workorders_action(token: String) -> Result<Vec<WorkorderSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let ctx = crate::server_ctx::get_context()
-            .await
-            .map_err(ServerFnError::new)?;
+        let (ctx, _user) =
+            require_route_access(&token, oxide_core::rbac::AppRoute::Workbench).await?;
         let mut res = ctx
             .db
             .inner
