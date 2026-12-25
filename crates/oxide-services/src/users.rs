@@ -18,7 +18,7 @@ pub async fn admin_verify_phone(
     };
     ctx.db
         .inner
-        .query("UPDATE users SET phone_verified = $v, phone_verified_by = $by WHERE id = $uid;")
+        .query("UPDATE users SET phone_verified = $v, phone_verified_by = $by WHERE type::string(id) = $uid;")
         .bind(("v", verified))
         .bind(("by", verified_by))
         .bind(("uid", target_user_id.to_string()))

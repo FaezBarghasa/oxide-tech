@@ -258,7 +258,7 @@ pub async fn change_password(
         .map_err(ServiceError::Internal)?;
     ctx.db
         .inner
-        .query("UPDATE users SET password_hash = $ph WHERE id = $uid;")
+        .query("UPDATE users SET password_hash = $ph WHERE type::string(id) = $uid;")
         .bind(("ph", hashed))
         .bind(("uid", user.id.clone()))
         .await
