@@ -1,0 +1,10 @@
+[package]
+name = "oxide-core"
+version.workspace = true
+edition.workspace = true
+description = "Core shared types, exact Rial money, Jalali calendar, RBAC, i18n, validation, and config for Oxide-OS (native + wasm32)"
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

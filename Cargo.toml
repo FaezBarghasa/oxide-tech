@@ -27,7 +27,7 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# Low-memory server build profile (2 vCore / 1 GB DDR3 safety fallback)
+# Low-memory server build profile (1 vCore / 1 GB DDR3 safety fallback)
 [profile.release-lowmem]
 inherits = "release"
 opt-level = "s"

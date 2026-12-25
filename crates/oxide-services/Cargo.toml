@@ -1,0 +1,25 @@
+[package]
+name = "oxide-services"
+version.workspace = true
+edition.workspace = true
+description = "In-process business logic services for Oxide-OS (plain Rust function calls — zero inner HTTP/REST/protobuf overhead)"
+publish = false
+
+[dependencies]
+oxide-core = { workspace = true }
+oxide-calculators = { workspace = true }
+oxide-db = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+dashmap = { workspace = true }
+scrypt = { workspace = true }
+rand = { workspace = true }
+hex = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+subtle = { workspace = true }
+url = { workspace = true }

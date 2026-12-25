@@ -1,0 +1,11 @@
+[package]
+name = "oxide-calculators"
+version.workspace = true
+edition.workspace = true
+description = "Pure integer & deterministic industrial calculators: MRP, BOM cascade, dynamic pricing, strike penalty, landed cost, cash-advance rollover (native + wasm32)"
+publish = false
+
+[dependencies]
+oxide-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

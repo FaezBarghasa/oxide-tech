@@ -1,0 +1,37 @@
+[package]
+name = "oxide-ui"
+version.workspace = true
+edition.workspace = true
+description = "Dioxus 0.7 fullstack UI for Oxide-OS (WASM client + SSR, calls oxide-services directly via #[server] functions)"
+publish = false
+
+[features]
+default = []
+web = ["dioxus/web"]
+server = ["dioxus/server", "dep:oxide-services", "dep:oxide-db"]
+
+[dependencies]
+oxide-core = { workspace = true }
+oxide-calculators = { workspace = true }
+oxide-services = { workspace = true, optional = true }
+oxide-db = { workspace = true, optional = true }
+dioxus = { workspace = true, features = ["router", "fullstack"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+gloo-storage = "0.4"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Clipboard",
+    "CredentialsContainer",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "IdbDatabase",
+    "IdbFactory",
+    "IdbOpenDbRequest",
+    "Navigator",
+    "ServiceWorkerContainer",
+    "Window",
+] }

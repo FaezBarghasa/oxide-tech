@@ -1,0 +1,16 @@
+[package]
+name = "oxide-db"
+version.workspace = true
+edition.workspace = true
+description = "Embedded SurrealDB 4.1.5 (SurrealKV 1.4.0) database layer for Oxide-OS: schema, migrations, seed, and typed in-process repositories"
+publish = false
+
+[dependencies]
+oxide-core = { workspace = true }
+surrealdb = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
