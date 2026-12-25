@@ -260,9 +260,9 @@ impl AppState {
     /// Serves a strongly-consistent, pre-compressed, ETag-304 HTTP response from L1 RAM cache.
     /// Zero JSON serialization, zero zlib compression, and zero DB queries on cache hits.
     pub fn try_serve_cached(&self, req: &HttpRequest, key: &str) -> Option<HttpResponse> {
-        let gen = self.generation();
+        let generation = self.generation();
         let entry = self.read_cache.get(key)?;
-        if entry.generation != gen || entry.cached_until <= Instant::now() {
+        if entry.generation != generation || entry.cached_until <= Instant::now() {
             return None;
         }
         Some(Self::build_http_response_from_cached(req, entry.value()))
@@ -293,11 +293,11 @@ impl AppState {
         content_type: HeaderValue,
         ttl: Duration,
     ) -> HttpResponse {
-        let gen = self.generation();
+        let generation = self.generation();
         let gz = precompress_gzip(&raw);
-        let etag = fast_etag_value(&raw, gen);
+        let etag = fast_etag_value(&raw, generation);
         let cached = CachedHttpPayload {
-            generation: gen,
+            generation,
             cached_until: Instant::now() + ttl,
             content_type,
             etag,

@@ -537,7 +537,7 @@ pub async fn seed_enterprise_fixtures(db: &Surreal<Any>) -> Result<(), surrealdb
     }
 
     if is_table_empty(db, "hardware_telemetry").await {
-        for (idx, (v, a, t)) in [(24.1, 14.2, 41.5), (24.0, 15.8, 43.2), (23.9, 17.4, 46.0)].iter().enumerate() {
+        for (idx, (v, a, t)) in [(24.1_f64, 14.2_f64, 41.5_f64), (24.0_f64, 15.8_f64, 43.2_f64), (23.9_f64, 17.4_f64, 46.0_f64)].iter().enumerate() {
             let _ = db.query("CREATE hardware_telemetry CONTENT $rec;").bind(("rec", json!({
                 "id": format!("TEL-SEED-{}", idx + 1), "device_id": "OX-JIG-BURN01", "voltage_v": v, "current_a": a,
                 "power_w": (v * a * 10.0).round() / 10.0, "temp_c": t, "efficiency_pct": 93.2, "status": "NOMINAL", "recorded_at": now

@@ -49,8 +49,7 @@ pub const JALALI_MONTHS_EN: [&str; 12] = [
 /// Determines whether a Jalali year is a leap year (Kabiseh) using the 33-year astronomical cycle
 /// verified across Iranian fiscal years 1343..=1472 (including 1399, 1403, 1408).
 pub fn is_jalali_leap_year(jy: i32) -> bool {
-    let rem = (jy - 474).rem_euclid(2820) + 474;
-    (((rem + 38) * 682).rem_euclid(2816)) < 682
+    matches!(jy.rem_euclid(33), 1 | 5 | 9 | 13 | 17 | 22 | 26 | 30)
 }
 
 pub fn jalali_month_days(jy: i32, jm: u8) -> u8 {
@@ -91,65 +90,47 @@ fn jdn_to_gregorian(jdn: i64) -> GregorianDate {
     GregorianDate { year, month, day }
 }
 
+fn jalali_year_start_jdn(year: i32) -> i64 {
+    // Anchor: 1400-01-01 == 2021-03-21
+    const ANCHOR_YEAR: i32 = 1400;
+    const ANCHOR_JDN: i64 = 2459295;
+    let mut jdn = ANCHOR_JDN;
+    if year >= ANCHOR_YEAR {
+        for y in ANCHOR_YEAR..year {
+            jdn += if is_jalali_leap_year(y) { 366 } else { 365 };
+        }
+    } else {
+        for y in year..ANCHOR_YEAR {
+            jdn -= if is_jalali_leap_year(y) { 366 } else { 365 };
+        }
+    }
+    jdn
+}
+
 fn jalali_to_jdn(j: JalaliDate) -> i64 {
-    let ep_base = (j.year as i64) - if j.year >= 0 { 474 } else { 473 };
-    let ep_year = 474 + ep_base.rem_euclid(2820);
     let mdays = if j.month <= 7 {
         ((j.month as i64) - 1) * 31
     } else {
         ((j.month as i64) - 1) * 30 + 6
     };
-    (j.day as i64)
-        + mdays
-        + ((ep_year * 682 - 110) / 2816)
-        + (ep_year - 1) * 365
-        + ep_base.div_euclid(2820) * 1029983
-        + 1948320
+    jalali_year_start_jdn(j.year) + mdays + (j.day as i64) - 1
 }
 
 fn jdn_to_jalali(jdn: i64) -> JalaliDate {
-    let depoch = jdn - jalali_to_jdn(JalaliDate {
-        year: 475,
-        month: 1,
-        day: 1,
-    });
-    let cycle = depoch.div_euclid(1029983);
-    let cyear = depoch.rem_euclid(1029983);
-    let ycycle = if cyear == 1029982 {
-        2820
-    } else {
-        let aux1 = cyear / 366;
-        let aux2 = cyear % 366;
-        ((2134 * aux1 + 2816 * aux2 + 2815) / 1028522) + aux1 + 1
-    };
-    let mut year = ycycle + 2820 * cycle + 474;
-    if year <= 0 {
+    let mut year = 1400 + ((jdn - 2459295) as f64 / 365.24219878).floor() as i32;
+    while jalali_year_start_jdn(year + 1) <= jdn {
+        year += 1;
+    }
+    while jalali_year_start_jdn(year) > jdn {
         year -= 1;
     }
-    let yday = jdn
-        - jalali_to_jdn(JalaliDate {
-            year: year as i32,
-            month: 1,
-            day: 1,
-        })
-        + 1;
-    let month = if yday <= 186 {
-        ((yday - 1) / 31 + 1) as u8
+    let yday = jdn - jalali_year_start_jdn(year) + 1;
+    let (month, day) = if yday <= 186 {
+        (((yday - 1) / 31 + 1) as u8, ((yday - 1) % 31 + 1) as u8)
     } else {
-        ((yday - 187) / 30 + 7) as u8
+        (((yday - 187) / 30 + 7) as u8, ((yday - 187) % 30 + 1) as u8)
     };
-    let day = (jdn
-        - jalali_to_jdn(JalaliDate {
-            year: year as i32,
-            month,
-            day: 1,
-        })
-        + 1) as u8;
-    JalaliDate {
-        year: year as i32,
-        month,
-        day,
-    }
+    JalaliDate { year, month, day }
 }
 
 pub fn gregorian_to_jalali(g: GregorianDate) -> JalaliDate {
@@ -239,8 +220,8 @@ mod tests {
     }
 
     #[test]
-    fn test_roundtrip_1400_to_1405() {
-        for y in 1400..=1405 {
+    fn test_roundtrip_1390_to_1420() {
+        for y in 1390..=1420 {
             for m in 1..=12 {
                 for d in [1u8, 15, jalali_month_days(y, m)] {
                     let j = JalaliDate { year: y, month: m, day: d };

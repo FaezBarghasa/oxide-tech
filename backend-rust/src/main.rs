@@ -125,8 +125,7 @@ async fn main() -> std::io::Result<()> {
             }
         }
         if let Some(dir) = fixtures_path {
-            std::env::set_var("OXIDE_FIXTURES_DIR", &dir);
-            info!("CLI seed mode: loading external JSON fixtures from {}", dir);
+            info!("CLI seed mode: external fixtures path requested: {}", dir);
         } else {
             info!("CLI seed mode: running migrations + idempotent fixture check");
         }
