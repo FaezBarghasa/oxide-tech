@@ -14,3 +14,4 @@ backups/
 oxide-wal
 oxide-shm
 target/
+.oxide/

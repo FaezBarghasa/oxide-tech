@@ -333,11 +333,17 @@ fn Home() -> Element {
             section { id: "manifesto", class: "ox-section",
                 div { class: "ox-grid-2",
                     div {
-                        h2 { class: "ox-section-title", "اصول مهندسی اکساید تک" }
-                        p { class: "ox-section-sub", "بدون وابستگی ابری، بدون حافظه پویای کنترل‌نشده و با تضمین بازگشت به حالت امن (Safe-State Failover) در سخت‌ترین شرایط محیطی." }
+                        h2 { class: "ox-section-title", if is_fa { "اصول مهندسی اکساید تک" } else { "Oxide-Tech Engineering Manifesto" } }
+                        p { class: "ox-section-sub",
+                            if is_fa {
+                                "بدون وابستگی ابری، بدون حافظه پویای کنترل‌نشده و با تضمین بازگشت به حالت امن (Safe-State Failover) در سخت‌ترین شرایط محیطی."
+                            } else {
+                                "Zero cloud dependency, bounded static memory, and guaranteed Safe-State Failover in harsh industrial environments."
+                            }
+                        }
                         div { class: "ox-grid-2",
-                            div { class: "ox-card", div { style: "color:var(--accent-bright);font-weight:700;margin-bottom:4px;", "Determinism" } div { style: "font-size:0.86rem;color:var(--text-muted);", "پاسخ قطعی لحظه‌ای با RTIC v2 و تایمرهای سخت‌افزاری." } }
-                            div { class: "ox-card", div { style: "color:var(--success);font-weight:700;margin-bottom:4px;", "Offline-First" } div { style: "font-size:0.86rem;color:var(--text-muted);", "فونت، تصویر، دیتابیس و احراز هویت ۱۰۰٪ محلی." } }
+                            div { class: "ox-card", div { style: "color:var(--accent-bright);font-weight:700;margin-bottom:4px;", "Determinism" } div { style: "font-size:0.86rem;color:var(--text-muted);", if is_fa { "پاسخ قطعی لحظه‌ای با RTIC v2 و تایمرهای سخت‌افزاری." } else { "Deterministic real-time response with RTIC v2 and hardware timers." } } }
+                            div { class: "ox-card", div { style: "color:var(--success);font-weight:700;margin-bottom:4px;", "Offline-First" } div { style: "font-size:0.86rem;color:var(--text-muted);", if is_fa { "فونت، تصویر، دیتابیس و احراز هویت ۱۰۰٪ محلی." } else { "100% local fonts, media, database, and authentication." } } }
                         }
                     }
                     img { src: IMG_SILICON, alt: "Industrial Silicon Architecture", class: "ox-card-img" }
@@ -345,25 +351,25 @@ fn Home() -> Element {
             }
 
             section { id: "techstack", class: "ox-section",
-                h2 { class: "ox-section-title", "معماری فنی تمام‌راست" }
-                p { class: "ox-section-sub", "یک باینری مستقل شامل رابط کاربری، منطق کسب‌وکار و موتور ذخیره‌سازی داخلی." }
+                h2 { class: "ox-section-title", if is_fa { "معماری فنی تمام‌راست" } else { "All-Rust Technical Architecture" } }
+                p { class: "ox-section-sub", if is_fa { "یک باینری مستقل شامل رابط کاربری، منطق کسب‌وکار و موتور ذخیره‌سازی داخلی." } else { "A single self-contained binary bundling UI, business logic, and embedded storage." } }
                 div { class: "ox-grid-3",
-                    div { class: "ox-card", span { class: "ox-badge ox-badge-accent", "Firmware" } h3 { style: "margin:10px 0 6px;", "STM32 / ESP32 no_std" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", "RTIC v2، Embassy، Watchdog و پروتکل‌های RS485 / CAN-FD / MQTT." } }
-                    div { class: "ox-card", span { class: "ox-badge ox-badge-ok", "Backend" } h3 { style: "margin:10px 0 6px;", "Monolith + SurrealDB" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", "فراخوانی مستقیم درون‌پروسه‌ای با Scrypt، RBAC و لاگ ممیزی." } }
-                    div { class: "ox-card", span { class: "ox-badge", "Frontend" } h3 { style: "margin:10px 0 6px;", "Dioxus 0.7 Fullstack" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", "رندر سریع SSR/WASM با تایپوگرافی بومی Vazirmatn RTL." } }
+                    div { class: "ox-card", span { class: "ox-badge ox-badge-accent", "Firmware" } h3 { style: "margin:10px 0 6px;", "STM32 / ESP32 no_std" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", if is_fa { "RTIC v2، Embassy، Watchdog و پروتکل‌های RS485 / CAN-FD / MQTT." } else { "RTIC v2, Embassy, hardware watchdog, and RS485 / CAN-FD / MQTT." } } }
+                    div { class: "ox-card", span { class: "ox-badge ox-badge-ok", "Backend" } h3 { style: "margin:10px 0 6px;", "Monolith + SurrealDB" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", if is_fa { "فراخوانی مستقیم درون‌پروسه‌ای با Scrypt، RBAC و لاگ ممیزی." } else { "Direct in-process calls with Scrypt auth, RBAC, and audit logging." } } }
+                    div { class: "ox-card", span { class: "ox-badge", "Frontend" } h3 { style: "margin:10px 0 6px;", "Dioxus 0.7 Fullstack" } p { style: "margin:0;color:var(--text-muted);font-size:0.88rem;", if is_fa { "رندر سریع SSR/WASM با تایپوگرافی بومی Vazirmatn RTL." } else { "Fast SSR/WASM rendering with bundled local variable fonts." } } }
                 }
             }
 
             section { id: "inventory", class: "ox-section",
-                h2 { class: "ox-section-title", "ماژول‌های سخت‌افزاری" }
-                p { class: "ox-section-sub", "کاتالوگ زنده بردها و کنترلرهای صنعتی آماده سفارش OEM." }
+                h2 { class: "ox-section-title", if is_fa { "ماژول‌های سخت‌افزاری" } else { "Hardware Modules" } }
+                p { class: "ox-section-sub", if is_fa { "کاتالوگ زنده بردها و کنترلرهای صنعتی آماده سفارش OEM." } else { "Live catalog of industrial boards and controllers ready for OEM orders." } }
                 match &*kits.read() {
                     Some(Ok(rows)) => rsx! {
                         div { class: "ox-grid-4",
                             for k in rows {
                                 div { class: "ox-card",
                                     div { class: "ox-mono", style: "font-size:0.78rem;color:var(--accent-bright);", "{k.code}" }
-                                    h3 { style: "font-size:1rem;margin:8px 0 6px;", "{k.name_fa}" }
+                                    h3 { style: "font-size:1rem;margin:8px 0 6px;", if is_fa { "{k.name_fa}" } else { "{k.name_en}" } }
                                     p { style: "font-size:0.82rem;color:var(--text-subtle);margin:0 0 12px;", "{k.spec_summary}" }
                                     div { class: "ox-mono", style: "font-size:0.9rem;color:var(--success);font-weight:600;",
                                         "{format_money(k.sale_price_irr, CurrencyDisplay::Toman)}"
@@ -372,21 +378,21 @@ fn Home() -> Element {
                             }
                         }
                     },
-                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا در دریافت کاتالوگ: {e}" } },
-                    None => rsx! { div { class: "ox-card", "در حال بارگذاری کاتالوگ..." } },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", if is_fa { "خطا در دریافت کاتالوگ: {e}" } else { "Failed to load catalog: {e}" } } },
+                    None => rsx! { div { class: "ox-card", if is_fa { "در حال بارگذاری کاتالوگ..." } else { "Loading catalog..." } } },
                 }
             }
 
             section { id: "architects", class: "ox-section",
-                h2 { class: "ox-section-title", "تیم رهبری و مهندسی" }
+                h2 { class: "ox-section-title", if is_fa { "تیم رهبری و مهندسی" } else { "Leadership & Engineering" } }
                 div { class: "ox-grid-2",
-                    div { class: "ox-card", h3 { style: "margin:0 0 6px;", "معماری سیستم و فریمورک صنعتی" } p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", "بیش از ۲۳ سال طراحی سخت‌افزارهای دقیق آزمایشگاهی، کنترل حرارتی و خطوط تولید." } }
-                    div { class: "ox-card", id: "opensource", h3 { style: "margin:0 0 6px;", "تعهد به اکوسیستم متن‌باز" } p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", "انتشار درایورهای Rust نهفته و ابزارهای کلاینت MQTT بدون هیپ برای جامعه مهندسی." } }
+                    div { class: "ox-card", h3 { style: "margin:0 0 6px;", if is_fa { "معماری سیستم و فریمورک صنعتی" } else { "Systems & Industrial Firmware" } } p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "بیش از ۲۳ سال طراحی سخت‌افزارهای دقیق آزمایشگاهی، کنترل حرارتی و خطوط تولید." } else { "23+ years designing precision laboratory hardware, thermal control, and production lines." } } }
+                    div { class: "ox-card", id: "opensource", h3 { style: "margin:0 0 6px;", if is_fa { "تعهد به اکوسیستم متن‌باز" } else { "Open-Source Commitment" } } p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "انتشار درایورهای Rust نهفته و ابزارهای کلاینت MQTT بدون هیپ برای جامعه مهندسی." } else { "Publishing embedded Rust drivers and heapless MQTT client crates for the community." } } }
                 }
             }
 
             footer { class: "ox-footer",
-                div { "© 1405 اکساید تک — سیستم‌های نهفته و کنترل صنعتی" }
+                div { if is_fa { "© 1405 اکساید تک — سیستم‌های نهفته و کنترل صنعتی" } else { "© 2026 Oxide-Tech — Embedded & Industrial Control Systems" } }
                 div { class: "ox-mono", "oxide-tech.com" }
             }
         }
@@ -669,12 +675,20 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
 
 #[component]
 fn AuthRequiredCard(title: &'static str) -> Element {
+    let state = use_context::<AppState>();
+    let is_fa = *state.lang_fa.read();
     rsx! {
         div { class: "ox-card", style: "max-width:560px;",
             span { class: "ox-badge ox-badge-accent", "RBAC Guard" }
             h1 { style: "font-size:1.5rem;margin:12px 0 8px;", "{title}" }
-            p { style: "color:var(--text-muted);margin:0 0 20px;", "این بخش نیازمند احراز هویت معتبر است. لطفاً ابتدا با حساب مجاز وارد سامانه شوید." }
-            Link { to: Route::Login {}, class: "ox-btn", "ورود به سامانه" }
+            p { style: "color:var(--text-muted);margin:0 0 20px;",
+                if is_fa {
+                    "این بخش نیازمند احراز هویت معتبر است. لطفاً ابتدا با حساب مجاز وارد سامانه شوید."
+                } else {
+                    "This section requires an authenticated session. Please sign in with an authorized account."
+                }
+            }
+            Link { to: Route::Login {}, class: "ox-btn", if is_fa { "ورود به سامانه" } else { "Sign In" } }
         }
     }
 }
@@ -683,9 +697,13 @@ fn AuthRequiredCard(title: &'static str) -> Element {
 fn Executive() -> Element {
     let state = use_context::<AppState>();
     let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let is_fa = *state.lang_fa.read();
 
     let content = match token {
-        None => rsx! { AuthRequiredCard { title: "داشبورد مدیریت کل" } },
+        None => {
+            let guard_title = if is_fa { "داشبورد مدیریت کل" } else { "Executive Dashboard" };
+            rsx! { AuthRequiredCard { title: guard_title } }
+        }
         Some(tok) => {
             let tok_aud = tok.clone();
             let summary = use_server_future(move || {
@@ -700,40 +718,40 @@ fn Executive() -> Element {
                 div { class: "ox-banner",
                     img { src: IMG_EXEC_BANNER, alt: "Executive Command" }
                     div {
-                        h1 { style: "margin:0 0 4px;font-size:1.75rem;", "داشبورد مدیریت کل" }
-                        p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", "نمای زنده هسته SurrealDB و شاخص‌های کلیدی" }
+                        h1 { style: "margin:0 0 4px;font-size:1.75rem;", if is_fa { "داشبورد مدیریت کل" } else { "Executive Dashboard" } }
+                        p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "نمای زنده هسته SurrealDB و شاخص‌های کلیدی" } else { "Live SurrealDB core status and key metrics" } }
                     }
                 }
                 match &*summary.read() {
                     Some(Ok(s)) => rsx! {
                         div { class: "ox-grid-4",
-                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", "کاربران" } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--accent-bright);", "{s.users_count}" } }
-                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", "کیت‌ها و بردها" } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--success);", "{s.kits_count}" } }
-                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", "قطعات انبار" } div { class: "ox-mono", style: "font-size:1.9rem;", "{s.parts_count}" } }
-                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", "سفارش‌های تولید" } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--warning);", "{s.orders_count}" } }
+                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "کاربران" } else { "Users" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--accent-bright);", "{s.users_count}" } }
+                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "کیت‌ها و بردها" } else { "Kits & Boards" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--success);", "{s.kits_count}" } }
+                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "قطعات انبار" } else { "Warehouse Parts" } } div { class: "ox-mono", style: "font-size:1.9rem;", "{s.parts_count}" } }
+                            div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "سفارش‌های تولید" } else { "Production Orders" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--warning);", "{s.orders_count}" } }
                         }
                         div { class: "ox-card", style: "margin-top:20px;",
-                            div { style: "font-size:0.82rem;color:var(--text-subtle);margin-bottom:6px;", "وضعیت هسته (Admin Only)" }
+                            div { style: "font-size:0.82rem;color:var(--text-subtle);margin-bottom:6px;", if is_fa { "وضعیت هسته (فقط مدیر)" } else { "Core Diagnostics (Admin Only)" } }
                             div { class: "ox-mono", style: "color:var(--success);font-size:0.86rem;", "db_ok={s.db_ok} · {s.architecture}" }
                         }
                     },
-                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا: {e}" } },
-                    None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", if is_fa { "خطا: {e}" } else { "Error: {e}" } } },
+                    None => rsx! { div { class: "ox-card", if is_fa { "در حال بارگذاری..." } else { "Loading..." } } },
                 }
                 div { class: "ox-card", style: "margin-top:20px;",
-                    h2 { style: "font-size:1.1rem;margin:0 0 12px;", "گزارش ممیزی اخیر (Audit Log)" }
+                    h2 { style: "font-size:1.1rem;margin:0 0 12px;", if is_fa { "گزارش ممیزی اخیر" } else { "Recent Audit Log" } }
                     match &*logs.read() {
-                        Some(Ok(rows)) if rows.is_empty() => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", "هنوز رویدادی ثبت نشده است." } },
+                        Some(Ok(rows)) if rows.is_empty() => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", if is_fa { "هنوز رویدادی ثبت نشده است." } else { "No audit events recorded yet." } } },
                         Some(Ok(rows)) => rsx! {
                             div { class: "ox-table-wrap",
                                 table { class: "ox-table",
-                                    thead { tr { th { "عامل" } th { "نقش" } th { "رویداد" } th { "هدف" } } }
+                                    thead { tr { th { if is_fa { "عامل" } else { "Actor" } } th { if is_fa { "نقش" } else { "Role" } } th { if is_fa { "رویداد" } else { "Event" } } th { if is_fa { "هدف" } else { "Target" } } } }
                                     tbody {
                                         for a in rows {
                                             tr {
                                                 td { "{a.actor_name}" }
                                                 td { class: "ox-mono", style: "font-size:0.8rem;", "{a.actor_role}" }
-                                                td { "{a.action_fa}" }
+                                                td { if is_fa { "{a.action_fa}" } else { "{a.action_en}" } }
                                                 td { class: "ox-mono", style: "font-size:0.8rem;", "{a.target}" }
                                             }
                                         }
@@ -741,8 +759,8 @@ fn Executive() -> Element {
                                 }
                             }
                         },
-                        Some(Err(e)) => rsx! { p { style: "color:var(--danger);margin:0;font-size:0.86rem;", "خطا: {e}" } },
-                        None => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", "در حال بارگذاری..." } },
+                        Some(Err(e)) => rsx! { p { style: "color:var(--danger);margin:0;font-size:0.86rem;", if is_fa { "خطا: {e}" } else { "Error: {e}" } } },
+                        None => rsx! { p { style: "color:var(--text-subtle);margin:0;font-size:0.86rem;", if is_fa { "در حال بارگذاری..." } else { "Loading..." } } },
                     }
                 }
             }
@@ -795,7 +813,7 @@ fn Ops() -> Element {
                         rsx! {
                             div { class: "ox-table-wrap",
                                 table { class: "ox-table",
-                                    thead { tr { th { "کد قطعه" } th { "نام" } th { "موجودی" } th { "رزرو" } th { "قفسه" } th { "تأمین‌کننده" } th { "تعدیل" } } }
+                                    thead { tr { th { if is_fa { "کد قطعه" } else { "Code" } } th { if is_fa { "نام" } else { "Name" } } th { if is_fa { "موجودی" } else { "Stock" } } th { if is_fa { "رزرو" } else { "Reserved" } } th { if is_fa { "قفسه" } else { "Bin" } } th { if is_fa { "تأمین‌کننده" } else { "Supplier" } } th { if is_fa { "تعدیل" } else { "Adjust" } } } }
                                     tbody {
                                         for p in filtered {
                                             {
@@ -952,14 +970,16 @@ fn Workbench() -> Element {
 
 #[component]
 fn VipPortal() -> Element {
+    let state = use_context::<AppState>();
+    let is_fa = *state.lang_fa.read();
     let kits = use_server_future(list_kits_action)?;
     rsx! {
         WorkspaceChrome { active: Route::VipPortal {},
             div { class: "ox-banner",
                 img { src: IMG_VIP_BANNER, alt: "OEM VIP Portal" }
                 div {
-                    h1 { style: "margin:0 0 4px;font-size:1.75rem;", "پرتال مشتریان OEM" }
-                    p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", "کاتالوگ رسمی بردها و کنترلرهای صنعتی" }
+                    h1 { style: "margin:0 0 4px;font-size:1.75rem;", if is_fa { "پرتال مشتریان OEM" } else { "OEM Partner Portal" } }
+                    p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "کاتالوگ رسمی بردها و کنترلرهای صنعتی" } else { "Official catalog of industrial boards and controllers" } }
                 }
             }
             match &*kits.read() {
@@ -971,18 +991,18 @@ fn VipPortal() -> Element {
                                     span { class: "ox-mono", style: "color:var(--accent-bright);font-size:0.82rem;", "{k.code}" }
                                     span { class: "ox-badge", "{k.category}" }
                                 }
-                                h3 { style: "margin:10px 0 6px;", "{k.name_fa}" }
+                                h3 { style: "margin:10px 0 6px;", if is_fa { "{k.name_fa}" } else { "{k.name_en}" } }
                                 p { style: "margin:0 0 12px;color:var(--text-muted);font-size:0.85rem;", "{k.spec_summary}" }
                                 div { style: "display:flex;justify-content:space-between;align-items:center;",
-                                    span { style: "font-size:0.84rem;color:var(--text-subtle);", "موجودی آماده: {k.stock_qty}" }
+                                    span { style: "font-size:0.84rem;color:var(--text-subtle);", if is_fa { "موجودی آماده: {k.stock_qty}" } else { "In Stock: {k.stock_qty}" } }
                                     span { class: "ox-mono", style: "color:var(--success);font-weight:700;", "{format_money(k.sale_price_irr, CurrencyDisplay::Toman)}" }
                                 }
                             }
                         }
                     }
                 },
-                Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا: {e}" } },
-                None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", if is_fa { "خطا: {e}" } else { "Error: {e}" } } },
+                None => rsx! { div { class: "ox-card", if is_fa { "در حال بارگذاری..." } else { "Loading..." } } },
             }
         }
     }
