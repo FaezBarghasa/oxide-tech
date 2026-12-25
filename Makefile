@@ -1,17 +1,17 @@
-.PHONY: build dev test clippy fmt e2e release
+.PHONY: build dev release test clippy fmt e2e
 
-# Compile single monolithic binary (Dioxus 0.7 WASM + Actix-Web 4.25 + SurrealDB 4.1.5)
-release:
-	bash deploy/build-release.sh --frontend=dioxus
-
+# Build single monolithic binary (Dioxus 0.7 fullstack + embedded SurrealDB 4.1.5)
 build:
-	cargo build --workspace
+	dx build --fullstack --platform web --force-sequential
+
+release:
+	dx build --fullstack --platform web --release --force-sequential
 
 dev:
-	cargo run -p oxide-actix-backend
+	dx serve --platform web
 
 test:
-	cargo test -p oxide-shared -p oxide-actix-backend
+	cargo test --workspace
 
 clippy:
 	cargo clippy --workspace --all-targets -- -D warnings

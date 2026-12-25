@@ -462,3 +462,85 @@ pub async fn list_workorders_action(token: String) -> Result<Vec<WorkorderSummar
         unreachable!()
     }
 }
+
+/// Protected write: adjust `stores_parts.stock_qty` by `delta` and record an audit entry.
+#[server]
+pub async fn adjust_part_stock_action(
+    token: String,
+    part_code: String,
+    delta: i64,
+) -> Result<i64, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(&token, oxide_core::rbac::AppRoute::Ops).await?;
+        let mut res = ctx
+            .db
+            .inner
+            .query("UPDATE stores_parts SET stock_qty = math::max([0, stock_qty + $delta]) WHERE part_code = $code RETURN VALUE stock_qty;")
+            .bind(("code", part_code.clone()))
+            .bind(("delta", delta))
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let updated: Vec<i64> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
+        let next_qty = updated
+            .into_iter()
+            .next()
+            .ok_or_else(|| ServerFnError::new("Not found: part code not found."))?;
+        ctx.record_audit(
+            &user.full_name_en,
+            &user.role,
+            "تعدیل موجودی انبار",
+            &format!("Adjusted stock for {} by {:+}", part_code, delta),
+            &part_code,
+            "info",
+        )
+        .await;
+        Ok(next_qty)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+/// Protected write: update `workorders.qty_done` and `status` and record an audit entry.
+#[server]
+pub async fn update_workorder_progress_action(
+    token: String,
+    wo_id: String,
+    qty_done: i64,
+    status: String,
+) -> Result<(), ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) =
+            require_route_access(&token, oxide_core::rbac::AppRoute::Workbench).await?;
+        let safe_qty = qty_done.max(0);
+        let safe_status = match status.as_str() {
+            "IN_PROGRESS" | "DONE" | "PAUSED" => status,
+            _ => return Err(ServerFnError::new("Bad request: invalid workorder status.")),
+        };
+        ctx.db
+            .inner
+            .query("UPDATE workorders SET qty_done = $qty, status = $st, updated_at = type::string(time::now()) WHERE type::string(id) = $wid;")
+            .bind(("qty", safe_qty))
+            .bind(("st", safe_status.clone()))
+            .bind(("wid", wo_id.clone()))
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        ctx.record_audit(
+            &user.full_name_en,
+            &user.role,
+            "بروزرسانی پیشرفت دستور کار",
+            &format!("Updated workorder {} -> {} ({})", wo_id, safe_qty, safe_status),
+            &wo_id,
+            "info",
+        )
+        .await;
+        Ok(())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}

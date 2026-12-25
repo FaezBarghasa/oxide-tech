@@ -64,6 +64,7 @@ struct AppState {
     lang_fa: Signal<bool>,
 }
 
+#[cfg(target_arch = "wasm32")]
 const SESSION_STORAGE_KEY: &str = "oxide_os_session_token_v1";
 
 fn save_session_token(token: &str) {
