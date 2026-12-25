@@ -106,7 +106,7 @@ impl AppConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
 
-        let dist_dir = env::var("DIST_DIR").unwrap_or_else(|_| "../dist".to_string());
+        let dist_dir = env::var("DIST_DIR").unwrap_or_default();
 
         let allowed_origins = env::var("ALLOWED_ORIGINS")
             .unwrap_or_default()

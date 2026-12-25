@@ -46,7 +46,7 @@ Usage:
   bash deploy/build-release.sh [OPTIONS]
 
 Options:
-  --frontend=TYPE       dioxus (default, pure Rust WASM) | react (legacy Parity Oracle)
+  --frontend=TYPE       dioxus (pure Rust WASM, default & only supported frontend)
   --target=TRIPLE       Rust target triple (e.g. x86_64-unknown-linux-musl or x86_64-unknown-linux-gnu)
   --target-cpu=CPU      CPU microarch baseline (default: x86-64-v2 — ideal for DDR3 Xeon/Core CPUs)
   --out=DIR             Output bundle directory (default: dist-release)
@@ -142,18 +142,10 @@ case "$FRONTEND" in
     precompress_dir "$EMBED_DIR"
     ;;
   react)
-    log "Building legacy React Parity Oracle frontend (Vite + WebP + Brotli-11)..."
-    if command -v bun >/dev/null 2>&1; then
-      bun install --frozen-lockfile || bun install
-      bun run build
-    else
-      npm ci
-      npm run build
-    fi
-    EMBED_DIR="$ROOT_DIR/dist"
+    err "Legacy React frontend was archived to legacy/v1-ts-react/. Oxide-Tech v2.0 builds Dioxus WASM only."
     ;;
   *)
-    err "Invalid --frontend='$FRONTEND'. Allowed: dioxus, react"
+    err "Invalid --frontend='$FRONTEND'. Allowed: dioxus"
     ;;
 esac
 
@@ -185,9 +177,9 @@ mkdir -p "$ROOT_DIR/$OUT_DIR"
 rm -rf "${ROOT_DIR:?}/${OUT_DIR:?}/"*
 cp -f "$BIN_PATH" "$ROOT_DIR/$OUT_DIR/oxide-os"
 chmod 755 "$ROOT_DIR/$OUT_DIR/oxide-os"
-cp -f "$ROOT_DIR/deploy/daemon/oxide-os.env" "$ROOT_DIR/$OUT_DIR/oxide-os.env"
-cp -f "$ROOT_DIR/deploy/daemon/oxide-os.service" "$ROOT_DIR/$OUT_DIR/oxide-os.service"
-cp -f "$ROOT_DIR/deploy/daemon/deploy-vps.sh" "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"
+cp -f "$ROOT_DIR/.env.example" "$ROOT_DIR/$OUT_DIR/oxide-os.env"
+cp -f "$ROOT_DIR/deploy/systemd/oxide-rust.service" "$ROOT_DIR/$OUT_DIR/oxide-os.service"
+cp -f "$ROOT_DIR/deploy/deploy.sh" "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"
 chmod 755 "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"
 
 TARBALL="$ROOT_DIR/$OUT_DIR/oxide-os-vps-bundle.tar.gz"
