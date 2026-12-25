@@ -151,9 +151,9 @@ fn freight_landed_cost_exact_integer_allocation_and_bom_scrap_inflation() {
     // Hybrid MTS/MTO MRP scrap inflation (1%..5%) + pack-aligned ordering
     let gross = compute_gross_component_qty(100, 2, 3.0);
     assert_eq!(gross, 206);
-    let net = compute_net_shortage(gross, 50, 0);
+    let net = compute_net_shortage(gross, 50, 0, 0);
     assert_eq!(net, 156);
-    let rec_order = compute_pack_aligned_order_qty(net, 100, 100);
+    let rec_order = compute_pack_aligned_order_qty(10.0, 20.0, 44.0, 100);
     assert_eq!(rec_order, 200);
 }
 

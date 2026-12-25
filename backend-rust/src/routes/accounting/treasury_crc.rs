@@ -232,6 +232,7 @@ pub async fn patch_check_status(
                 &format!("Bounced Sayadi check {} reversed via {}", sayadi_id, je_id),
                 &je_id,
                 "warning",
+                None,
             )
             .await;
 

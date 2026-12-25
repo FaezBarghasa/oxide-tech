@@ -185,11 +185,19 @@ pub async fn accounting_overview(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
-    accounting_v2_overview(req, auth, state).await
+    build_accounting_overview(req, auth, state).await
 }
 
 #[get("/accounting/v2/overview")]
 pub async fn accounting_v2_overview(
+    req: HttpRequest,
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+) -> HttpResponse {
+    build_accounting_overview(req, auth, state).await
+}
+
+async fn build_accounting_overview(
     req: HttpRequest,
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,

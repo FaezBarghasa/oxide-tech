@@ -19,11 +19,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use surrealdb::engine::any::{self, Any};
 use surrealdb::opt::auth::Root;
+use surrealdb::types::SurrealValue;
 use surrealdb::Surreal;
 use tokio::sync::broadcast;
 use tracing::info;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct SystemSettingRecord {
     pub key: String,
     pub value: String,
@@ -35,7 +36,7 @@ pub struct SystemSettingRecord {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct UserRecord {
     pub id: String,
     pub username: String,
@@ -55,7 +56,7 @@ pub struct UserRecord {
     pub last_login_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct SessionRecord {
     pub token_hash: String,
     pub user_id: String,
@@ -63,7 +64,7 @@ pub struct SessionRecord {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct RealtimeEvent {
     pub topic: String,
     pub entity_id: String,
@@ -151,8 +152,8 @@ impl AppState {
 
         if let (Some(user), Some(pass)) = (&config.surreal_user, &config.surreal_pass) {
             db.signin(Root {
-                username: user,
-                password: pass,
+                username: user.clone(),
+                password: pass.clone(),
             })
             .await?;
         }

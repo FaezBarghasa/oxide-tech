@@ -1,12 +1,12 @@
-use super::session::{issue_session, serialize_user, AuthUser};
+use super::session::{issue_session, parse_rfc3339_epoch, serialize_user, AuthUser};
 use crate::db::surreal::{AppState, UserRecord};
 use crate::security::{
-    hash_password, normalize_username, verify_passcode_constant_time, verify_password,
+    hash_password, hash_session_token, normalize_username, verify_passcode_constant_time,
+    verify_password,
 };
 use crate::services::sms::dispatch_omnichannel_alert;
 use actix_web::{get, patch, post, web, HttpRequest, HttpResponse};
 use chrono::{Duration, Utc};
-use rand::Rng;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -482,7 +482,7 @@ pub async fn sms_send(
         }));
     }
 
-    let code: u32 = rand::thread_rng().gen_range(100_000..999_999);
+    let code: u32 = rand::random_range(100_000..999_999);
     let code_str = code.to_string();
     let code_hash = hash_session_token(&code_str);
     let expires_at = (Utc::now() + Duration::minutes(5)).to_rfc3339();

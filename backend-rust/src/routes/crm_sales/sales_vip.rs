@@ -65,6 +65,14 @@ pub async fn create_order(
     state: web::Data<Arc<AppState>>,
     body: web::Json<CreateOrderBody>,
 ) -> HttpResponse {
+    build_create_order(auth, state, body).await
+}
+
+async fn build_create_order(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+    body: web::Json<CreateOrderBody>,
+) -> HttpResponse {
     if body.qty <= 0 {
         return HttpResponse::BadRequest().json(json!({
             "errorFa": "تعداد سفارش باید مثبت باشد.",
@@ -266,7 +274,7 @@ pub async fn vip_create_order(
     state: web::Data<Arc<AppState>>,
     body: web::Json<CreateOrderBody>,
 ) -> HttpResponse {
-    create_order(auth, state, body).await
+    build_create_order(auth, state, body).await
 }
 
 #[post("/vip/orders/{id}/reorder")]

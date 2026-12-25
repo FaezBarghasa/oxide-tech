@@ -19,6 +19,14 @@ pub async fn executive_analytics(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
+    build_executive_analytics(req, auth, state).await
+}
+
+async fn build_executive_analytics(
+    req: HttpRequest,
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+) -> HttpResponse {
     if let Err(resp) = auth.require_permission("analytics:executive") {
         return resp;
     }
@@ -81,7 +89,7 @@ pub async fn executive_bi(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
-    executive_analytics(req, auth, state).await
+    build_executive_analytics(req, auth, state).await
 }
 
 #[post("/executive/proposals/{id}/approve")]
@@ -201,6 +209,14 @@ pub async fn telemetry_live(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
+    build_telemetry_live(req, auth, state).await
+}
+
+async fn build_telemetry_live(
+    req: HttpRequest,
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+) -> HttpResponse {
     let _ = auth;
     if let Some(hit) = state.try_serve_cached(&req, "telemetry:live") {
         return hit;
@@ -227,7 +243,7 @@ pub async fn telemetry_history(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
-    telemetry_live(req, auth, state).await
+    build_telemetry_live(req, auth, state).await
 }
 
 #[get("/iot/telemetry")]
@@ -236,7 +252,7 @@ pub async fn iot_telemetry_get(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
 ) -> HttpResponse {
-    telemetry_live(req, auth, state).await
+    build_telemetry_live(req, auth, state).await
 }
 
 #[derive(Deserialize)]
@@ -251,6 +267,14 @@ pub struct TelemetryIngestBody {
 
 #[post("/telemetry/ingest")]
 pub async fn telemetry_ingest(
+    auth: AuthUser,
+    state: web::Data<Arc<AppState>>,
+    body: web::Json<TelemetryIngestBody>,
+) -> HttpResponse {
+    build_telemetry_ingest(auth, state, body).await
+}
+
+async fn build_telemetry_ingest(
     auth: AuthUser,
     state: web::Data<Arc<AppState>>,
     body: web::Json<TelemetryIngestBody>,
@@ -289,7 +313,7 @@ pub async fn iot_telemetry_post(
     state: web::Data<Arc<AppState>>,
     body: web::Json<TelemetryIngestBody>,
 ) -> HttpResponse {
-    telemetry_ingest(auth, state, body).await
+    build_telemetry_ingest(auth, state, body).await
 }
 
 #[derive(Deserialize)]

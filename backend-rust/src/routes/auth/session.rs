@@ -93,7 +93,7 @@ fn unauthorized_json(error_fa: &str, error_en: &str) -> Error {
     .into()
 }
 
-fn parse_rfc3339_epoch(ts: &str) -> i64 {
+pub fn parse_rfc3339_epoch(ts: &str) -> i64 {
     DateTime::parse_from_rfc3339(ts)
         .map(|dt| dt.timestamp())
         .unwrap_or(0)

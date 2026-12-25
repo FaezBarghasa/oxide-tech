@@ -1,6 +1,5 @@
 use actix_web::middleware::DefaultHeaders;
 use dashmap::DashMap;
-use rand::RngCore;
 use scrypt::{scrypt, Params};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -18,10 +17,10 @@ pub use oxide_shared::validation::{
 /// Compatible with Node.js `crypto.scryptSync(password, saltHex, 64)` (N=16384, r=8, p=1).
 pub fn hash_password(password: &str) -> Result<String, String> {
     let mut salt_bytes = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut salt_bytes);
+    rand::fill(&mut salt_bytes);
     let salt_hex = hex::encode(salt_bytes);
 
-    let params = Params::new(14, 8, 1, 64).map_err(|e| e.to_string())?;
+    let params = Params::new(14, 8, 1).map_err(|e| e.to_string())?;
     let mut output = [0u8; 64];
     scrypt(password.as_bytes(), salt_hex.as_bytes(), &params, &mut output)
         .map_err(|e| e.to_string())?;
@@ -42,7 +41,7 @@ pub fn verify_password(password: &str, stored_hash: Option<&str>) -> bool {
     let Ok(expected) = hex::decode(key_hex) else {
         return false;
     };
-    let Ok(params) = Params::new(14, 8, 1, expected.len()) else {
+    let Ok(params) = Params::new(14, 8, 1) else {
         return false;
     };
     let mut actual = vec![0u8; expected.len()];
@@ -60,7 +59,7 @@ pub fn verify_passcode_constant_time(input: &str, configured: &str) -> bool {
 
 pub fn generate_session_token() -> String {
     let mut bytes = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    rand::fill(&mut bytes);
     hex::encode(bytes)
 }
 

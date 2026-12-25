@@ -302,7 +302,7 @@ pub async fn webauthn_auth_verify(
     let (allowed, retry_after) = state.rate_limiter.check(
         &format!("webauthn:{}", ip_key),
         15,
-        StdDuration::from_secs(60),
+        std::time::Duration::from_secs(60),
     );
     if !allowed {
         return HttpResponse::TooManyRequests()
