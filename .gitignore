@@ -13,3 +13,4 @@ backups/
 *.db-shm
 oxide-wal
 oxide-shm
+target/

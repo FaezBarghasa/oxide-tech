@@ -5,7 +5,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="d426abea-35a0-47f8-b122-41c877d2139a" name="Changes" comment="finilize" />
+    <list default="true" id="d426abea-35a0-47f8-b122-41c877d2139a" name="Changes" comment="finilize">
+      <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -102,6 +105,7 @@
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
+    "git-widget-placeholder": "master",
     "javascript.preferred.runtime.type.id": "node",
     "last_opened_file_path": "/home/jrad/WebstormProjects/oxide-tech",
     "node.js.detected.package.eslint": "true",
@@ -140,6 +144,7 @@
       <workItem from="1797662270777" duration="614000" />
       <workItem from="1797662890323" duration="2254000" />
       <workItem from="1798186377487" duration="65000" />
+      <workItem from="1798186463561" duration="238000" />
     </task>
     <task id="LOCAL-00001" summary="finilize">
       <option name="closed" value="true" />
