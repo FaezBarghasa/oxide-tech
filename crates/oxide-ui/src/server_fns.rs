@@ -76,7 +76,8 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(|e| ServerFnError::new(e))?;
-        let s = oxide_services::auth::login(&ctx, &identifier, &password, "direct")
+        let client_key = format!("id:{}", identifier.trim().to_ascii_lowercase());
+        let s = oxide_services::auth::login(&ctx, &identifier, &password, &client_key)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(SessionInfo {

@@ -28,7 +28,38 @@ pub mod server_ctx {
 pub mod server_fns;
 
 use dioxus::prelude::*;
-use server_fns::{get_bootstrap_status, get_health, login_action, SessionInfo};
+use server_fns::{claim_admin_action, get_bootstrap_status, get_health, login_action, SessionInfo};
+
+const GLOBAL_CSS: &str = r#"
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: #09090b;
+  color: #f8f8fa;
+  font-family: 'Vazirmatn Variable', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+.ox-shell { min-height: 100dvh; background: #09090b; color: #f8f8fa; direction: rtl; }
+.ox-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgba(9,9,11,0.92); }
+.ox-brand { font-weight: 700; font-size: 1.05rem; color: #f8f8fa; text-decoration: none; direction: ltr; }
+.ox-brand span { color: #ff7f41; }
+.ox-links { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.ox-link { color: #b8b5be; text-decoration: none; font-size: 0.9rem; }
+.ox-link:hover { color: #f8f8fa; }
+.ox-btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 18px; border-radius: 7px; border: none; background: #c1552c; color: #fff; font-weight: 600; font-size: 0.92rem; text-decoration: none; cursor: pointer; }
+.ox-btn:hover { background: #d9531e; }
+.ox-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.ox-btn-ghost { background: transparent; border: 1px solid rgba(255,255,255,0.14); color: #f8f8fa; }
+.ox-card { background: #111114; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 24px; }
+.ox-field { display: flex; flex-direction: column; gap: 6px; }
+.ox-label { font-size: 0.85rem; color: #b8b5be; }
+.ox-input { padding: 10px 12px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: #09090b; color: #f8f8fa; font-size: 0.95rem; }
+.ox-input:focus { outline: 2px solid #ff7f41; outline-offset: 1px; }
+.ox-mono { font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; direction: ltr; text-align: left; }
+"#;
 
 #[derive(Routable, Clone, Debug, PartialEq)]
 pub enum Route {
@@ -36,13 +67,41 @@ pub enum Route {
     Home {},
     #[route("/login")]
     Login {},
+    #[route("/executive")]
+    Executive {},
+    #[route("/ops")]
+    Ops {},
+    #[route("/workbench")]
+    Workbench {},
+    #[route("/vip-portal")]
+    VipPortal {},
+    #[route("/:..segments")]
+    NotFound { segments: Vec<String> },
 }
 
 #[component]
 pub fn App() -> Element {
     rsx! {
-        document::Title { "Oxide-OS v2.0 | Monolithic Rust ERP" }
+        document::Title { "Oxide-OS v2.0 | سیستم یکپارچه صنعتی اکساید تک" }
+        document::Style { "{GLOBAL_CSS}" }
         Router::<Route> {}
+    }
+}
+
+#[component]
+fn Navbar() -> Element {
+    rsx! {
+        header { class: "ox-nav",
+            Link { to: Route::Home {}, class: "ox-brand", "oxide-" span { "tech" } }
+            nav { class: "ox-links",
+                Link { to: Route::Home {}, class: "ox-link", "خانه" }
+                Link { to: Route::Executive {}, class: "ox-link", "مدیریت" }
+                Link { to: Route::Ops {}, class: "ox-link", "عملیات" }
+                Link { to: Route::Workbench {}, class: "ox-link", "کارگاه" }
+                Link { to: Route::VipPortal {}, class: "ox-link", "پرتال OEM" }
+                Link { to: Route::Login {}, class: "ox-btn", "ورود به پرتال" }
+            }
+        }
     }
 }
 
@@ -56,22 +115,40 @@ fn Home() -> Element {
     };
 
     rsx! {
-        main {
-            dir: "rtl",
-            style: "min-height:100vh;background:#08080a;color:#f6f6f8;font-family:system-ui,sans-serif;padding:32px;max-width:960px;margin:0 auto;",
-            h1 { style: "font-size:2rem;color:#ff7f41;margin-bottom:8px;", "Oxide-OS v2.0" }
-            p { style: "color:#a8a6b2;margin-bottom:24px;",
-                "معماری یکپارچه تمام‌راست (یک باینری، یک دیتابیس داخلی SurrealDB، بدون API داخلی اضافی و بدون هزینه پیامک)"
-            }
-            div {
-                style: "background:#0f0f13;border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:20px;margin-bottom:20px;",
-                div { style: "font-size:0.85rem;color:#9492a0;", "System Health (in-process)" }
-                div { style: "font-family:monospace;margin-top:8px;direction:ltr;text-align:left;", "{health_label}" }
-            }
-            Link {
-                to: Route::Login {},
-                style: "display:inline-block;padding:10px 20px;background:#d65e2d;color:#fff;border-radius:7px;text-decoration:none;font-weight:600;",
-                "ورود به سامانه"
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:1120px;margin:0 auto;padding:48px 24px;",
+                div { style: "max-width:760px;",
+                    div { style: "color:#ff7f41;font-size:0.85rem;font-weight:600;margin-bottom:12px;", "سیستم‌های نهفته صنعتی · Rust no_std · RTIC v2" }
+                    h1 { style: "font-size:clamp(2rem,4vw,3.1rem);line-height:1.3;margin:0 0 16px;",
+                        "نسل جدید سیستم‌های نهفته و صنعتی؛ یک هسته یکپارچه با Rust"
+                    }
+                    p { style: "color:#b8b5be;font-size:1.05rem;margin:0 0 28px;max-width:62ch;",
+                        "معماری تمام‌راست Oxide-OS v2.0: یک باینری مستقل، دیتابیس داخلی SurrealDB، کنترل دسترسی RBAC و تایید شماره موبایل بدون نیاز به پیامک."
+                    }
+                    div { style: "display:flex;flex-wrap:wrap;gap:12px;margin-bottom:36px;",
+                        Link { to: Route::Login {}, class: "ox-btn", "ورود به سامانه" }
+                        Link { to: Route::VipPortal {}, class: "ox-btn ox-btn-ghost", "پرتال مشتریان OEM" }
+                    }
+                }
+                div { class: "ox-card",
+                    div { style: "font-size:0.82rem;color:#7e7b86;margin-bottom:8px;", "وضعیت هسته سیستم (In-Process)" }
+                    div { class: "ox-mono", style: "font-size:0.88rem;color:#10b981;word-break:break-word;", "{health_label}" }
+                }
+                div { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:20px;",
+                    div { class: "ox-card",
+                        div { style: "font-size:1.5rem;font-weight:700;color:#ff7f41;", "۲۳+ سال" }
+                        div { style: "font-size:0.88rem;color:#b8b5be;", "طراحی برد و EMI/EMC صنعتی" }
+                    }
+                    div { class: "ox-card",
+                        div { style: "font-size:1.5rem;font-weight:700;color:#10b981;", "0 B" }
+                        div { style: "font-size:0.88rem;color:#b8b5be;", "مصرف هیپ در فریمورک no_std" }
+                    }
+                    div { class: "ox-card",
+                        div { style: "font-size:1.5rem;font-weight:700;color:#f8f8fa;", "100% بومی" }
+                        div { style: "font-size:0.88rem;color:#b8b5be;", "ذخیره‌سازی مستقل SurrealKV" }
+                    }
+                }
             }
         }
     }
@@ -79,10 +156,12 @@ fn Home() -> Element {
 
 #[component]
 fn Login() -> Element {
-    let bootstrap = use_server_future(get_bootstrap_status)?;
+    let mut bootstrap = use_server_future(get_bootstrap_status)?;
     let mut ident = use_signal(String::new);
     let mut pass = use_signal(String::new);
-    let mut status = use_signal(|| Option::<String>::None);
+    let mut confirm_pass = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut status = use_signal(|| Option::<(bool, String)>::None);
     let mut session = use_signal(|| Option::<SessionInfo>::None);
 
     let claim_required = bootstrap
@@ -92,63 +171,196 @@ fn Login() -> Element {
         .map(|b| b.admin_claim_required)
         .unwrap_or(false);
 
+    let on_claim = move |ev: FormEvent| {
+        ev.prevent_default();
+        let u = ident.read().clone();
+        let p = pass.read().clone();
+        let c = confirm_pass.read().clone();
+        if p.len() < 8 {
+            status.set(Some((false, "رمز عبور باید حداقل ۸ کاراکتر باشد.".into())));
+            return;
+        }
+        if p != c {
+            status.set(Some((false, "رمز عبور و تکرار آن مطابقت ندارند.".into())));
+            return;
+        }
+        busy.set(true);
+        status.set(None);
+        spawn(async move {
+            let opt_u = if u.trim().is_empty() { None } else { Some(u.trim().to_string()) };
+            match claim_admin_action(opt_u, p).await {
+                Ok(()) => {
+                    status.set(Some((true, "حساب مدیر کل با موفقیت فعال شد. اکنون وارد شوید.".into())));
+                    pass.set(String::new());
+                    confirm_pass.set(String::new());
+                    bootstrap.restart();
+                }
+                Err(e) => status.set(Some((false, e.to_string()))),
+            }
+            busy.set(false);
+        });
+    };
+
     let on_login = move |ev: FormEvent| {
         ev.prevent_default();
         let u = ident.read().clone();
         let p = pass.read().clone();
+        busy.set(true);
+        status.set(None);
         spawn(async move {
             match login_action(u, p).await {
                 Ok(s) => {
-                    status.set(Some(format!("خوش آمدید {}", s.full_name_fa)));
+                    status.set(Some((true, format!("خوش آمدید {}", s.full_name_fa))));
                     session.set(Some(s));
                 }
-                Err(e) => status.set(Some(e.to_string())),
+                Err(e) => status.set(Some((false, e.to_string()))),
             }
+            busy.set(false);
         });
     };
 
     rsx! {
-        main {
-            dir: "rtl",
-            style: "min-height:100vh;background:#08080a;color:#f6f6f8;font-family:system-ui,sans-serif;padding:32px;max-width:440px;margin:0 auto;",
-            h1 { style: "font-size:1.5rem;margin-bottom:8px;", "ورود به Oxide-OS" }
-            p { style: "color:#9492a0;font-size:0.85rem;margin-bottom:20px;",
-                if claim_required {
-                    "تنظیم اولیه رمز عبور مدیر کل مورد نیاز است."
-                } else {
-                    "ورود با نام کاربری و رمز عبور (تایید شماره موبایل توسط مدیر انجام می‌شود — بدون نیاز به پیامک)"
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:460px;margin:48px auto;padding:0 20px;",
+                div { class: "ox-card",
+                    h1 { style: "font-size:1.5rem;margin:0 0 8px;",
+                        if claim_required { "راه‌اندازی اولیه مدیر کل" } else { "ورود به Oxide-OS" }
+                    }
+                    p { style: "color:#b8b5be;font-size:0.88rem;margin:0 0 20px;",
+                        if claim_required {
+                            "نام کاربری و رمز عبور مدیر کل را تنظیم کنید. پس از ثبت این بخش قفل می‌شود."
+                        } else {
+                            "ورود با نام کاربری و رمز عبور (تایید شماره موبایل توسط مدیر انجام می‌شود — بدون نیاز به پیامک)"
+                        }
+                    }
+
+                    if claim_required {
+                        form { onsubmit: on_claim, style: "display:flex;flex-direction:column;gap:14px;",
+                            div { class: "ox-field",
+                                label { r#for: "claim-user", class: "ox-label", "نام کاربری مدیر کل" }
+                                input {
+                                    id: "claim-user", class: "ox-input", r#type: "text",
+                                    placeholder: "fateh", value: "{ident}",
+                                    oninput: move |e| ident.set(e.value()),
+                                }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "claim-pass", class: "ox-label", "رمز عبور (حداقل ۸ کاراکتر)" }
+                                input {
+                                    id: "claim-pass", class: "ox-input", r#type: "password",
+                                    value: "{pass}", oninput: move |e| pass.set(e.value()),
+                                }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "claim-confirm", class: "ox-label", "تکرار رمز عبور" }
+                                input {
+                                    id: "claim-confirm", class: "ox-input", r#type: "password",
+                                    value: "{confirm_pass}", oninput: move |e| confirm_pass.set(e.value()),
+                                }
+                            }
+                            button { r#type: "submit", class: "ox-btn", disabled: *busy.read(),
+                                if *busy.read() { "در حال ثبت..." } else { "فعال‌سازی حساب مدیر کل" }
+                            }
+                        }
+                    } else {
+                        form { onsubmit: on_login, style: "display:flex;flex-direction:column;gap:14px;",
+                            div { class: "ox-field",
+                                label { r#for: "login-ident", class: "ox-label", "نام کاربری یا ایمیل" }
+                                input {
+                                    id: "login-ident", class: "ox-input", r#type: "text",
+                                    value: "{ident}", oninput: move |e| ident.set(e.value()),
+                                }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "login-pass", class: "ox-label", "رمز عبور" }
+                                input {
+                                    id: "login-pass", class: "ox-input", r#type: "password",
+                                    value: "{pass}", oninput: move |e| pass.set(e.value()),
+                                }
+                            }
+                            button { r#type: "submit", class: "ox-btn", disabled: *busy.read(),
+                                if *busy.read() { "در حال ورود..." } else { "ورود" }
+                            }
+                        }
+                    }
+
+                    if let Some((ok, msg)) = status.read().as_ref() {
+                        p { style: if *ok { "margin-top:14px;color:#10b981;font-size:0.9rem;" } else { "margin-top:14px;color:#ff7f41;font-size:0.9rem;" }, "{msg}" }
+                    }
+                    if let Some(s) = session.read().as_ref() {
+                        div { style: "margin-top:14px;font-size:0.86rem;color:#10b981;display:flex;flex-direction:column;gap:8px;",
+                            div {
+                                "نقش: {s.role} · وضعیت موبایل: "
+                                if s.phone_verified { "تایید شده توسط مدیر" } else { "در انتظار تایید مدیر" }
+                            }
+                            div { style: "display:flex;gap:8px;flex-wrap:wrap;",
+                                Link { to: Route::Executive {}, class: "ox-btn ox-btn-ghost", "داشبورد مدیریت" }
+                                Link { to: Route::Ops {}, class: "ox-btn ox-btn-ghost", "عملیات" }
+                                Link { to: Route::Workbench {}, class: "ox-btn ox-btn-ghost", "کارگاه" }
+                            }
+                        }
+                    }
+                    div { style: "margin-top:20px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;",
+                        Link { to: Route::Home {}, class: "ox-link", "→ بازگشت به صفحه اصلی" }
+                    }
                 }
             }
-            form {
-                onsubmit: on_login,
-                style: "display:flex;flex-direction:column;gap:12px;",
-                input {
-                    r#type: "text",
-                    placeholder: "نام کاربری یا ایمیل",
-                    value: "{ident}",
-                    oninput: move |e| ident.set(e.value()),
-                    style: "padding:10px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:#0f0f13;color:#f6f6f8;",
-                }
-                input {
-                    r#type: "password",
-                    placeholder: "رمز عبور",
-                    value: "{pass}",
-                    oninput: move |e| pass.set(e.value()),
-                    style: "padding:10px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:#0f0f13;color:#f6f6f8;",
-                }
-                button {
-                    r#type: "submit",
-                    style: "padding:10px;border-radius:6px;border:none;background:#d65e2d;color:#fff;font-weight:600;cursor:pointer;",
-                    "ورود"
+        }
+    }
+}
+
+#[component]
+fn GuardedPortalPage(title: &'static str, subtitle: &'static str) -> Element {
+    rsx! {
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:760px;margin:48px auto;padding:0 24px;",
+                div { class: "ox-card",
+                    h1 { style: "font-size:1.6rem;margin:0 0 8px;", "{title}" }
+                    p { style: "color:#b8b5be;margin:0 0 20px;", "{subtitle}" }
+                    p { style: "color:#ff7f41;font-size:0.9rem;margin:0 0 20px;",
+                        "برای دسترسی به این بخش، ابتدا با حساب مجاز وارد سامانه شوید."
+                    }
+                    Link { to: Route::Login {}, class: "ox-btn", "ورود به سامانه" }
                 }
             }
-            if let Some(msg) = status.read().as_ref() {
-                p { style: "margin-top:14px;color:#ff7f41;", "{msg}" }
-            }
-            if let Some(s) = session.read().as_ref() {
-                div { style: "margin-top:14px;font-size:0.85rem;color:#10b981;",
-                    "نقش: {s.role} · وضعیت موبایل: "
-                    if s.phone_verified { "تایید شده توسط مدیر" } else { "در انتظار تایید مدیر" }
+        }
+    }
+}
+
+#[component]
+fn Executive() -> Element {
+    rsx! { GuardedPortalPage { title: "داشبورد مدیریت کل", subtitle: "نمای یکپارچه KPI، مدیریت کاربران و گزارش ممیزی." } }
+}
+
+#[component]
+fn Ops() -> Element {
+    rsx! { GuardedPortalPage { title: "عملیات، انبار و تولید", subtitle: "کنترل موجودی قطعات، بازبینی BOM و سفارش‌های تولید." } }
+}
+
+#[component]
+fn Workbench() -> Element {
+    rsx! { GuardedPortalPage { title: "میز کارگاه SMT", subtitle: "دستور کارهای خط تولید و ثبت زمان آفلاین." } }
+}
+
+#[component]
+fn VipPortal() -> Element {
+    rsx! { GuardedPortalPage { title: "پرتال مشتریان OEM", subtitle: "کاتالوگ بردهای صنعتی و ثبت سفارش ویژه." } }
+}
+
+#[component]
+fn NotFound(segments: Vec<String>) -> Element {
+    let path = segments.join("/");
+    rsx! {
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:600px;margin:64px auto;padding:0 24px;text-align:center;",
+                div { class: "ox-card",
+                    div { class: "ox-mono", style: "font-size:2.5rem;color:#ff7f41;text-align:center;", "404" }
+                    h1 { style: "font-size:1.3rem;margin:8px 0;", "صفحه مورد نظر یافت نشد" }
+                    p { style: "color:#7e7b86;font-size:0.9rem;margin:0 0 20px;", "/{path}" }
+                    Link { to: Route::Home {}, class: "ox-btn", "بازگشت به خانه" }
                 }
             }
         }
