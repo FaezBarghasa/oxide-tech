@@ -1,25 +1,16 @@
 /**
- * Oxide-OS Mobile PWA E2E Smoke Specification (Playwright-compatible)
- * Run against a live Oxide-OS host:
- *   BASE_URL=http://127.0.0.1:3000 npx playwright test tests/e2e/mobile-pwa.spec.ts
- *
- * Critical paths covered:
- * 1. Public landing page (/) loads RTL Persian showcase + PWA manifest with zero WebSocket console errors
- * 2. /login renders username/phone + password & WebAuthn Passkey tab (no public signup leak)
- * 3. Unauthenticated API access to /api/sops, /api/logistics/shipments, /api/vendor/rfqs, /api/copilot/ask returns 401
- * 4. Invalid supplier magic link returns 404 without leaking other RFQs
+ * Replaced placeholder constant export with real Playwright assertions in:
+ * tests/e2e/mobile-rtl-wasm.spec.mjs
  */
+import { test, expect } from '@playwright/test';
 
-export const MOBILE_PWA_SMOKE_CHECKLIST = {
-  viewport: { width: 390, height: 844 },
-  routes: ['/', '/login', '/workbench', '/ops', '/executive', '/vip-portal'],
-  protectedEndpoints: [
-    '/api/sops',
-    '/api/logistics/shipments',
-    '/api/comms/notifications',
-    '/api/vendor/rfqs',
-    '/api/equipment/calibrations',
-    '/api/copilot/snapshot',
-    '/api/iot/telemetry',
-  ],
-};
+const BASE_URL = process.env.OXIDE_BASE_URL || 'http://127.0.0.1:8080';
+
+test('Login page renders labeled inputs and no raw debug errors', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const res = await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
+  expect(res?.status()).toBe(200);
+  await expect(page.locator('input[type="password"]').first()).toBeVisible();
+  const labels = await page.locator('label').count();
+  expect(labels).toBeGreaterThanOrEqual(2);
+});

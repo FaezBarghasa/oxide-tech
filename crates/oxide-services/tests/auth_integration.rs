@@ -57,4 +57,28 @@ async fn auth_full_lifecycle_in_memory_surreal() {
     assert!(matches!(old_login, Err(ServiceError::Unauthorized(_))));
     let new_login = login(&ctx, "fateh", "NewStrongPass456!", "id:fateh-new").await;
     assert!(new_login.is_ok());
+
+    // 8. Non-super_admin cannot call admin_verify_phone
+    let mut non_admin = (*user).clone();
+    non_admin.role = "worker".into();
+    let denied = oxide_services::users::admin_verify_phone(&ctx, &non_admin, &user.id, true).await;
+    assert!(matches!(denied, Err(ServiceError::Forbidden(_))));
+    // Super Admin can call admin_verify_phone
+    oxide_services::users::admin_verify_phone(&ctx, &user, &user.id, true)
+        .await
+        .expect("super_admin verify_phone");
+
+    // 9. Inactive user is rejected at both login and verify_session
+    let active_sess = new_login.unwrap();
+    ctx.db
+        .inner
+        .query("UPDATE users SET status = 'inactive' WHERE type::string(id) = $uid;")
+        .bind(("uid", user.id.clone()))
+        .await
+        .expect("deactivate user");
+    ctx.invalidate_user_sessions(&user.id);
+    let inactive_login = login(&ctx, "fateh", "NewStrongPass456!", "id:fateh-inactive").await;
+    assert!(matches!(inactive_login, Err(ServiceError::Forbidden(_))));
+    let inactive_sess = verify_session(&ctx, &active_sess.token).await;
+    assert!(matches!(inactive_sess, Err(ServiceError::Forbidden(_))));
 }

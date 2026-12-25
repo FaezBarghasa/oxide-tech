@@ -1,6 +1,7 @@
 [application]
 name = "oxide-os"
 default_platform = "web"
+asset_dir = "assets"
 
 [web.app]
 title = "Oxide-OS v2.0 | Monolithic Rust ERP"

@@ -28,18 +28,64 @@ pub mod server_ctx {
 pub mod server_fns;
 
 use dioxus::prelude::*;
-use server_fns::{claim_admin_action, get_bootstrap_status, get_health, login_action, SessionInfo};
+use server_fns::{
+    claim_admin_action, get_bootstrap_status, get_executive_summary_action, get_health,
+    list_kits_action, list_parts_action, list_workorders_action, login_action, SessionInfo,
+};
 
 const GLOBAL_CSS: &str = r#"
+@font-face {
+  font-family: 'Vazirmatn Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/assets/fonts/vazirmatn-arabic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: 'Vazirmatn Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/assets/fonts/vazirmatn-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Outfit Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/assets/fonts/outfit-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url('/assets/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+}
+:root {
+  --ox-bg: #09090b;
+  --ox-card: #111114;
+  --ox-border: rgba(255,255,255,0.08);
+  --ox-fg: #f8f8fa;
+  --ox-muted: #b8b5be;
+  --ox-copper: #c1552c;
+  --ox-copper-bright: #ff7f41;
+  --ox-emerald: #10b981;
+}
 html, body {
   margin: 0;
   padding: 0;
   min-height: 100dvh;
-  background: #09090b;
-  color: #f8f8fa;
-  font-family: 'Vazirmatn Variable', 'Vazirmatn', system-ui, -apple-system, sans-serif;
-  line-height: 1.65;
+  background: var(--ox-bg);
+  color: var(--ox-fg);
+  font-family: 'Vazirmatn Variable', 'Outfit Variable', system-ui, -apple-system, sans-serif;
+  line-height: 1.75;
   -webkit-font-smoothing: antialiased;
+}
+html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] p, html[dir="rtl"] a, html[dir="rtl"] button, html[dir="rtl"] label, html[dir="rtl"] input {
+  letter-spacing: 0 !important;
 }
 *, *::before, *::after { box-sizing: border-box; }
 .ox-shell { min-height: 100dvh; background: #09090b; color: #f8f8fa; direction: rtl; }
@@ -311,18 +357,25 @@ fn Login() -> Element {
 }
 
 #[component]
-fn GuardedPortalPage(title: &'static str, subtitle: &'static str) -> Element {
+fn Executive() -> Element {
+    let summary = use_server_future(get_executive_summary_action)?;
     rsx! {
         div { class: "ox-shell", dir: "rtl", lang: "fa",
             Navbar {}
-            main { style: "max-width:760px;margin:48px auto;padding:0 24px;",
-                div { class: "ox-card",
-                    h1 { style: "font-size:1.6rem;margin:0 0 8px;", "{title}" }
-                    p { style: "color:#b8b5be;margin:0 0 20px;", "{subtitle}" }
-                    p { style: "color:#ff7f41;font-size:0.9rem;margin:0 0 20px;",
-                        "برای دسترسی به این بخش، ابتدا با حساب مجاز وارد سامانه شوید."
-                    }
-                    Link { to: Route::Login {}, class: "ox-btn", "ورود به سامانه" }
+            main { style: "max-width:1120px;margin:0 auto;padding:36px 24px;",
+                h1 { style: "font-size:1.7rem;margin:0 0 8px;", "داشبورد مدیریت کل" }
+                p { style: "color:#b8b5be;margin:0 0 24px;", "نمای زنده تعداد رکوردهای هسته SurrealDB." }
+                match &*summary.read() {
+                    Some(Ok(s)) => rsx! {
+                        div { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;",
+                            div { class: "ox-card", div { style: "color:#7e7b86;font-size:0.85rem;", "کاربران" } div { class: "ox-mono", style: "font-size:1.8rem;color:#ff7f41;", "{s.users_count}" } }
+                            div { class: "ox-card", div { style: "color:#7e7b86;font-size:0.85rem;", "کیت‌ها و بردها" } div { class: "ox-mono", style: "font-size:1.8rem;color:#10b981;", "{s.kits_count}" } }
+                            div { class: "ox-card", div { style: "color:#7e7b86;font-size:0.85rem;", "قطعات انبار" } div { class: "ox-mono", style: "font-size:1.8rem;color:#f8f8fa;", "{s.parts_count}" } }
+                            div { class: "ox-card", div { style: "color:#7e7b86;font-size:0.85rem;", "سفارش‌های تولید" } div { class: "ox-mono", style: "font-size:1.8rem;color:#eab308;", "{s.orders_count}" } }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:#ff7f41;", "خطا: {e}" } },
+                    None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
                 }
             }
         }
@@ -330,23 +383,91 @@ fn GuardedPortalPage(title: &'static str, subtitle: &'static str) -> Element {
 }
 
 #[component]
-fn Executive() -> Element {
-    rsx! { GuardedPortalPage { title: "داشبورد مدیریت کل", subtitle: "نمای یکپارچه KPI، مدیریت کاربران و گزارش ممیزی." } }
-}
-
-#[component]
 fn Ops() -> Element {
-    rsx! { GuardedPortalPage { title: "عملیات، انبار و تولید", subtitle: "کنترل موجودی قطعات، بازبینی BOM و سفارش‌های تولید." } }
+    let parts = use_server_future(list_parts_action)?;
+    rsx! {
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:1120px;margin:0 auto;padding:36px 24px;",
+                h1 { style: "font-size:1.7rem;margin:0 0 8px;", "عملیات، انبار و تولید" }
+                p { style: "color:#b8b5be;margin:0 0 24px;", "موجودی زنده قطعات الکترونیک انبار مرکزی." }
+                match &*parts.read() {
+                    Some(Ok(rows)) => rsx! {
+                        div { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;",
+                            for p in rows {
+                                div { class: "ox-card",
+                                    div { class: "ox-mono", style: "font-size:0.8rem;color:#ff7f41;", "{p.part_code}" }
+                                    div { style: "font-weight:600;margin:6px 0;", "{p.name_fa}" }
+                                    div { style: "font-size:0.85rem;color:#b8b5be;", "موجودی: {p.stock_qty} · رزرو: {p.reserved_qty} · قفسه: {p.bin_location}" }
+                                }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:#ff7f41;", "خطا: {e}" } },
+                    None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                }
+            }
+        }
+    }
 }
 
 #[component]
 fn Workbench() -> Element {
-    rsx! { GuardedPortalPage { title: "میز کارگاه SMT", subtitle: "دستور کارهای خط تولید و ثبت زمان آفلاین." } }
+    let wos = use_server_future(list_workorders_action)?;
+    rsx! {
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:1120px;margin:0 auto;padding:36px 24px;",
+                h1 { style: "font-size:1.7rem;margin:0 0 8px;", "میز کارگاه SMT" }
+                p { style: "color:#b8b5be;margin:0 0 24px;", "دستور کارهای فعال خط مونتاژ و تست." }
+                match &*wos.read() {
+                    Some(Ok(rows)) => rsx! {
+                        div { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;",
+                            for w in rows {
+                                div { class: "ox-card",
+                                    div { class: "ox-mono", style: "font-size:0.8rem;color:#10b981;", "{w.kit_code} · {w.status}" }
+                                    div { style: "font-weight:600;margin:6px 0;", "مرحله: {w.stage}" }
+                                    div { style: "font-size:0.85rem;color:#b8b5be;", "اپراتور: {w.worker_name} · پیشرفت: {w.qty_done}/{w.qty_target}" }
+                                }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:#ff7f41;", "خطا: {e}" } },
+                    None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                }
+            }
+        }
+    }
 }
 
 #[component]
 fn VipPortal() -> Element {
-    rsx! { GuardedPortalPage { title: "پرتال مشتریان OEM", subtitle: "کاتالوگ بردهای صنعتی و ثبت سفارش ویژه." } }
+    let kits = use_server_future(list_kits_action)?;
+    rsx! {
+        div { class: "ox-shell", dir: "rtl", lang: "fa",
+            Navbar {}
+            main { style: "max-width:1120px;margin:0 auto;padding:36px 24px;",
+                h1 { style: "font-size:1.7rem;margin:0 0 8px;", "پرتال مشتریان OEM" }
+                p { style: "color:#b8b5be;margin:0 0 24px;", "کاتالوگ زنده کیت‌ها و بردهای صنعتی Oxide-Tech." }
+                match &*kits.read() {
+                    Some(Ok(rows)) => rsx! {
+                        div { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;",
+                            for k in rows {
+                                div { class: "ox-card",
+                                    div { class: "ox-mono", style: "font-size:0.8rem;color:#ff7f41;", "{k.code}" }
+                                    div { style: "font-weight:600;margin:6px 0;", "{k.name_fa}" }
+                                    div { style: "font-size:0.85rem;color:#b8b5be;", "موجودی آماده: {k.stock_qty} · دسته: {k.category}" }
+                                    div { class: "ox-mono", style: "font-size:0.9rem;color:#10b981;margin-top:8px;", "{k.sale_price_irr} IRR" }
+                                }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:#ff7f41;", "خطا: {e}" } },
+                    None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                }
+            }
+        }
+    }
 }
 
 #[component]
