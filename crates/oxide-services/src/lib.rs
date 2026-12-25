@@ -1,0 +1,95 @@
+pub mod auth;
+pub mod error;
+pub mod security;
+pub mod users;
+
+pub use error::{ServiceError, ServiceResult};
+
+use dashmap::DashMap;
+use oxide_db::{OxideDb, RealtimeEvent, SystemSettingRecord, UserRecord};
+use std::sync::Arc;
+use std::time::Instant;
+use tokio::sync::broadcast;
+
+#[derive(Debug, Clone)]
+pub struct CachedSession {
+    pub user: Arc<UserRecord>,
+    pub expires_epoch: i64,
+    pub cached_until: Instant,
+}
+
+/// Central in-process application context shared across all domain services and Dioxus `#[server]` fns.
+/// Zero inner HTTP/REST/protobuf overhead — everything calls Rust methods directly.
+pub struct OxideContext {
+    pub db: OxideDb,
+    pub settings_cache: DashMap<String, SystemSettingRecord>,
+    pub auth_cache: DashMap<String, CachedSession>,
+    pub rate_limiter: security::RateLimiter,
+    pub events_tx: broadcast::Sender<RealtimeEvent>,
+}
+
+impl OxideContext {
+    pub async fn init(db: OxideDb) -> Result<Arc<Self>, ServiceError> {
+        let (events_tx, _) = broadcast::channel(256);
+        let ctx = Arc::new(Self {
+            db,
+            settings_cache: DashMap::new(),
+            auth_cache: DashMap::new(),
+            rate_limiter: security::RateLimiter::default(),
+            events_tx,
+        });
+        ctx.reload_settings_cache().await?;
+        Ok(ctx)
+    }
+
+    pub async fn reload_settings_cache(&self) -> Result<(), ServiceError> {
+        let mut res = self
+            .db
+            .inner
+            .query("SELECT key, value, value_type, category, label_fa, label_en, updated_by, updated_at FROM system_settings ORDER BY category ASC, key ASC;")
+            .await
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+        let rows: Vec<SystemSettingRecord> = res.take(0).unwrap_or_default();
+        self.settings_cache.clear();
+        for row in rows {
+            self.settings_cache.insert(row.key.clone(), row);
+        }
+        Ok(())
+    }
+
+    pub fn invalidate_user_sessions(&self, user_id: &str) {
+        self.auth_cache.retain(|_, v| v.user.id != user_id);
+    }
+
+    pub async fn record_audit(
+        &self,
+        actor_name: &str,
+        actor_role: &str,
+        action_fa: &str,
+        action_en: &str,
+        target: &str,
+        severity: &str,
+    ) {
+        let id = format!("AUD-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]);
+        let now = chrono::Utc::now().to_rfc3339();
+        let _ = self
+            .db
+            .inner
+            .query(
+                "CREATE audit_logs CONTENT {
+                    id: $id, timestamp: $ts, actor_name: $actor_name,
+                    actor_role: $actor_role, action_fa: $action_fa,
+                    action_en: $action_en, target: $target, severity: $severity
+                };",
+            )
+            .bind(("id", id))
+            .bind(("ts", now))
+            .bind(("actor_name", actor_name.to_string()))
+            .bind(("actor_role", actor_role.to_string()))
+            .bind(("action_fa", action_fa.to_string()))
+            .bind(("action_en", action_en.to_string()))
+            .bind(("target", target.to_string()))
+            .bind(("severity", severity.to_string()))
+            .await;
+    }
+}

@@ -1,0 +1,292 @@
+use crate::error::{ServiceError, ServiceResult};
+use crate::security::{generate_session_token, hash_password, hash_session_token, verify_password};
+use crate::{CachedSession, OxideContext};
+use chrono::{DateTime, Duration, Utc};
+use oxide_core::rbac::user_has_permission;
+use oxide_core::validation::normalize_username;
+use oxide_db::{SessionRecord, UserRecord};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::{Duration as StdDuration, Instant};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthSession {
+    pub token: String,
+    pub expires_at: String,
+    pub user_id: String,
+    pub username: String,
+    pub full_name_fa: String,
+    pub full_name_en: String,
+    pub role: String,
+    pub phone: Option<String>,
+    pub phone_verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BootstrapStatus {
+    pub admin_claim_required: bool,
+    pub allow_webauthn_biometrics: bool,
+}
+
+fn parse_epoch(ts: &str) -> i64 {
+    DateTime::parse_from_rfc3339(ts)
+        .map(|d| d.timestamp())
+        .unwrap_or(0)
+}
+
+pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStatus> {
+    let mut res = ctx
+        .db
+        .inner
+        .query("SELECT password_hash FROM users WHERE role = 'super_admin' LIMIT 1;")
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
+    let has_hash = rows
+        .first()
+        .and_then(|r| r.get("password_hash"))
+        .and_then(|v| v.as_str())
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
+    Ok(BootstrapStatus {
+        admin_claim_required: !has_hash,
+        allow_webauthn_biometrics: true,
+    })
+}
+
+pub async fn claim_super_admin(
+    ctx: &OxideContext,
+    username: Option<String>,
+    password: String,
+) -> ServiceResult<()> {
+    if password.len() < 8 {
+        return Err(ServiceError::BadRequest(
+            "Super Admin password must be at least 8 characters.".into(),
+        ));
+    }
+    let status = bootstrap_status(ctx).await?;
+    if !status.admin_claim_required {
+        return Err(ServiceError::Conflict(
+            "Super Admin account is already claimed.".into(),
+        ));
+    }
+    let hashed = tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .map_err(ServiceError::Internal)?;
+
+    let next_username = username
+        .as_deref()
+        .map(normalize_username)
+        .filter(|u| u.len() >= 3);
+
+    if let Some(u) = next_username {
+        ctx.db
+            .inner
+            .query("UPDATE users SET password_hash = $ph, username = $u WHERE role = 'super_admin';")
+            .bind(("ph", hashed))
+            .bind(("u", u))
+            .await
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    } else {
+        ctx.db
+            .inner
+            .query("UPDATE users SET password_hash = $ph WHERE role = 'super_admin';")
+            .bind(("ph", hashed))
+            .await
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    }
+    ctx.record_audit(
+        "Super Admin",
+        "super_admin",
+        "تنظیم اولیه رمز عبور مدیر کل",
+        "Claimed initial Super Admin password",
+        "users",
+        "warning",
+    )
+    .await;
+    Ok(())
+}
+
+pub async fn login(
+    ctx: &OxideContext,
+    identifier: &str,
+    password: &str,
+    client_key: &str,
+) -> ServiceResult<AuthSession> {
+    let (allowed, retry) =
+        ctx.rate_limiter
+            .check(&format!("login:{}", client_key), 10, StdDuration::from_secs(300));
+    if !allowed {
+        return Err(ServiceError::RateLimited(retry));
+    }
+    let ident = identifier.trim().to_ascii_lowercase();
+    if ident.is_empty() || password.is_empty() {
+        return Err(ServiceError::BadRequest(
+            "Username/email and password are required.".into(),
+        ));
+    }
+    let mut res = ctx
+        .db
+        .inner
+        .query("SELECT * FROM users WHERE string::lowercase(username) = $ident OR string::lowercase(email) = $ident LIMIT 1;")
+        .bind(("ident", ident))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let users: Vec<UserRecord> = res.take(0).unwrap_or_default();
+    let user = users
+        .into_iter()
+        .next()
+        .ok_or_else(|| ServiceError::Unauthorized("Invalid credentials.".into()))?;
+    if user.status != "active" {
+        return Err(ServiceError::Forbidden("Account is inactive.".into()));
+    }
+    let pw = password.to_string();
+    let stored = user.password_hash.clone();
+    let valid = tokio::task::spawn_blocking(move || verify_password(&pw, stored.as_deref()))
+        .await
+        .unwrap_or(false);
+    if !valid {
+        return Err(ServiceError::Unauthorized("Invalid credentials.".into()));
+    }
+    issue_session(ctx, user).await
+}
+
+pub async fn verify_session(ctx: &OxideContext, token: &str) -> ServiceResult<Arc<UserRecord>> {
+    let token_hash = hash_session_token(token);
+    let now_epoch = Utc::now().timestamp();
+    if let Some(hit) = ctx.auth_cache.get(&token_hash) {
+        if hit.cached_until > Instant::now() && hit.expires_epoch >= now_epoch {
+            return Ok(Arc::clone(&hit.user));
+        }
+    }
+    let mut res = ctx
+        .db
+        .inner
+        .query(
+            "SELECT * FROM sessions WHERE token_hash = $th LIMIT 1;
+             SELECT * FROM users WHERE id IN (SELECT VALUE user_id FROM sessions WHERE token_hash = $th LIMIT 1) LIMIT 1;",
+        )
+        .bind(("th", token_hash.clone()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let sessions: Vec<SessionRecord> = res.take(0).unwrap_or_default();
+    let sess = sessions
+        .into_iter()
+        .next()
+        .ok_or_else(|| ServiceError::Unauthorized("Invalid or expired session.".into()))?;
+    let expires_epoch = parse_epoch(&sess.expires_at);
+    if expires_epoch < now_epoch {
+        return Err(ServiceError::Unauthorized("Session expired.".into()));
+    }
+    let users: Vec<UserRecord> = res.take(1).unwrap_or_default();
+    let user = users
+        .into_iter()
+        .next()
+        .ok_or_else(|| ServiceError::Unauthorized("User not found.".into()))?;
+    let arc_user = Arc::new(user);
+    ctx.auth_cache.insert(
+        token_hash,
+        CachedSession {
+            user: Arc::clone(&arc_user),
+            expires_epoch,
+            cached_until: Instant::now() + StdDuration::from_secs(20),
+        },
+    );
+    Ok(arc_user)
+}
+
+pub fn require_permission(user: &UserRecord, perm: &str) -> ServiceResult<()> {
+    if user.role == "super_admin"
+        || user_has_permission(&user.role, user.custom_permissions.as_deref(), perm)
+    {
+        Ok(())
+    } else {
+        Err(ServiceError::Forbidden(format!(
+            "Missing permission '{}'.",
+            perm
+        )))
+    }
+}
+
+pub async fn change_password(
+    ctx: &OxideContext,
+    user: &UserRecord,
+    current_password: &str,
+    new_password: &str,
+) -> ServiceResult<()> {
+    if new_password.len() < 8 {
+        return Err(ServiceError::BadRequest(
+            "New password must be at least 8 characters.".into(),
+        ));
+    }
+    if user.password_hash.is_some() {
+        let cur = current_password.to_string();
+        let stored = user.password_hash.clone();
+        let ok = tokio::task::spawn_blocking(move || verify_password(&cur, stored.as_deref()))
+            .await
+            .unwrap_or(false);
+        if !ok {
+            return Err(ServiceError::Unauthorized(
+                "Current password is required and must match.".into(),
+            ));
+        }
+    }
+    let npw = new_password.to_string();
+    let hashed = tokio::task::spawn_blocking(move || hash_password(&npw))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .map_err(ServiceError::Internal)?;
+    ctx.db
+        .inner
+        .query("UPDATE users SET password_hash = $ph WHERE id = $uid;")
+        .bind(("ph", hashed))
+        .bind(("uid", user.id.clone()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    ctx.invalidate_user_sessions(&user.id);
+    Ok(())
+}
+
+async fn issue_session(ctx: &OxideContext, user: UserRecord) -> ServiceResult<AuthSession> {
+    let token = generate_session_token();
+    let token_hash = hash_session_token(&token);
+    let now = Utc::now();
+    let expires_dt = now + Duration::hours(12);
+    let expires_at = expires_dt.to_rfc3339();
+    ctx.db
+        .inner
+        .query(
+            "CREATE sessions CONTENT {
+                token_hash: $th, user_id: $uid, expires_at: $exp, created_at: $now
+            };
+            UPDATE users SET last_login_at = $now WHERE id = $uid;",
+        )
+        .bind(("th", token_hash.clone()))
+        .bind(("uid", user.id.clone()))
+        .bind(("exp", expires_at.clone()))
+        .bind(("now", now.to_rfc3339()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    let arc_user = Arc::new(user.clone());
+    ctx.auth_cache.insert(
+        token_hash,
+        CachedSession {
+            user: arc_user,
+            expires_epoch: expires_dt.timestamp(),
+            cached_until: Instant::now() + StdDuration::from_secs(20),
+        },
+    );
+    Ok(AuthSession {
+        token,
+        expires_at,
+        user_id: user.id,
+        username: user.username,
+        full_name_fa: user.full_name_fa,
+        full_name_en: user.full_name_en,
+        role: user.role,
+        phone: user.phone,
+        phone_verified: user.phone_verified,
+    })
+}
