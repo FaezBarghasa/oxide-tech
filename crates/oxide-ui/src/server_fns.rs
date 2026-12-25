@@ -81,20 +81,64 @@ pub struct AuditLogSummary {
     pub severity: String,
 }
 
+#[cfg(feature = "server")]
+const SESSION_COOKIE_NAME: &str = "oxide_session";
+
+#[cfg(feature = "server")]
+fn service_err(e: oxide_services::ServiceError) -> ServerFnError {
+    ServerFnError::ServerError {
+        code: e.status_code(),
+        message: e.to_string(),
+        details: None,
+    }
+}
+
+#[cfg(feature = "server")]
+fn http_err(code: u16, msg: impl Into<String>) -> ServerFnError {
+    ServerFnError::ServerError {
+        code,
+        message: msg.into(),
+        details: None,
+    }
+}
+
+#[cfg(feature = "server")]
+fn set_session_cookie(token: &str, max_age_secs: Option<u64>) {
+    if let Some(ctx) = dioxus::fullstack::FullstackContext::current() {
+        let secure = if std::env::var("OXIDE_COOKIE_SECURE")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+        {
+            "; Secure"
+        } else {
+            ""
+        };
+        let cookie = match max_age_secs {
+            Some(age) => format!(
+                "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={age}{secure}"
+            ),
+            None => format!("{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/{secure}"),
+        };
+        if let Ok(val) = cookie.parse::<dioxus::fullstack::http::HeaderValue>() {
+            ctx.add_response_header(dioxus::fullstack::http::header::SET_COOKIE, val);
+        }
+    }
+}
+
 /// Verifies a persisted session token on page reload and returns fresh user metadata.
 #[server]
 pub async fn get_session_action(token: String) -> Result<SessionInfo, ServerFnError> {
     #[cfg(feature = "server")]
     {
         if token.trim().is_empty() {
-            return Err(ServerFnError::new("Unauthorized: missing session token."));
+            return Err(http_err(401, "Unauthorized: missing session token."));
         }
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(ServerFnError::new)?;
         let user = oxide_services::auth::verify_session(&ctx, &token)
             .await
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+            .map_err(service_err)?;
         Ok(SessionInfo {
             token,
             expires_at: String::new(),
@@ -155,20 +199,20 @@ async fn require_route_access(
     route: oxide_core::rbac::AppRoute,
 ) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
     if token.trim().is_empty() {
-        return Err(ServerFnError::new("Unauthorized: authentication required."));
+        return Err(http_err(401, "Unauthorized: authentication required."));
     }
     let ctx = crate::server_ctx::get_context()
         .await
         .map_err(ServerFnError::new)?;
     let user = oxide_services::auth::verify_session(&ctx, token)
         .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+        .map_err(service_err)?;
     if !oxide_core::rbac::can_access_route(
         &user.role,
         route,
         user.custom_permissions.as_deref(),
     ) {
-        return Err(ServerFnError::new("Forbidden: insufficient permissions for this module."));
+        return Err(http_err(403, "Forbidden: insufficient permissions for this module."));
     }
     Ok((ctx, user))
 }
@@ -223,7 +267,8 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
         let client_key = format!("id:{}", identifier.trim().to_ascii_lowercase());
         let s = oxide_services::auth::login(&ctx, &identifier, &password, &client_key)
             .await
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+            .map_err(service_err)?;
+        set_session_cookie(&s.token, Some(7 * 24 * 3600));
         Ok(SessionInfo {
             token: s.token,
             expires_at: s.expires_at,
@@ -260,6 +305,7 @@ pub async fn logout_action(token: String) -> Result<(), ServerFnError> {
             .query("DELETE sessions WHERE token_hash = $th;")
             .bind(("th", hash))
             .await;
+        set_session_cookie("", Some(0));
         Ok(())
     }
     #[cfg(not(feature = "server"))]
@@ -281,7 +327,7 @@ pub async fn claim_admin_action(
             .map_err(ServerFnError::new)?;
         oxide_services::auth::claim_super_admin(&ctx, username, phone, password)
             .await
-            .map_err(|e| ServerFnError::new(e.to_string()))
+            .map_err(service_err)
     }
     #[cfg(not(feature = "server"))]
     {
@@ -302,10 +348,10 @@ pub async fn admin_verify_phone_action(
             .map_err(ServerFnError::new)?;
         let admin = oxide_services::auth::verify_session(&ctx, &token)
             .await
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+            .map_err(service_err)?;
         oxide_services::users::admin_verify_phone(&ctx, &admin, &target_user_id, verified)
             .await
-            .map_err(|e| ServerFnError::new(e.to_string()))
+            .map_err(service_err)
     }
     #[cfg(not(feature = "server"))]
     {
@@ -484,7 +530,7 @@ pub async fn adjust_part_stock_action(
         let next_qty = updated
             .into_iter()
             .next()
-            .ok_or_else(|| ServerFnError::new("Not found: part code not found."))?;
+            .ok_or_else(|| http_err(404, "Not found: part code not found."))?;
         ctx.record_audit(
             &user.full_name_en,
             &user.role,
@@ -517,7 +563,7 @@ pub async fn update_workorder_progress_action(
         let safe_qty = qty_done.max(0);
         let safe_status = match status.as_str() {
             "IN_PROGRESS" | "DONE" | "PAUSED" => status,
-            _ => return Err(ServerFnError::new("Bad request: invalid workorder status.")),
+            _ => return Err(http_err(400, "Bad request: invalid workorder status.")),
         };
         let mut res = ctx
             .db
@@ -530,7 +576,7 @@ pub async fn update_workorder_progress_action(
             .map_err(|e| ServerFnError::new(e.to_string()))?;
         let updated: Vec<String> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
         if updated.is_empty() {
-            return Err(ServerFnError::new("Not found: workorder id not found."));
+            return Err(http_err(404, "Not found: workorder id not found."));
         }
         ctx.record_audit(
             &user.full_name_en,

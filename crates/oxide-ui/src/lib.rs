@@ -832,7 +832,7 @@ fn Ops() -> Element {
                                                         td {
                                                             div { style: "display:inline-flex;gap:6px;",
                                                                 button {
-                                                                    class: "ox-lang-btn", r#type: "button",
+                                                                    class: "ox-lang-btn", r#type: "button", dir: "ltr",
                                                                     onclick: move |_| {
                                                                         let t = t_plus.clone();
                                                                         let c = code_plus.clone();
@@ -846,7 +846,7 @@ fn Ops() -> Element {
                                                                     "+10"
                                                                 }
                                                                 button {
-                                                                    class: "ox-lang-btn", r#type: "button",
+                                                                    class: "ox-lang-btn", r#type: "button", dir: "ltr",
                                                                     onclick: move |_| {
                                                                         let t = t_minus.clone();
                                                                         let c = code_minus.clone();
