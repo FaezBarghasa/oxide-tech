@@ -41,6 +41,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "Full enterprise ERP/MES/CRM/Accounting/RMA/SLA schema tables and indexes",
         surql: include_str!("../migrations/005_full_schema.surql"),
     },
+    Migration {
+        version: "006_webauthn_comms_logistics_hr",
+        description: "Forward-only fixture tables (warehouses, workstations, operations, suppliers, quality_checklists), WebAuthn credentials, comms threads, shipments, calibration, and attendance",
+        surql: include_str!("../migrations/006_webauthn_comms_logistics_hr.surql"),
+    },
 ];
 
 /// Runs all unapplied versioned SurrealQL migrations transactionally on startup.
