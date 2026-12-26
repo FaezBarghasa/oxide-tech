@@ -249,7 +249,7 @@ pub async fn logout_action() -> Result<(), ServerFnError> {
                 .await
                 .and_then(|r| r.check())
             {
-                tracing::error!(error = %e, "Failed to delete session row on logout");
+                eprintln!("ERROR: Failed to delete session row on logout: {e}");
             }
         }
         set_session_cookie("", Some(0));

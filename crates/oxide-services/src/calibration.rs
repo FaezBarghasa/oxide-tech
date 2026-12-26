@@ -71,6 +71,12 @@ pub async fn record_calibration(
     })
 }
 
+pub async fn list_overdue_calibrations_today(
+    ctx: &OxideContext,
+) -> ServiceResult<Vec<CalibrationRecord>> {
+    list_overdue_calibrations(ctx, chrono::Utc::now().date_naive()).await
+}
+
 pub async fn list_overdue_calibrations(
     ctx: &OxideContext,
     today: NaiveDate,

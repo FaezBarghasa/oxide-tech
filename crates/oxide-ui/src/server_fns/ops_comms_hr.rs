@@ -97,7 +97,7 @@ pub async fn export_sayadi_checks_csv_action() -> Result<CsvExportView, ServerFn
 
 #[server]
 pub async fn export_stores_inventory_csv_action() -> Result<CsvExportView, ServerFnError> {
-    let (ctx, _) = super::require_route_access(AppRoute::Operations).await?;
+    let (ctx, _) = super::require_route_access(AppRoute::Ops).await?;
     let rows = oxide_services::wms::list_warehouse_balances(&ctx, None)
         .await
         .map_err(super::service_err)?;
@@ -111,7 +111,7 @@ pub async fn export_stores_inventory_csv_action() -> Result<CsvExportView, Serve
 
 #[server]
 pub async fn export_crm_accounts_csv_action() -> Result<CsvExportView, ServerFnError> {
-    let (ctx, _) = super::require_route_access(AppRoute::CrmVip).await?;
+    let (ctx, _) = super::require_route_access(AppRoute::Crm).await?;
     let rows = oxide_services::crm::list_oem_leads(&ctx)
         .await
         .map_err(super::service_err)?;
@@ -125,7 +125,7 @@ pub async fn export_crm_accounts_csv_action() -> Result<CsvExportView, ServerFnE
 
 #[server]
 pub async fn export_vip_orders_csv_action() -> Result<CsvExportView, ServerFnError> {
-    let (ctx, _) = super::require_route_access(AppRoute::CrmVip).await?;
+    let (ctx, _) = super::require_route_access(AppRoute::Crm).await?;
     let rows = oxide_services::sales::list_vip_orders(&ctx)
         .await
         .map_err(super::service_err)?;
@@ -149,7 +149,7 @@ pub async fn dispatch_order_shipment_action(
     waybill_number: String,
     shipping_cost_irr: i64,
 ) -> Result<ShipmentView, ServerFnError> {
-    let (ctx, actor) = super::require_route_access(AppRoute::Operations).await?;
+    let (ctx, actor) = super::require_route_access(AppRoute::Ops).await?;
     let s = oxide_services::logistics::dispatch_shipment(
         &ctx,
         &actor,
@@ -204,7 +204,7 @@ pub async fn post_comms_note_action(
     recipient: String,
     body: String,
 ) -> Result<CommsMessageView, ServerFnError> {
-    let (ctx, actor) = super::require_route_access(AppRoute::Operations).await?;
+    let (ctx, actor) = super::require_route_access(AppRoute::Ops).await?;
     let m = oxide_services::comms::enqueue_message(
         &ctx,
         &actor,
@@ -231,7 +231,7 @@ pub async fn post_comms_note_action(
 pub async fn list_comms_thread_action(
     target_ref: String,
 ) -> Result<Vec<CommsMessageView>, ServerFnError> {
-    let (ctx, _) = super::require_route_access(AppRoute::Operations).await?;
+    let (ctx, _) = super::require_route_access(AppRoute::Ops).await?;
     let rows = oxide_services::comms::list_thread(&ctx, &target_ref)
         .await
         .map_err(super::service_err)?;
@@ -262,7 +262,7 @@ pub async fn record_tool_calibration_action(
     last_calibrated_on: String,
     next_due_on: String,
 ) -> Result<CalibrationView, ServerFnError> {
-    let (ctx, actor) = super::require_route_access(AppRoute::Operations).await?;
+    let (ctx, actor) = super::require_route_access(AppRoute::Ops).await?;
     let c = oxide_services::calibration::record_calibration(
         &ctx,
         &actor,
@@ -288,8 +288,7 @@ pub async fn record_tool_calibration_action(
 #[server]
 pub async fn list_overdue_calibrations_action() -> Result<Vec<CalibrationView>, ServerFnError> {
     let (ctx, _) = super::require_route_access(AppRoute::Workbench).await?;
-    let today = chrono::Utc::now().date_naive();
-    let rows = oxide_services::calibration::list_overdue_calibrations(&ctx, today)
+    let rows = oxide_services::calibration::list_overdue_calibrations_today(&ctx)
         .await
         .map_err(super::service_err)?;
     Ok(rows
