@@ -1,10 +1,10 @@
-use dioxus::prelude::*;
 use crate::server_fns::{
     claim_admin_action, get_bootstrap_status, login_action, webauthn_begin_login_action,
     webauthn_finish_login_action,
 };
 use crate::theme::{IMG_AUTH_HERO, IMG_LOGO};
 use crate::{AppState, Route};
+use dioxus::prelude::*;
 
 #[component]
 pub fn Login() -> Element {
@@ -44,11 +44,22 @@ pub fn Login() -> Element {
         busy.set(true);
         status.set(None);
         spawn(async move {
-            let opt_u = if u.trim().is_empty() { None } else { Some(u.trim().to_string()) };
-            let opt_ph = if ph.trim().is_empty() { None } else { Some(ph.trim().to_string()) };
+            let opt_u = if u.trim().is_empty() {
+                None
+            } else {
+                Some(u.trim().to_string())
+            };
+            let opt_ph = if ph.trim().is_empty() {
+                None
+            } else {
+                Some(ph.trim().to_string())
+            };
             match claim_admin_action(opt_u, opt_ph, p).await {
                 Ok(()) => {
-                    status.set(Some((true, "حساب مدیر کل فعال شد. اکنون وارد شوید.".into())));
+                    status.set(Some((
+                        true,
+                        "حساب مدیر کل فعال شد. اکنون وارد شوید.".into(),
+                    )));
                     pass.set(String::new());
                     confirm_pass.set(String::new());
                     bootstrap.restart();
@@ -262,5 +273,8 @@ fn current_rp_origin() -> (String, String) {
             return (host, origin);
         }
     }
-    ("erp.oxide-tech.com".into(), "https://erp.oxide-tech.com".into())
+    (
+        "erp.oxide-tech.com".into(),
+        "https://erp.oxide-tech.com".into(),
+    )
 }

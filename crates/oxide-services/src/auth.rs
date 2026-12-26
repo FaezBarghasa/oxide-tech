@@ -210,9 +210,11 @@ pub async fn login(
 ) -> ServiceResult<AuthSession> {
     let max_attempts =
         crate::settings::get_setting_i64(ctx, "max_login_attempts", 10).clamp(3, 1000) as u32;
-    let (allowed, retry) =
-        ctx.rate_limiter
-            .check(&format!("login:{}", client_key), max_attempts, StdDuration::from_secs(300));
+    let (allowed, retry) = ctx.rate_limiter.check(
+        &format!("login:{}", client_key),
+        max_attempts,
+        StdDuration::from_secs(300),
+    );
     if !allowed {
         return Err(ServiceError::RateLimited(retry));
     }
@@ -374,10 +376,11 @@ pub async fn login_with_webauthn(
     require_uv: bool,
     assertion: &crate::webauthn::WebAuthnAssertion,
 ) -> ServiceResult<AuthSession> {
-    let cred = crate::webauthn::verify_assertion(ctx, challenge, rp_id, origin, require_uv, assertion).await?;
-    let query = format!(
-        "SELECT {USER_SELECT_COLS} FROM users WHERE type::string(id) = $uid LIMIT 1;"
-    );
+    let cred =
+        crate::webauthn::verify_assertion(ctx, challenge, rp_id, origin, require_uv, assertion)
+            .await?;
+    let query =
+        format!("SELECT {USER_SELECT_COLS} FROM users WHERE type::string(id) = $uid LIMIT 1;");
     let mut res = ctx
         .db
         .inner
@@ -417,7 +420,9 @@ pub async fn issue_sms_otp(ctx: &OxideContext, phone: &str) -> ServiceResult<Str
     }
     let clean = oxide_core::validation::normalize_digits_to_ascii(phone);
     if !oxide_core::validation::is_valid_iran_phone(&clean) {
-        return Err(ServiceError::BadRequest("Invalid Iranian mobile number.".into()));
+        return Err(ServiceError::BadRequest(
+            "Invalid Iranian mobile number.".into(),
+        ));
     }
     let mut raw = [0u8; 4];
     rand::fill(&mut raw);
@@ -467,16 +472,27 @@ pub async fn verify_sms_otp(ctx: &OxideContext, phone: &str, code: &str) -> Serv
         .take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let Some(row) = rows.into_iter().next() else {
-        return Err(ServiceError::Unauthorized("No active OTP for this phone.".into()));
+        return Err(ServiceError::Unauthorized(
+            "No active OTP for this phone.".into(),
+        ));
     };
     if row.consumed || row.expires_at < now {
-        return Err(ServiceError::Unauthorized("OTP expired or already used.".into()));
+        return Err(ServiceError::Unauthorized(
+            "OTP expired or already used.".into(),
+        ));
     }
     if row.attempts >= 3 {
-        return Err(ServiceError::Forbidden("OTP locked after 3 failed attempts.".into()));
+        return Err(ServiceError::Forbidden(
+            "OTP locked after 3 failed attempts.".into(),
+        ));
     }
     let expected = hash_session_token(&format!("{clean}:{clean_code}"));
-    if expected.as_bytes().ct_eq(row.code_hash.as_bytes()).unwrap_u8() != 1 {
+    if expected
+        .as_bytes()
+        .ct_eq(row.code_hash.as_bytes())
+        .unwrap_u8()
+        != 1
+    {
         let next = row.attempts + 1;
         let _ = ctx
             .db

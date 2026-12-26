@@ -52,7 +52,9 @@ pub(crate) fn set_session_cookie(token: &str, max_age_secs: Option<u64>) {
             Some(age) => format!(
                 "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={age}{secure}"
             ),
-            None => format!("{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/{secure}"),
+            None => {
+                format!("{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/{secure}")
+            }
         };
         if let Ok(val) = cookie.parse::<dioxus::fullstack::http::HeaderValue>() {
             ctx.add_response_header(dioxus::fullstack::http::header::SET_COOKIE, val);
@@ -83,7 +85,13 @@ pub(crate) async fn read_session_cookie() -> Option<String> {
 #[cfg(feature = "server")]
 pub(crate) async fn require_route_access(
     route: oxide_core::rbac::AppRoute,
-) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
+) -> Result<
+    (
+        std::sync::Arc<oxide_services::OxideContext>,
+        std::sync::Arc<oxide_db::UserRecord>,
+    ),
+    ServerFnError,
+> {
     if let Some(fctx) = dioxus::fullstack::FullstackContext::current() {
         fctx.add_response_header(
             dioxus::fullstack::axum::http::header::CACHE_CONTROL,
@@ -99,12 +107,11 @@ pub(crate) async fn require_route_access(
     let user = oxide_services::auth::verify_session(&ctx, &token)
         .await
         .map_err(service_err)?;
-    if !oxide_core::rbac::can_access_route(
-        &user.role,
-        route,
-        user.custom_permissions.as_deref(),
-    ) {
-        return Err(http_err(403, "Forbidden: insufficient permissions for this module."));
+    if !oxide_core::rbac::can_access_route(&user.role, route, user.custom_permissions.as_deref()) {
+        return Err(http_err(
+            403,
+            "Forbidden: insufficient permissions for this module.",
+        ));
     }
     Ok((ctx, user))
 }

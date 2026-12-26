@@ -43,7 +43,13 @@ use super::{
 };
 
 #[cfg(feature = "server")]
-async fn require_user() -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
+async fn require_user() -> Result<
+    (
+        std::sync::Arc<oxide_services::OxideContext>,
+        std::sync::Arc<oxide_db::UserRecord>,
+    ),
+    ServerFnError,
+> {
     let token = read_session_cookie()
         .await
         .ok_or_else(|| http_err(401, "Unauthorized: authentication required."))?;
@@ -110,12 +116,7 @@ pub async fn webauthn_finish_login_action(
             signature_b64,
         };
         let s = oxide_services::auth::login_with_webauthn(
-            &ctx,
-            &challenge,
-            &rp_id,
-            &origin,
-            true,
-            &assertion,
+            &ctx, &challenge, &rp_id, &origin, true, &assertion,
         )
         .await
         .map_err(service_err)?;
@@ -145,15 +146,10 @@ pub async fn webauthn_begin_register_action(
     #[cfg(feature = "server")]
     {
         let (ctx, user) = require_user().await?;
-        let ch = oxide_services::webauthn::issue_challenge(
-            &ctx,
-            &user.id,
-            "register",
-            &rp_id,
-            &origin,
-        )
-        .await
-        .map_err(service_err)?;
+        let ch =
+            oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", &rp_id, &origin)
+                .await
+                .map_err(service_err)?;
         Ok(WebAuthnChallengeDto {
             challenge: ch.challenge,
             rp_id: ch.rp_id,

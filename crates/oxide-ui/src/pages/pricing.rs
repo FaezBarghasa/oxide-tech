@@ -2,7 +2,7 @@ use crate::components::charts::{BarChart, ChartDatum};
 use crate::server_fns::{get_pricing_overview_action, update_macro_index_action};
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
+use oxide_core::money::{CurrencyDisplay, format_money};
 
 #[component]
 pub fn Pricing() -> Element {

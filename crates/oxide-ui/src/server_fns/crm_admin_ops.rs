@@ -1,7 +1,7 @@
-use dioxus::prelude::*;
-use serde::{Deserialize, Serialize};
 #[cfg(feature = "server")]
 use super::{require_route_access, service_err};
+use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
 
 // ---------- Phase 4: CRM v2, VIP OEM E-Shop, SLA Sweep & Headless CMS ----------
 
@@ -598,7 +598,10 @@ pub async fn record_triage_action(
         )
         .await
         .map_err(service_err)?;
-        Ok(format!("{} x {} -> {}", res.qty, res.outcome, res.destination))
+        Ok(format!(
+            "{} x {} -> {}",
+            res.qty, res.outcome, res.destination
+        ))
     }
     #[cfg(not(feature = "server"))]
     {

@@ -5,13 +5,15 @@
 //! - `ApprovedStrike` (conflict-of-interest lock: Strike > 3 requires Operations or SuperAdmin)
 //! - `ArchivedBom<T>` (strictly read-only wrapper preventing post-archive mutation)
 
-use crate::money::{verify_double_entry_balanced, MoneyError, Rial, RialSum};
+use crate::money::{MoneyError, Rial, RialSum, verify_double_entry_balanced};
 use crate::rbac::Role;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Integer basis points (`10_000 = 100.00%`, `150 = 1.50%`, `1_500 = 15.00%`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct BasisPoints(pub i32);
 
@@ -42,7 +44,9 @@ impl BasisPoints {
 }
 
 /// Strict non-negative integer inventory quantity preventing negative stock balances.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct NonNegativeQty(pub u64);
 
@@ -305,7 +309,10 @@ mod tests {
         let blocked = ApprovedStrike::approve(4, "karen", Role::Worker, "Self-approved");
         assert!(matches!(
             blocked,
-            Err(InvariantError::StrikeApprovalUnauthorized { strike_number: 4, .. })
+            Err(InvariantError::StrikeApprovalUnauthorized {
+                strike_number: 4,
+                ..
+            })
         ));
 
         let ok = ApprovedStrike::approve(4, "karen", Role::Operations, "Reviewed by Faez");

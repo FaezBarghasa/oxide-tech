@@ -36,9 +36,9 @@ mod pages;
 pub mod server_fns;
 mod theme;
 
-use dioxus::prelude::*;
 use components::chrome::Navbar;
 pub use components::chrome::{AuthRequiredCard, WorkspaceChrome};
+use dioxus::prelude::*;
 use pages::accounting::Accounting;
 use pages::admin::Admin;
 use pages::crm_vip::CrmVip;
@@ -49,7 +49,7 @@ use pages::ops::Ops;
 use pages::pricing::Pricing;
 use pages::vip_portal::VipPortal;
 use pages::workbench::Workbench;
-use server_fns::{get_session_action, SessionInfo};
+use server_fns::{SessionInfo, get_session_action};
 use theme::build_stylesheet;
 #[derive(Routable, Clone, Debug, PartialEq)]
 pub enum Route {

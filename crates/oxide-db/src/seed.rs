@@ -1,7 +1,7 @@
 use chrono::Utc;
 use std::path::{Path, PathBuf};
-use surrealdb::engine::any::Any;
 use surrealdb::Surreal;
+use surrealdb::engine::any::Any;
 
 pub async fn define_full_schema(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
     crate::migrations::run_pending_migrations(db).await
@@ -72,13 +72,62 @@ pub async fn seed_defaults(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
         }
     } else {
         for (key, value, value_type, category, label_fa, label_en) in [
-            ("require_sms_verification", "false", "boolean", "AUTH", "تایید پیامکی", "SMS OTP Verification"),
-            ("allow_webauthn_biometrics", "true", "boolean", "AUTH", "ورود بیومتریک", "Allow WebAuthn Biometrics"),
-            ("session_ttl_hours", "12", "number", "AUTH", "مدت اعتبار نشست", "Session TTL (Hours)"),
-            ("max_login_attempts", "10", "number", "AUTH", "حداکثر تلاش ناموفق", "Max Failed Login Attempts"),
-            ("prepayment_deadline_days", "5", "number", "SALES", "مهلت پیش‌پرداخت", "Prepayment Deadline (Business Days)"),
-            ("delivery_grace_hold_days", "10", "number", "SALES", "مهلت تسویه تحویل", "Delivery Hold Grace Window (Days)"),
-            ("default_inflation_buffer_pct", "15", "number", "PRICING", "حاشیه اطمینان تورم", "Default Macro Inflation Buffer (%)"),
+            (
+                "require_sms_verification",
+                "false",
+                "boolean",
+                "AUTH",
+                "تایید پیامکی",
+                "SMS OTP Verification",
+            ),
+            (
+                "allow_webauthn_biometrics",
+                "true",
+                "boolean",
+                "AUTH",
+                "ورود بیومتریک",
+                "Allow WebAuthn Biometrics",
+            ),
+            (
+                "session_ttl_hours",
+                "12",
+                "number",
+                "AUTH",
+                "مدت اعتبار نشست",
+                "Session TTL (Hours)",
+            ),
+            (
+                "max_login_attempts",
+                "10",
+                "number",
+                "AUTH",
+                "حداکثر تلاش ناموفق",
+                "Max Failed Login Attempts",
+            ),
+            (
+                "prepayment_deadline_days",
+                "5",
+                "number",
+                "SALES",
+                "مهلت پیش‌پرداخت",
+                "Prepayment Deadline (Business Days)",
+            ),
+            (
+                "delivery_grace_hold_days",
+                "10",
+                "number",
+                "SALES",
+                "مهلت تسویه تحویل",
+                "Delivery Hold Grace Window (Days)",
+            ),
+            (
+                "default_inflation_buffer_pct",
+                "15",
+                "number",
+                "PRICING",
+                "حاشیه اطمینان تورم",
+                "Default Macro Inflation Buffer (%)",
+            ),
         ] {
             let mut check = db
                 .query("SELECT key FROM system_settings WHERE key = $key LIMIT 1;")

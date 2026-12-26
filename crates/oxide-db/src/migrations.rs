@@ -1,7 +1,7 @@
 use chrono::Utc;
 use serde_json::Value;
-use surrealdb::engine::any::Any;
 use surrealdb::Surreal;
+use surrealdb::engine::any::Any;
 use tracing::info;
 
 struct Migration {

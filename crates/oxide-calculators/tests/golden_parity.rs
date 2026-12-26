@@ -1,10 +1,10 @@
 use oxide_calculators::{
-    calculate_bom_cascade_delta, calculate_cash_advance_rollover, calculate_dynamic_suggested_price,
-    compute_gross_component_qty, compute_net_shortage, compute_pack_aligned_order_qty,
-    compute_runway_days, compute_station_load_pct, compute_strike_penalty_irr,
-    compute_weighted_daily_burn, evaluate_asymmetric_purchase, get_runway_status,
-    AsymmetricPurchaseEvaluation, BomCascadeDelta, CashAdvanceRollover,
-    DynamicSuggestedPrice,
+    AsymmetricPurchaseEvaluation, BomCascadeDelta, CashAdvanceRollover, DynamicSuggestedPrice,
+    calculate_bom_cascade_delta, calculate_cash_advance_rollover,
+    calculate_dynamic_suggested_price, compute_gross_component_qty, compute_net_shortage,
+    compute_pack_aligned_order_qty, compute_runway_days, compute_station_load_pct,
+    compute_strike_penalty_irr, compute_weighted_daily_burn, evaluate_asymmetric_purchase,
+    get_runway_status,
 };
 use oxide_core::{irr_to_toman, toman_to_irr};
 use serde::Deserialize;
@@ -172,7 +172,11 @@ fn verify_500_golden_vectors_match_ts_oracle_bit_for_bit() {
             burn,
             v.forecast.sched_burn,
         );
-        assert_eq!(runway, v.forecast.expected_runway_days, "vector #{} runway mismatch", v.id);
+        assert_eq!(
+            runway, v.forecast.expected_runway_days,
+            "vector #{} runway mismatch",
+            v.id
+        );
         assert_eq!(
             get_runway_status(runway, v.forecast.lead_days),
             v.forecast.expected_runway_status,
@@ -198,14 +202,22 @@ fn verify_500_golden_vectors_match_ts_oracle_bit_for_bit() {
             v.dynamic_price.crc_pct,
             v.dynamic_price.margin_pct,
         );
-        assert_eq!(dp, v.dynamic_price.expected, "vector #{} dynamic_price mismatch", v.id);
+        assert_eq!(
+            dp, v.dynamic_price.expected,
+            "vector #{} dynamic_price mismatch",
+            v.id
+        );
 
         let asym = evaluate_asymmetric_purchase(
             v.asymmetric.qty,
             v.asymmetric.ref_unit,
             v.asymmetric.buy_unit,
         );
-        assert_eq!(asym, v.asymmetric.expected, "vector #{} asymmetric mismatch", v.id);
+        assert_eq!(
+            asym, v.asymmetric.expected,
+            "vector #{} asymmetric mismatch",
+            v.id
+        );
 
         let casc = calculate_bom_cascade_delta(
             v.bom_cascade.old_kit_base_cost,
@@ -215,7 +227,11 @@ fn verify_500_golden_vectors_match_ts_oracle_bit_for_bit() {
             v.bom_cascade.crc_pct,
             v.bom_cascade.margin_pct,
         );
-        assert_eq!(casc, v.bom_cascade.expected, "vector #{} bom_cascade mismatch", v.id);
+        assert_eq!(
+            casc, v.bom_cascade.expected,
+            "vector #{} bom_cascade mismatch",
+            v.id
+        );
 
         let adv = calculate_cash_advance_rollover(
             v.cash_advance.earned,
@@ -223,6 +239,10 @@ fn verify_500_golden_vectors_match_ts_oracle_bit_for_bit() {
             v.cash_advance.prior_debt,
             v.cash_advance.new_adv,
         );
-        assert_eq!(adv, v.cash_advance.expected, "vector #{} cash_advance mismatch", v.id);
+        assert_eq!(
+            adv, v.cash_advance.expected,
+            "vector #{} cash_advance mismatch",
+            v.id
+        );
     }
 }

@@ -3,11 +3,7 @@ use dioxus::prelude::*;
 /// Accessible slide-over sub-drawer for rich detail views, Non-VAT invoices,
 /// and printable party statements without losing scroll context.
 #[component]
-pub fn SlideDrawer(
-    title: String,
-    open: Signal<bool>,
-    children: Element,
-) -> Element {
+pub fn SlideDrawer(title: String, open: Signal<bool>, children: Element) -> Element {
     if !*open.read() {
         return rsx! {};
     }

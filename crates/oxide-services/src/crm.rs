@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -203,7 +203,10 @@ pub async fn graduate_lead_to_vip(
         &actor.full_name_en,
         &actor.role,
         "ارتقاء سرنخ به مشتری VIP",
-        &format!("Graduated lead {} ({}) to VIP {}", lead.lead_id, lead.company_name, vip_user_id),
+        &format!(
+            "Graduated lead {} ({}) to VIP {}",
+            lead.lead_id, lead.company_name, vip_user_id
+        ),
         &vip_user_id,
         "info",
     )
@@ -275,7 +278,10 @@ pub async fn create_engineering_sample(
         &actor.full_name_en,
         &actor.role,
         "ارسال نمونه اولیه مهندسی",
-        &format!("Dispatched sample {} ({} x {}) to {}", sample_id, qty, kit_code, account_name),
+        &format!(
+            "Dispatched sample {} ({} x {}) to {}",
+            sample_id, qty, kit_code, account_name
+        ),
         &sample_id,
         "info",
     )
@@ -292,9 +298,7 @@ pub async fn create_engineering_sample(
     })
 }
 
-pub async fn list_engineering_samples(
-    ctx: &OxideContext,
-) -> ServiceResult<Vec<EngineeringSample>> {
+pub async fn list_engineering_samples(ctx: &OxideContext) -> ServiceResult<Vec<EngineeringSample>> {
     let mut res = ctx
         .db
         .inner

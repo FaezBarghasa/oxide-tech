@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};

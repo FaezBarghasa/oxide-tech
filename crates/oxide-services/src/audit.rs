@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,12 +36,36 @@ pub async fn list_recent(ctx: &OxideContext, limit: usize) -> ServiceResult<Vec<
         .into_iter()
         .map(|r| AuditEntry {
             id: r.get("id").and_then(|v| v.as_str()).unwrap_or("").into(),
-            timestamp: r.get("timestamp").and_then(|v| v.as_str()).unwrap_or("").into(),
-            actor_name: r.get("actor_name").and_then(|v| v.as_str()).unwrap_or("").into(),
-            actor_role: r.get("actor_role").and_then(|v| v.as_str()).unwrap_or("").into(),
-            action_fa: r.get("action_fa").and_then(|v| v.as_str()).unwrap_or("").into(),
-            action_en: r.get("action_en").and_then(|v| v.as_str()).unwrap_or("").into(),
-            target: r.get("target").and_then(|v| v.as_str()).unwrap_or("").into(),
+            timestamp: r
+                .get("timestamp")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
+            actor_name: r
+                .get("actor_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
+            actor_role: r
+                .get("actor_role")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
+            action_fa: r
+                .get("action_fa")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
+            action_en: r
+                .get("action_en")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
+            target: r
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .into(),
             severity: r
                 .get("severity")
                 .and_then(|v| v.as_str())

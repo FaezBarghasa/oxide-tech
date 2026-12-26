@@ -1,12 +1,12 @@
 use crate::components::charts::{BarChart, ChartDatum, DonutChart};
 use crate::components::drawer::SlideDrawer;
-use crate::components::live_tickers::{analyze_margin_health, InsightModal};
+use crate::components::live_tickers::{InsightModal, analyze_margin_health};
 use crate::server_fns::{
     get_accounting_overview_action, post_simple_voucher_action, transition_sayadi_check_action,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
+use oxide_core::money::{CurrencyDisplay, format_money};
 
 #[component]
 pub fn Accounting() -> Element {

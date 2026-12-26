@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::accounting::{get_pnl_summary, get_trial_balance};
 use crate::error::{ServiceError, ServiceResult};
-use crate::OxideContext;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -51,7 +51,10 @@ pub async fn get_executive_bi_snapshot(ctx: &OxideContext) -> ServiceResult<Exec
     let tb = get_trial_balance(ctx).await?;
 
     let crm_leads_new = lead_rows.iter().filter(|s| s.as_str() == "NEW").count();
-    let crm_leads_graduated = lead_rows.iter().filter(|s| s.as_str() == "GRADUATED").count();
+    let crm_leads_graduated = lead_rows
+        .iter()
+        .filter(|s| s.as_str() == "GRADUATED")
+        .count();
 
     Ok(ExecutiveBiSnapshot {
         scrap_events: scrap_rows.len(),

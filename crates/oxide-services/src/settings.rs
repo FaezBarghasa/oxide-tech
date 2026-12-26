@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_db::{SystemSettingRecord, UserRecord};
 
@@ -77,7 +77,8 @@ pub async fn update_setting(
         .next()
         .ok_or_else(|| ServiceError::NotFound(format!("Setting '{trimmed_key}' not found.")))?;
 
-    ctx.settings_cache.insert(record.key.clone(), record.clone());
+    ctx.settings_cache
+        .insert(record.key.clone(), record.clone());
     ctx.record_audit(
         &actor.full_name_en,
         &actor.role,

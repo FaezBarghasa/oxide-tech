@@ -166,7 +166,11 @@ pub fn LineAreaChart(title: String, labels: Vec<String>, series: Vec<LineSeries>
         .iter()
         .flat_map(|s| s.points.iter().copied())
         .fold(f64::MAX, f64::min);
-    let lo = if min_val.is_finite() { min_val.min(0.0) } else { 0.0 };
+    let lo = if min_val.is_finite() {
+        min_val.min(0.0)
+    } else {
+        0.0
+    };
     let span = (max_val - lo).max(1.0);
 
     rsx! {
@@ -275,7 +279,11 @@ pub fn RadialGauge(title: String, value_pct: f64, color: &'static str) -> Elemen
 /// Tapered Conversion Funnel chart (Leads → Samples → VIP → Repeat).
 #[component]
 pub fn FunnelChart(title: String, stages: Vec<ChartDatum>) -> Element {
-    let max_v = stages.iter().map(|s| s.value.max(0.0)).fold(0.0f64, f64::max).max(1.0);
+    let max_v = stages
+        .iter()
+        .map(|s| s.value.max(0.0))
+        .fold(0.0f64, f64::max)
+        .max(1.0);
     rsx! {
         div { class: "ox-card ox-chart-card",
             h3 { style: "margin:0 0 12px;font-size:0.98rem;", "{title}" }
@@ -338,13 +346,21 @@ pub fn ScatterPlot(title: String, points: Vec<ScatterPoint>) -> Element {
 
 /// Intensity Heatmap Grid (e.g. station × day load or warehouse × SKU coverage).
 #[component]
-pub fn HeatmapGrid(title: String, rows: Vec<String>, cols: Vec<String>, values: Vec<Vec<f64>>) -> Element {
+pub fn HeatmapGrid(
+    title: String,
+    rows: Vec<String>,
+    cols: Vec<String>,
+    values: Vec<Vec<f64>>,
+) -> Element {
     let max_v = values
         .iter()
         .flat_map(|r| r.iter().copied())
         .fold(0.0f64, f64::max)
         .max(1.0);
-    let col_style = format!("display:grid;grid-template-columns:88px repeat({}, minmax(0, 1fr));gap:4px;align-items:center;", cols.len().max(1));
+    let col_style = format!(
+        "display:grid;grid-template-columns:88px repeat({}, minmax(0, 1fr));gap:4px;align-items:center;",
+        cols.len().max(1)
+    );
     rsx! {
         div { class: "ox-card ox-chart-card",
             h3 { style: "margin:0 0 12px;font-size:0.98rem;", "{title}" }

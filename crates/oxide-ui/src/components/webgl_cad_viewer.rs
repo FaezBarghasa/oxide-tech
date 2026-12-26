@@ -4,7 +4,10 @@ use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 mod gl_engine {
     use wasm_bindgen::JsCast;
-    use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as GL, WebGlBuffer, WebGlProgram, WebGlShader, WebGlUniformLocation};
+    use web_sys::{
+        HtmlCanvasElement, WebGl2RenderingContext as GL, WebGlBuffer, WebGlProgram, WebGlShader,
+        WebGlUniformLocation,
+    };
 
     const VERT_SRC: &str = r#"#version 300 es
 precision highp float;
@@ -66,7 +69,9 @@ void main() {
 
     impl MeshData {
         pub fn new() -> Self {
-            Self { verts: Vec::with_capacity(4096) }
+            Self {
+                verts: Vec::with_capacity(4096),
+            }
         }
 
         fn push_quad(
@@ -86,7 +91,17 @@ void main() {
             }
         }
 
-        pub fn add_box(&mut self, cx: f32, cy: f32, cz: f32, sx: f32, sy: f32, sz: f32, col: [f32; 3], layer: f32) {
+        pub fn add_box(
+            &mut self,
+            cx: f32,
+            cy: f32,
+            cz: f32,
+            sx: f32,
+            sy: f32,
+            sz: f32,
+            col: [f32; 3],
+            layer: f32,
+        ) {
             let hx = sx * 0.5;
             let hy = sy * 0.5;
             let hz = sz * 0.5;
@@ -94,17 +109,65 @@ void main() {
             let (y0, y1) = (cy - hy, cy + hy);
             let (z0, z1) = (cz - hz, cz + hz);
             // +Y top
-            self.push_quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0.0, 1.0, 0.0], col, layer);
+            self.push_quad(
+                [x0, y1, z1],
+                [x1, y1, z1],
+                [x1, y1, z0],
+                [x0, y1, z0],
+                [0.0, 1.0, 0.0],
+                col,
+                layer,
+            );
             // -Y bottom
-            self.push_quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0.0, -1.0, 0.0], col, layer);
+            self.push_quad(
+                [x0, y0, z0],
+                [x1, y0, z0],
+                [x1, y0, z1],
+                [x0, y0, z1],
+                [0.0, -1.0, 0.0],
+                col,
+                layer,
+            );
             // +Z front
-            self.push_quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0.0, 0.0, 1.0], col, layer);
+            self.push_quad(
+                [x0, y0, z1],
+                [x1, y0, z1],
+                [x1, y1, z1],
+                [x0, y1, z1],
+                [0.0, 0.0, 1.0],
+                col,
+                layer,
+            );
             // -Z back
-            self.push_quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0.0, 0.0, -1.0], col, layer);
+            self.push_quad(
+                [x1, y0, z0],
+                [x0, y0, z0],
+                [x0, y1, z0],
+                [x1, y1, z0],
+                [0.0, 0.0, -1.0],
+                col,
+                layer,
+            );
             // +X right
-            self.push_quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1.0, 0.0, 0.0], col, layer);
+            self.push_quad(
+                [x1, y0, z1],
+                [x1, y0, z0],
+                [x1, y1, z0],
+                [x1, y1, z1],
+                [1.0, 0.0, 0.0],
+                col,
+                layer,
+            );
             // -X left
-            self.push_quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1.0, 0.0, 0.0], col, layer);
+            self.push_quad(
+                [x0, y0, z0],
+                [x0, y0, z1],
+                [x0, y1, z1],
+                [x0, y1, z0],
+                [-1.0, 0.0, 0.0],
+                col,
+                layer,
+            );
         }
     }
 
@@ -175,10 +238,22 @@ void main() {
         let f = 1.0 / (fovy * 0.5).tan();
         let nf = 1.0 / (near - far);
         [
-            f / aspect, 0.0, 0.0, 0.0,
-            0.0, f, 0.0, 0.0,
-            0.0, 0.0, (far + near) * nf, -1.0,
-            0.0, 0.0, 2.0 * far * near * nf, 0.0,
+            f / aspect,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            f,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            (far + near) * nf,
+            -1.0,
+            0.0,
+            0.0,
+            2.0 * far * near * nf,
+            0.0,
         ]
     }
 
@@ -187,7 +262,11 @@ void main() {
     }
 
     fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
     }
 
     fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -204,10 +283,22 @@ void main() {
         let x = norm3(cross(up, z));
         let y = cross(z, x);
         [
-            x[0], y[0], z[0], 0.0,
-            x[1], y[1], z[1], 0.0,
-            x[2], y[2], z[2], 0.0,
-            -dot(x, eye), -dot(y, eye), -dot(z, eye), 1.0,
+            x[0],
+            y[0],
+            z[0],
+            0.0,
+            x[1],
+            y[1],
+            z[1],
+            0.0,
+            x[2],
+            y[2],
+            z[2],
+            0.0,
+            -dot(x, eye),
+            -dot(y, eye),
+            -dot(z, eye),
+            1.0,
         ]
     }
 
@@ -215,10 +306,16 @@ void main() {
         let sh = gl.create_shader(kind).ok_or("create_shader failed")?;
         gl.shader_source(&sh, src);
         gl.compile_shader(&sh);
-        if gl.get_shader_parameter(&sh, GL::COMPILE_STATUS).as_bool().unwrap_or(false) {
+        if gl
+            .get_shader_parameter(&sh, GL::COMPILE_STATUS)
+            .as_bool()
+            .unwrap_or(false)
+        {
             Ok(sh)
         } else {
-            Err(gl.get_shader_info_log(&sh).unwrap_or_else(|| "shader compile failed".into()))
+            Err(gl
+                .get_shader_info_log(&sh)
+                .unwrap_or_else(|| "shader compile failed".into()))
         }
     }
 
@@ -249,8 +346,14 @@ void main() {
             gl.attach_shader(&program, &vs);
             gl.attach_shader(&program, &fs);
             gl.link_program(&program);
-            if !gl.get_program_parameter(&program, GL::LINK_STATUS).as_bool().unwrap_or(false) {
-                return Err(gl.get_program_info_log(&program).unwrap_or_else(|| "link failed".into()));
+            if !gl
+                .get_program_parameter(&program, GL::LINK_STATUS)
+                .as_bool()
+                .unwrap_or(false)
+            {
+                return Err(gl
+                    .get_program_info_log(&program)
+                    .unwrap_or_else(|| "link failed".into()));
             }
             gl.delete_shader(Some(&vs));
             gl.delete_shader(Some(&fs));
@@ -285,12 +388,25 @@ void main() {
             self.gl.bind_buffer(GL::ARRAY_BUFFER, Some(&self.vbo));
             unsafe {
                 let view = js_sys::Float32Array::view(&mesh.verts);
-                self.gl.buffer_data_with_array_buffer_view(GL::ARRAY_BUFFER, &view, GL::STATIC_DRAW);
+                self.gl.buffer_data_with_array_buffer_view(
+                    GL::ARRAY_BUFFER,
+                    &view,
+                    GL::STATIC_DRAW,
+                );
             }
             self.loaded_device = device_idx;
         }
 
-        pub fn render(&self, w: u32, h: u32, yaw_deg: f32, pitch_deg: f32, dist: f32, explode: f32, cad: bool) {
+        pub fn render(
+            &self,
+            w: u32,
+            h: u32,
+            yaw_deg: f32,
+            pitch_deg: f32,
+            dist: f32,
+            explode: f32,
+            cad: bool,
+        ) {
             let gl = &self.gl;
             gl.viewport(0, 0, w as i32, h as i32);
             if cad {
@@ -385,7 +501,15 @@ pub fn WebGlCadViewer(
                     && let Ok(canvas) = el.dyn_into::<web_sys::HtmlCanvasElement>()
                 {
                     if let Ok(v) = gl_engine::WebGlViewer::init(&canvas, cur_idx) {
-                        v.render(canvas.width(), canvas.height(), cur_yaw, cur_pitch, cur_dist, cur_exp, cur_cad);
+                        v.render(
+                            canvas.width(),
+                            canvas.height(),
+                            cur_yaw,
+                            cur_pitch,
+                            cur_dist,
+                            cur_exp,
+                            cur_cad,
+                        );
                         renderer_init.set(Some(Rc::new(RefCell::new(v))));
                     }
                 }
@@ -396,7 +520,15 @@ pub fn WebGlCadViewer(
                 {
                     let mut v = rc.borrow_mut();
                     v.upload_mesh(cur_idx);
-                    v.render(canvas.width(), canvas.height(), cur_yaw, cur_pitch, cur_dist, cur_exp, cur_cad);
+                    v.render(
+                        canvas.width(),
+                        canvas.height(),
+                        cur_yaw,
+                        cur_pitch,
+                        cur_dist,
+                        cur_exp,
+                        cur_cad,
+                    );
                 }
             }
         });

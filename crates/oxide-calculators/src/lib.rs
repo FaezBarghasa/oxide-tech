@@ -11,7 +11,10 @@ pub fn compute_strike_penalty_irr(next_strike_number: u32, base_board_labor_irr:
 }
 
 pub fn compute_strike_penalty(next_strike_number: u32, base_board_labor: Rial) -> Rial {
-    Rial(compute_strike_penalty_irr(next_strike_number, base_board_labor.0))
+    Rial(compute_strike_penalty_irr(
+        next_strike_number,
+        base_board_labor.0,
+    ))
 }
 
 /// MRP scrap-inflated gross component requirement.

@@ -80,13 +80,10 @@ pub struct AuditLogSummary {
     pub severity: String,
 }
 
-
 #[cfg(feature = "server")]
 use super::{http_err, read_session_cookie, require_route_access, service_err, set_session_cookie};
 #[cfg(feature = "server")]
 use oxide_db::{AuditLogRow, CountRow, KitRow, PartRow, WorkorderRow};
-
-
 
 /// Verifies the HttpOnly `oxide_session` cookie and returns fresh user metadata.
 #[server]
@@ -124,17 +121,14 @@ pub async fn get_session_action() -> Result<SessionInfo, ServerFnError> {
 pub async fn list_audit_logs_action() -> Result<Vec<AuditLogSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, _user) =
-            require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
         let mut res = ctx
             .db
             .inner
             .query("SELECT type::string(id) AS id, timestamp, actor_name, actor_role, action_fa, action_en, target, severity FROM audit_logs ORDER BY timestamp DESC LIMIT 12;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
-        let rows: Vec<AuditLogRow> = res
-            .take(0)
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let rows: Vec<AuditLogRow> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(rows
             .into_iter()
             .map(|r| AuditLogSummary {
@@ -145,7 +139,11 @@ pub async fn list_audit_logs_action() -> Result<Vec<AuditLogSummary>, ServerFnEr
                 action_fa: r.action_fa,
                 action_en: r.action_en,
                 target: r.target,
-                severity: if r.severity.is_empty() { "info".into() } else { r.severity },
+                severity: if r.severity.is_empty() {
+                    "info".into()
+                } else {
+                    r.severity
+                },
             })
             .collect())
     }
@@ -164,7 +162,11 @@ pub async fn get_health() -> Result<HealthSnapshot, ServerFnError> {
             .map_err(ServerFnError::new)?;
         let db_ok = ctx.db.is_healthy().await;
         Ok(HealthSnapshot {
-            status: if db_ok { "ok".into() } else { "degraded".into() },
+            status: if db_ok {
+                "ok".into()
+            } else {
+                "degraded".into()
+            },
             db_ok,
         })
     }
@@ -184,11 +186,8 @@ pub async fn get_bootstrap_status() -> Result<BootstrapInfo, ServerFnError> {
         let st = oxide_services::auth::bootstrap_status(&ctx)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
-        let sms_required = oxide_services::settings::get_setting_bool(
-            &ctx,
-            "require_sms_verification",
-            false,
-        );
+        let sms_required =
+            oxide_services::settings::get_setting_bool(&ctx, "require_sms_verification", false);
         Ok(BootstrapInfo {
             admin_claim_required: st.admin_claim_required,
             sms_required,
@@ -201,7 +200,10 @@ pub async fn get_bootstrap_status() -> Result<BootstrapInfo, ServerFnError> {
 }
 
 #[server]
-pub async fn login_action(identifier: String, password: String) -> Result<SessionInfo, ServerFnError> {
+pub async fn login_action(
+    identifier: String,
+    password: String,
+) -> Result<SessionInfo, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let ctx = crate::server_ctx::get_context()
@@ -307,8 +309,7 @@ pub async fn admin_verify_phone_action(
 pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, _user) =
-            require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
         let db_ok = ctx.db.is_healthy().await;
         let mut res = ctx
             .db
@@ -325,16 +326,16 @@ pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFn
         let k: Vec<CountRow> = res.take(1).map_err(|e| ServerFnError::new(e.to_string()))?;
         let p: Vec<CountRow> = res.take(2).map_err(|e| ServerFnError::new(e.to_string()))?;
         let o: Vec<CountRow> = res.take(3).map_err(|e| ServerFnError::new(e.to_string()))?;
-        let extract = |rows: Vec<CountRow>| -> usize {
-            rows.first().map(|v| v.c).unwrap_or(0) as usize
-        };
+        let extract =
+            |rows: Vec<CountRow>| -> usize { rows.first().map(|v| v.c).unwrap_or(0) as usize };
         Ok(ExecutiveSummary {
             users_count: extract(u),
             kits_count: extract(k),
             parts_count: extract(p),
             orders_count: extract(o),
             db_ok,
-            architecture: "monolith: dioxus-0.7-fullstack + oxide-services + surrealdb-4.1.5".into(),
+            architecture: "monolith: dioxus-0.7-fullstack + oxide-services + surrealdb-4.1.5"
+                .into(),
         })
     }
     #[cfg(not(feature = "server"))]
@@ -352,7 +353,9 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
             .await
             .map_err(ServerFnError::new)?;
         let authed = match read_session_cookie().await {
-            Some(tok) => oxide_services::auth::verify_session(&ctx, &tok).await.is_ok(),
+            Some(tok) => oxide_services::auth::verify_session(&ctx, &tok)
+                .await
+                .is_ok(),
             None => false,
         };
         let mut res = ctx
@@ -361,9 +364,7 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
             .query("SELECT code, name_fa, name_en, category, sale_price_irr, stock_qty, spec_summary FROM kits ORDER BY code ASC;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
-        let rows: Vec<KitRow> = res
-            .take(0)
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let rows: Vec<KitRow> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(rows
             .into_iter()
             .map(|r| KitSummary {
@@ -395,9 +396,7 @@ pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
             .query("SELECT part_code, name_fa, category, stock_qty, reserved_qty, bin_location, supplier FROM stores_parts ORDER BY part_code ASC;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
-        let rows: Vec<PartRow> = res
-            .take(0)
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let rows: Vec<PartRow> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(rows
             .into_iter()
             .map(|r| PartSummary {
@@ -422,17 +421,14 @@ pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
 pub async fn list_workorders_action() -> Result<Vec<WorkorderSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, _user) =
-            require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
         let mut res = ctx
             .db
             .inner
             .query("SELECT type::string(id) AS id, kit_code, worker_name, stage, qty_done, qty_target, status FROM workorders ORDER BY updated_at DESC;")
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
-        let rows: Vec<WorkorderRow> = res
-            .take(0)
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let rows: Vec<WorkorderRow> = res.take(0).map_err(|e| ServerFnError::new(e.to_string()))?;
         Ok(rows
             .into_iter()
             .map(|r| WorkorderSummary {
@@ -454,10 +450,7 @@ pub async fn list_workorders_action() -> Result<Vec<WorkorderSummary>, ServerFnE
 
 /// Protected write: adjust `stores_parts.stock_qty` by `delta` and record an audit entry.
 #[server]
-pub async fn adjust_part_stock_action(
-    part_code: String,
-    delta: i64,
-) -> Result<i64, ServerFnError> {
+pub async fn adjust_part_stock_action(part_code: String, delta: i64) -> Result<i64, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Ops).await?;
@@ -500,8 +493,7 @@ pub async fn update_workorder_progress_action(
 ) -> Result<(), ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, user) =
-            require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
         let safe_qty = qty_done.max(0);
         let safe_status = match status.as_str() {
             "IN_PROGRESS" | "DONE" | "PAUSED" => status,
@@ -524,7 +516,10 @@ pub async fn update_workorder_progress_action(
             &user.full_name_en,
             &user.role,
             "بروزرسانی پیشرفت دستور کار",
-            &format!("Updated workorder {} -> {} ({})", wo_id, safe_qty, safe_status),
+            &format!(
+                "Updated workorder {} -> {} ({})",
+                wo_id, safe_qty, safe_status
+            ),
             &wo_id,
             "info",
         )
@@ -536,4 +531,3 @@ pub async fn update_workorder_progress_action(
         unreachable!()
     }
 }
-

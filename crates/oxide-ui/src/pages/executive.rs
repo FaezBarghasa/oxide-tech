@@ -1,12 +1,14 @@
-use dioxus::prelude::*;
 use crate::components::charts::{
     BarChart, ChartDatum, ColumnChart, FunnelChart, HeatmapGrid, LineAreaChart, LineSeries,
     RadialGauge, ScatterPlot, ScatterPoint, Sparkline,
 };
 use crate::components::chrome::{AuthRequiredCard, WorkspaceChrome};
-use crate::server_fns::{get_executive_bi_action, get_executive_summary_action, list_audit_logs_action};
+use crate::server_fns::{
+    get_executive_bi_action, get_executive_summary_action, list_audit_logs_action,
+};
 use crate::theme::IMG_EXEC_BANNER;
 use crate::{AppState, Route};
+use dioxus::prelude::*;
 
 #[component]
 pub fn Executive() -> Element {
@@ -16,7 +18,11 @@ pub fn Executive() -> Element {
 
     let content = match has_session {
         false => {
-            let guard_title = if is_fa { "داشبورد مدیریت کل" } else { "Executive Dashboard" };
+            let guard_title = if is_fa {
+                "داشبورد مدیریت کل"
+            } else {
+                "Executive Dashboard"
+            };
             rsx! { AuthRequiredCard { title: guard_title } }
         }
         true => {

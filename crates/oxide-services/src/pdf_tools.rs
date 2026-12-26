@@ -38,7 +38,10 @@ pub fn generate_non_vat_invoice_pdf(inv: &PdfInvoiceInput) -> Vec<u8> {
     push_line(11, format!("Invoice ID: {}", inv.invoice_id));
     push_line(11, format!("Customer: {}", inv.customer_name));
     push_line(11, format!("Date: {}", inv.issue_date));
-    push_line(11, "----------------------------------------------------------------".to_string());
+    push_line(
+        11,
+        "----------------------------------------------------------------".to_string(),
+    );
 
     let mut total_irr: i128 = 0;
     for line in &inv.lines {
@@ -52,7 +55,10 @@ pub fn generate_non_vat_invoice_pdf(inv: &PdfInvoiceInput) -> Vec<u8> {
             ),
         );
     }
-    push_line(11, "----------------------------------------------------------------".to_string());
+    push_line(
+        11,
+        "----------------------------------------------------------------".to_string(),
+    );
     push_line(11, "VAT: 0 IRR (Non-VAT)".to_string());
     push_line(13, format!("TOTAL DUE: {total_irr} IRR"));
 
@@ -132,13 +138,11 @@ mod tests {
             invoice_id: "INV-RMA-1405-01".into(),
             customer_name: "Shakibaei OEM".into(),
             issue_date: "1405/02/15".into(),
-            lines: vec![
-                PdfInvoiceLine {
-                    description: "STM32H743 Controller".into(),
-                    qty: 2,
-                    unit_price_irr: 10_000_000,
-                },
-            ],
+            lines: vec![PdfInvoiceLine {
+                description: "STM32H743 Controller".into(),
+                qty: 2,
+                unit_price_irr: 10_000_000,
+            }],
         });
         assert!(pdf.starts_with(b"%PDF-1.4"));
         assert!(pdf.ends_with(b"%%EOF\n"));

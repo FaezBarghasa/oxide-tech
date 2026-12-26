@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_calculators::{compute_landed_unit_cost_irr, compute_pack_aligned_order_qty};
 use oxide_core::money::Rial;
@@ -20,7 +20,9 @@ pub const WAREHOUSES: [&str; 7] = [
 ];
 
 pub fn is_valid_warehouse(name: &str) -> bool {
-    WAREHOUSES.iter().any(|w| w.eq_ignore_ascii_case(name.trim()))
+    WAREHOUSES
+        .iter()
+        .any(|w| w.eq_ignore_ascii_case(name.trim()))
 }
 
 pub fn canonical_warehouse(name: &str) -> ServiceResult<&'static str> {
@@ -297,7 +299,10 @@ pub async fn transfer_stock(
         &actor.full_name_en,
         &actor.role,
         "انتقال بین انبارها",
-        &format!("Transferred {} x {} from {} to {}", input.qty, code, from_wh, to_wh),
+        &format!(
+            "Transferred {} x {} from {} to {}",
+            input.qty, code, from_wh, to_wh
+        ),
         &transfer_id,
         "info",
     )

@@ -1,7 +1,7 @@
-use dioxus::prelude::*;
-use serde::{Deserialize, Serialize};
 #[cfg(feature = "server")]
 use super::{require_route_access, service_err};
+use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
 
 // ---------- Phase 2: WMS (7 Warehouses), Altium CSV BOM, Pack PO, Paid RMA ----------
 
@@ -111,7 +111,11 @@ pub async fn transfer_stock_action(
         .map_err(service_err)?;
         Ok(format!(
             "{}: {} -> {} ({} left / {} new)",
-            res.transfer_id, res.from_warehouse, res.to_warehouse, res.from_remaining, res.to_new_qty
+            res.transfer_id,
+            res.from_warehouse,
+            res.to_warehouse,
+            res.from_remaining,
+            res.to_new_qty
         ))
     }
     #[cfg(not(feature = "server"))]
@@ -345,4 +349,3 @@ pub async fn create_paid_rma_action(req: CreatePaidRmaRequest) -> Result<String,
         unreachable!()
     }
 }
-

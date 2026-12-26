@@ -1,13 +1,13 @@
 use chrono::{Duration, Utc};
 use oxide_db::OxideDb;
 use oxide_services::auth::{bootstrap_status, claim_super_admin, login, verify_session};
-use oxide_services::pdf_tools::{generate_non_vat_invoice_pdf, PdfInvoiceInput, PdfInvoiceLine};
+use oxide_services::pdf_tools::{PdfInvoiceInput, PdfInvoiceLine, generate_non_vat_invoice_pdf};
 use oxide_services::sales::{
-    list_vip_orders_for_client, place_vip_order, upload_bank_slip_for_client, PlaceOrderInput,
+    PlaceOrderInput, list_vip_orders_for_client, place_vip_order, upload_bank_slip_for_client,
 };
 use oxide_services::settings::update_setting;
 use oxide_services::sla_worker::run_sla_sweep;
-use oxide_services::users::{create_user, CreateUserInput};
+use oxide_services::users::{CreateUserInput, create_user};
 use oxide_services::{OxideContext, ServiceError};
 
 async fn count_table(db: &OxideDb, table: &str) -> i64 {
@@ -54,16 +54,31 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
     let sup_before = count_table(&db, "suppliers").await;
     let qc_before = count_table(&db, "quality_checklists").await;
 
-    assert_eq!(parts_before, 40, "expected 40 stores_parts from erpnext-configs");
-    assert_eq!(boms_before, 10, "expected 10 bom_revisions from erpnext-configs");
-    assert_eq!(bom_items_before, 47, "expected 47 bom_items from erpnext-configs");
-    assert!(hist_before >= 100, "expected >= 100 historical_board_costs (1400-1405)");
+    assert_eq!(
+        parts_before, 40,
+        "expected 40 stores_parts from erpnext-configs"
+    );
+    assert_eq!(
+        boms_before, 10,
+        "expected 10 bom_revisions from erpnext-configs"
+    );
+    assert_eq!(
+        bom_items_before, 47,
+        "expected 47 bom_items from erpnext-configs"
+    );
+    assert!(
+        hist_before >= 100,
+        "expected >= 100 historical_board_costs (1400-1405)"
+    );
     assert_eq!(crm_before, 7, "expected 7 VIP OEM crm_accounts");
     assert_eq!(wh_before, 7, "expected 7 warehouses fixture rows");
     assert_eq!(ws_before, 4, "expected 4 workstations fixture rows");
     assert!(op_before >= 6, "expected >= 6 operations fixture rows");
     assert_eq!(sup_before, 3, "expected 3 suppliers fixture rows");
-    assert!(qc_before >= 1, "expected >= 1 quality checklist fixture row");
+    assert!(
+        qc_before >= 1,
+        "expected >= 1 quality checklist fixture row"
+    );
 
     // Running seed a second time must be strictly idempotent (zero duplicate rows)
     oxide_db::seed::seed_enterprise_fixtures(&db.inner)
@@ -72,7 +87,10 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
     assert_eq!(count_table(&db, "stores_parts").await, parts_before);
     assert_eq!(count_table(&db, "bom_revisions").await, boms_before);
     assert_eq!(count_table(&db, "bom_items").await, bom_items_before);
-    assert_eq!(count_table(&db, "historical_board_costs").await, hist_before);
+    assert_eq!(
+        count_table(&db, "historical_board_costs").await,
+        hist_before
+    );
     assert_eq!(count_table(&db, "crm_accounts").await, crm_before);
     assert_eq!(count_table(&db, "warehouses").await, wh_before);
     assert_eq!(count_table(&db, "workstations").await, ws_before);
@@ -87,7 +105,10 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
         .await
         .expect("check fixture passwords");
     let with_pw: Vec<serde_json::Value> = pw_res.take(0).unwrap_or_default();
-    assert!(with_pw.is_empty(), "fixture users must not carry password hashes");
+    assert!(
+        with_pw.is_empty(),
+        "fixture users must not carry password hashes"
+    );
 }
 
 #[tokio::test]
@@ -125,7 +146,10 @@ async fn migration_006_upgrades_from_005_only_db() {
         .await
         .expect("check 006 ledger");
     let versions: Vec<String> = res.take(0).unwrap_or_default();
-    assert_eq!(versions, vec!["006_webauthn_comms_logistics_hr".to_string()]);
+    assert_eq!(
+        versions,
+        vec!["006_webauthn_comms_logistics_hr".to_string()]
+    );
 
     // Verify new tables from 006 exist and accept writes cleanly
     raw.query("CREATE warehouses CONTENT { code: 'WH-TEST', name: 'Test' }; CREATE webauthn_credentials CONTENT { credential_id: 'cred-1', user_id: 'u1', sign_count: 0 };")
@@ -141,7 +165,10 @@ async fn admin_create_user_with_sms_disabled_and_rbac_lock() {
     let ctx = OxideContext::init(db).await.expect("oxide context");
 
     let status = bootstrap_status(&ctx).await.expect("bootstrap_status");
-    assert!(!status.require_sms_verification, "SMS verification defaults to false");
+    assert!(
+        !status.require_sms_verification,
+        "SMS verification defaults to false"
+    );
 
     claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
         .await
@@ -245,9 +272,18 @@ fn non_vat_invoice_pdf_is_valid_pdf_1_4() {
         ],
     });
     let text = String::from_utf8_lossy(&bytes);
-    assert!(text.starts_with("%PDF-1.4\n"), "must start with PDF-1.4 header");
-    assert!(text.contains(r"VAT: 0 IRR \(Non-VAT\)"), "must mark Non-VAT");
-    assert!(text.contains("TOTAL DUE: 310000000 IRR"), "exact integer total");
+    assert!(
+        text.starts_with("%PDF-1.4\n"),
+        "must start with PDF-1.4 header"
+    );
+    assert!(
+        text.contains(r"VAT: 0 IRR \(Non-VAT\)"),
+        "must mark Non-VAT"
+    );
+    assert!(
+        text.contains("TOTAL DUE: 310000000 IRR"),
+        "exact integer total"
+    );
     assert!(text.contains("xref\n"), "must include xref table");
     assert!(text.trim_end().ends_with("%%EOF"), "must end with %%EOF");
 }
@@ -390,7 +426,7 @@ async fn vip_portal_orders_and_slip_upload_are_owner_scoped() {
 #[tokio::test]
 async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     use oxide_services::webauthn::{
-        issue_challenge, register_credential, verify_assertion, WebAuthnAssertion,
+        WebAuthnAssertion, issue_challenge, register_credential, verify_assertion,
     };
 
     let db = OxideDb::connect_memory().await.expect("in-memory db");
@@ -410,8 +446,8 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     let origin = "https://erp.oxide-tech.com";
 
     // Build a real CBOR/COSE ES256 (P-256) keypair + assertion signer
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use p256::ecdsa::signature::Signer;
     use p256::ecdsa::{Signature, SigningKey};
     use sha2::{Digest, Sha256};
@@ -424,10 +460,22 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
         let pt = sk.verifying_key().to_encoded_point(false);
         let cose_map = CborValue::Map(vec![
             (CborValue::Integer(1.into()), CborValue::Integer(2.into())),
-            (CborValue::Integer(3.into()), CborValue::Integer((-7).into())),
-            (CborValue::Integer((-1).into()), CborValue::Integer(1.into())),
-            (CborValue::Integer((-2).into()), CborValue::Bytes(pt.x().unwrap().to_vec())),
-            (CborValue::Integer((-3).into()), CborValue::Bytes(pt.y().unwrap().to_vec())),
+            (
+                CborValue::Integer(3.into()),
+                CborValue::Integer((-7).into()),
+            ),
+            (
+                CborValue::Integer((-1).into()),
+                CborValue::Integer(1.into()),
+            ),
+            (
+                CborValue::Integer((-2).into()),
+                CborValue::Bytes(pt.x().unwrap().to_vec()),
+            ),
+            (
+                CborValue::Integer((-3).into()),
+                CborValue::Bytes(pt.y().unwrap().to_vec()),
+            ),
         ]);
         let mut buf = Vec::new();
         ciborium::into_writer(&cose_map, &mut buf).unwrap();

@@ -19,7 +19,9 @@ fn main() {
         {
             let secret = std::env::var("SESSION_SECRET").unwrap_or_default();
             if secret.len() < 32 {
-                eprintln!("FATAL: SESSION_SECRET must be set to at least 32 bytes when OXIDE_ENV=production.");
+                eprintln!(
+                    "FATAL: SESSION_SECRET must be set to at least 32 bytes when OXIDE_ENV=production."
+                );
                 std::process::exit(1);
             }
         }

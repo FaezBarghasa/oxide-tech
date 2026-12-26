@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::settings::get_setting_bool;
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -124,5 +124,6 @@ pub async fn list_thread(ctx: &OxideContext, target_ref: &str) -> ServiceResult<
         .await
         .and_then(|r| r.check())
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))
+    res.take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))
 }

@@ -1,5 +1,3 @@
-use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
 use crate::components::chrome::Navbar;
 use crate::components::hologram_viewer::ViewerDevice;
 use crate::components::marketing::MarketingSections;
@@ -7,6 +5,8 @@ use crate::components::webgl_cad_viewer::WebGlCadViewer;
 use crate::server_fns::list_kits_action;
 use crate::theme::{IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_OSCILLOSCOPE, IMG_SILICON, IMG_VIP_BANNER};
 use crate::{AppState, Route};
+use dioxus::prelude::*;
+use oxide_core::money::{CurrencyDisplay, format_money};
 
 struct ShowcaseDevice {
     code: &'static str,
@@ -25,11 +25,41 @@ pub fn Home() -> Element {
     let device_idx = use_signal(|| 0usize);
 
     let devices = [
-        ShowcaseDevice { code: "01", title_fa: "محفظه صنعتی لبه (Edge Enclosure)", badge: "IP65 · Anodized Aluminum", short_fa: "01 محفظه لبه", img: IMG_ENCLOSURE },
-        ShowcaseDevice { code: "02", title_fa: "تست اسیلوسکوپ و کالیبراسیون", badge: "500MHz · Lab QA", short_fa: "02 اسیلوسکوپ", img: IMG_OSCILLOSCOPE },
-        ShowcaseDevice { code: "03", title_fa: "معماری سیلیکون و برد ۴ لایه", badge: "STM32H743 · ENIG", short_fa: "03 معماری برد", img: IMG_SILICON },
-        ShowcaseDevice { code: "04", title_fa: "مرکز فرماندهی و تله‌متری", badge: "Real-Time Telemetry", short_fa: "04 تله‌متری", img: IMG_EXEC_BANNER },
-        ShowcaseDevice { code: "05", title_fa: "بنر تولید انبوه OEM", badge: "Series Production", short_fa: "05 تولید OEM", img: IMG_VIP_BANNER },
+        ShowcaseDevice {
+            code: "01",
+            title_fa: "محفظه صنعتی لبه (Edge Enclosure)",
+            badge: "IP65 · Anodized Aluminum",
+            short_fa: "01 محفظه لبه",
+            img: IMG_ENCLOSURE,
+        },
+        ShowcaseDevice {
+            code: "02",
+            title_fa: "تست اسیلوسکوپ و کالیبراسیون",
+            badge: "500MHz · Lab QA",
+            short_fa: "02 اسیلوسکوپ",
+            img: IMG_OSCILLOSCOPE,
+        },
+        ShowcaseDevice {
+            code: "03",
+            title_fa: "معماری سیلیکون و برد ۴ لایه",
+            badge: "STM32H743 · ENIG",
+            short_fa: "03 معماری برد",
+            img: IMG_SILICON,
+        },
+        ShowcaseDevice {
+            code: "04",
+            title_fa: "مرکز فرماندهی و تله‌متری",
+            badge: "Real-Time Telemetry",
+            short_fa: "04 تله‌متری",
+            img: IMG_EXEC_BANNER,
+        },
+        ShowcaseDevice {
+            code: "05",
+            title_fa: "بنر تولید انبوه OEM",
+            badge: "Series Production",
+            short_fa: "05 تولید OEM",
+            img: IMG_VIP_BANNER,
+        },
     ];
     let active = &devices[*device_idx.read() % devices.len()];
 

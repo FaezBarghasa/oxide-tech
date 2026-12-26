@@ -1,11 +1,13 @@
 use chrono::{Duration, NaiveDate, Utc};
 use oxide_db::OxideDb;
 use oxide_services::attendance::{check_in, check_out};
-use oxide_services::audit::{compute_chain_hash, verify_hash_chain, ChainedAuditRecord};
+use oxide_services::audit::{ChainedAuditRecord, compute_chain_hash, verify_hash_chain};
 use oxide_services::auth::{claim_super_admin, login, verify_session};
 use oxide_services::calibration::{list_overdue_calibrations, record_calibration};
-use oxide_services::comms::{enqueue_message, list_thread, CommsChannel};
-use oxide_services::logistics::{dispatch_shipment, list_shipments_for_order, DispatchShipmentInput};
+use oxide_services::comms::{CommsChannel, enqueue_message, list_thread};
+use oxide_services::logistics::{
+    DispatchShipmentInput, dispatch_shipment, list_shipments_for_order,
+};
 use oxide_services::{OxideContext, ServiceError};
 
 async fn init_admin() -> (std::sync::Arc<OxideContext>, oxide_db::UserRecord) {
@@ -125,16 +127,35 @@ async fn phase18_calibration_overdue_and_attendance_duration() {
     assert_eq!(overdue[0].tool_code, "HIPOT-01");
 
     let ci = check_in(&ctx, &admin, "webauthn").await.expect("check in");
-    let co = check_out(&ctx, &admin, &ci.log_id, Some(Utc::now() + Duration::minutes(480)))
-        .await
-        .expect("check out");
+    let co = check_out(
+        &ctx,
+        &admin,
+        &ci.log_id,
+        Some(Utc::now() + Duration::minutes(480)),
+    )
+    .await
+    .expect("check out");
     assert!(co.worked_minutes >= 479);
 }
 
 #[test]
 fn phase22_audit_sha256_hash_chain_detects_tampering() {
-    let h1 = compute_chain_hash("GENESIS", "AUD-1", "2026-12-26T10:00:00Z", "karen", "triage", "WO-1");
-    let h2 = compute_chain_hash(&h1, "AUD-2", "2026-12-26T10:05:00Z", "faez", "approve_strike", "STR-4");
+    let h1 = compute_chain_hash(
+        "GENESIS",
+        "AUD-1",
+        "2026-12-26T10:00:00Z",
+        "karen",
+        "triage",
+        "WO-1",
+    );
+    let h2 = compute_chain_hash(
+        &h1,
+        "AUD-2",
+        "2026-12-26T10:05:00Z",
+        "faez",
+        "approve_strike",
+        "STR-4",
+    );
     let mut chain = vec![
         ChainedAuditRecord {
             id: "AUD-1".into(),

@@ -206,15 +206,11 @@ pub fn can_access_route(
                 || user_has_permission(role, custom_permissions, "finance:view")
         }
         AppRoute::Accounting => {
-            role == "accountant"
-                || user_has_permission(role, custom_permissions, "finance:view")
+            role == "accountant" || user_has_permission(role, custom_permissions, "finance:view")
         }
-        AppRoute::Pricing => {
-            user_has_permission(role, custom_permissions, "pricing:master")
-        }
+        AppRoute::Pricing => user_has_permission(role, custom_permissions, "pricing:master"),
         AppRoute::Crm => {
-            role == "operations"
-                || user_has_permission(role, custom_permissions, "crm:manage")
+            role == "operations" || user_has_permission(role, custom_permissions, "crm:manage")
         }
         AppRoute::Admin => role == "super_admin",
         AppRoute::Workbench => {
@@ -238,8 +234,16 @@ mod tests {
     #[test]
     fn test_admin_permissions_cannot_be_escalated() {
         let forged = vec!["users:manage".to_string(), "roles:assign".to_string()];
-        assert!(!user_has_permission("operations", Some(&forged), "users:manage"));
-        assert!(!user_has_permission("worker", Some(&forged), "roles:assign"));
+        assert!(!user_has_permission(
+            "operations",
+            Some(&forged),
+            "users:manage"
+        ));
+        assert!(!user_has_permission(
+            "worker",
+            Some(&forged),
+            "roles:assign"
+        ));
         assert!(user_has_permission("super_admin", None, "users:manage"));
     }
 

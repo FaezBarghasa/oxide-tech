@@ -1,7 +1,7 @@
-use dioxus::prelude::*;
-use crate::{AppState, Route};
 use crate::server_fns::logout_action;
 use crate::theme::IMG_LOGO;
+use crate::{AppState, Route};
+use dioxus::prelude::*;
 
 #[component]
 pub fn Navbar() -> Element {

@@ -1,7 +1,7 @@
-use dioxus::prelude::*;
-use serde::{Deserialize, Serialize};
 #[cfg(feature = "server")]
 use super::{require_route_access, service_err};
+use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
 
 // ---------- Phase 3: Accounting v2 & Dynamic Price Management Engine ----------
 
@@ -228,4 +228,3 @@ pub async fn update_macro_index_action(
         unreachable!()
     }
 }
-

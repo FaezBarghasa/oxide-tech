@@ -1,8 +1,8 @@
 use crate::server_fns::{
-    admin_verify_phone_action, create_user_action, list_audit_logs_action, list_cms_entries_action,
-    list_system_settings_action, list_users_action, revoke_user_sessions_action,
-    run_sla_sweep_now_action, set_user_status_action, update_system_setting_action,
-    webauthn_begin_register_action, webauthn_finish_register_action, CreateUserDto,
+    CreateUserDto, admin_verify_phone_action, create_user_action, list_audit_logs_action,
+    list_cms_entries_action, list_system_settings_action, list_users_action,
+    revoke_user_sessions_action, run_sla_sweep_now_action, set_user_status_action,
+    update_system_setting_action, webauthn_begin_register_action, webauthn_finish_register_action,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -322,5 +322,8 @@ fn current_rp_origin() -> (String, String) {
             return (host, origin);
         }
     }
-    ("erp.oxide-tech.com".into(), "https://erp.oxide-tech.com".into())
+    (
+        "erp.oxide-tech.com".into(),
+        "https://erp.oxide-tech.com".into(),
+    )
 }

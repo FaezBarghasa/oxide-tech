@@ -1,4 +1,3 @@
-use dioxus::prelude::*;
 use crate::components::chrome::{AuthRequiredCard, WorkspaceChrome};
 use crate::components::live_tickers::LiveStopwatchTicker;
 use crate::server_fns::{
@@ -7,6 +6,7 @@ use crate::server_fns::{
     update_workorder_progress_action,
 };
 use crate::{AppState, Route};
+use dioxus::prelude::*;
 
 #[component]
 pub fn Workbench() -> Element {

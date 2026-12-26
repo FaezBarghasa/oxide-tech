@@ -1,7 +1,7 @@
-use crate::accounting::{post_journal_entry, JournalEntryInput, JournalLineInput};
+use crate::OxideContext;
+use crate::accounting::{JournalEntryInput, JournalLineInput, post_journal_entry};
 use crate::error::{ServiceError, ServiceResult};
 use crate::todos::inject_factory_alert;
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_calculators::{
     calculate_bom_cascade_delta, calculate_dynamic_suggested_price, evaluate_asymmetric_purchase,
@@ -383,7 +383,10 @@ pub async fn evaluate_purchase_against_reference(
                 .bind(("k", kit.code.clone()))
                 .bind((
                     "reason",
-                    format!("{code} ref raised {old_ref} -> {}", eval.new_reference_price_irr),
+                    format!(
+                        "{code} ref raised {old_ref} -> {}",
+                        eval.new_reference_price_irr
+                    ),
                 ))
                 .bind(("old", kit.sale_price_irr))
                 .bind(("new_p", delta.proposed_sale_price_irr))
@@ -396,10 +399,7 @@ pub async fn evaluate_purchase_against_reference(
             cascaded_kits.push(kit.code);
         }
 
-        let target_uid = input
-            .notify_user_id
-            .as_deref()
-            .unwrap_or(&actor.id);
+        let target_uid = input.notify_user_id.as_deref().unwrap_or(&actor.id);
         let _ = inject_factory_alert(
             ctx,
             target_uid,

@@ -364,8 +364,12 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::En, UiKey::HeroStatus) => "Rust no_std · RTIC v2 · Embedded Systems",
         (Lang::Fa, UiKey::HeroTitle) => "نسل جدید سیستم‌های نهفته و کنترلرهای آزمایشگاهی",
         (Lang::En, UiKey::HeroTitle) => "Next-Generation Embedded & Industrial Systems",
-        (Lang::Fa, UiKey::HeroSubtitle) => "ترکیب ۲۳ سال تجربه طراحی سخت‌افزار با ایمنی حافظه Rust برای کارکرد پایدار ۲۴/۷ در تجهیزات صنعتی و آزمایشگاهی.",
-        (Lang::En, UiKey::HeroSubtitle) => "Combining 23+ years of hardware co-design with Rust's memory safety for 24/7 mission-critical industrial operation.",
+        (Lang::Fa, UiKey::HeroSubtitle) => {
+            "ترکیب ۲۳ سال تجربه طراحی سخت‌افزار با ایمنی حافظه Rust برای کارکرد پایدار ۲۴/۷ در تجهیزات صنعتی و آزمایشگاهی."
+        }
+        (Lang::En, UiKey::HeroSubtitle) => {
+            "Combining 23+ years of hardware co-design with Rust's memory safety for 24/7 mission-critical industrial operation."
+        }
         (Lang::Fa, UiKey::HeroCtaPrimary) => "مشاهده ماژول‌های صنعتی",
         (Lang::En, UiKey::HeroCtaPrimary) => "Explore Solutions",
         (Lang::Fa, UiKey::HeroCtaSecondary) => "درخواست استعلام OEM",
@@ -385,40 +389,74 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
 
         (Lang::Fa, UiKey::Mod01LaminarName) => "واحد کنترل جریان هوای لمینار (هود)",
         (Lang::En, UiKey::Mod01LaminarName) => "Laminar Airflow Control Unit",
-        (Lang::Fa, UiKey::Mod01LaminarSpecs) => "تاخیر کمتر از ۵۰۰ میکروثانیه | STM32F407 | رله‌های اینترلاک ایمنی",
-        (Lang::En, UiKey::Mod01LaminarSpecs) => "Latency: < 500us | STM32F407 | Interlocked Safety Relays",
+        (Lang::Fa, UiKey::Mod01LaminarSpecs) => {
+            "تاخیر کمتر از ۵۰۰ میکروثانیه | STM32F407 | رله‌های اینترلاک ایمنی"
+        }
+        (Lang::En, UiKey::Mod01LaminarSpecs) => {
+            "Latency: < 500us | STM32F407 | Interlocked Safety Relays"
+        }
         (Lang::Fa, UiKey::Mod02MixerName) => "کنترلر روتاتور و میکسر دقیق آزمایشگاهی",
         (Lang::En, UiKey::Mod02MixerName) => "Precision Lab Mixer Rotator",
-        (Lang::Fa, UiKey::Mod02MixerSpecs) => "دقت سرعت ±۰.۱ دور | درایور FOC براشلس | نمایشگر ۶۰ فریم",
-        (Lang::En, UiKey::Mod02MixerSpecs) => "Speed Accuracy: ±0.1 RPM | Brushless FOC | 60 FPS HMI",
+        (Lang::Fa, UiKey::Mod02MixerSpecs) => {
+            "دقت سرعت ±۰.۱ دور | درایور FOC براشلس | نمایشگر ۶۰ فریم"
+        }
+        (Lang::En, UiKey::Mod02MixerSpecs) => {
+            "Speed Accuracy: ±0.1 RPM | Brushless FOC | 60 FPS HMI"
+        }
         (Lang::Fa, UiKey::Mod03ThermalMpcName) => "کنترلر حرارتی فضای‌حالت MPC با فیلتر کالمن",
         (Lang::En, UiKey::Mod03ThermalMpcName) => "State-Space MPC Thermal Controller",
-        (Lang::Fa, UiKey::Mod03ThermalMpcSpecs) => "پایداری دما ±۰.۰۱ درجه | همگام‌سازی چند MCU زیر ۱ میکروثانیه",
-        (Lang::En, UiKey::Mod03ThermalMpcSpecs) => "Temp Stability: ±0.01°C | Multi-MCU Sync < 1us | Dual PT1000",
+        (Lang::Fa, UiKey::Mod03ThermalMpcSpecs) => {
+            "پایداری دما ±۰.۰۱ درجه | همگام‌سازی چند MCU زیر ۱ میکروثانیه"
+        }
+        (Lang::En, UiKey::Mod03ThermalMpcSpecs) => {
+            "Temp Stability: ±0.01°C | Multi-MCU Sync < 1us | Dual PT1000"
+        }
         (Lang::Fa, UiKey::Mod04IncubatorOvenName) => "کنترلر آون و انکوباتور یکنواختی بالا",
         (Lang::En, UiKey::Mod04IncubatorOvenName) => "High-Uniformity Incubator Oven Controller",
-        (Lang::Fa, UiKey::Mod04IncubatorOvenSpecs) => "بازه +۵ تا ۲۵۰ درجه | یکنواختی ±۰.۳ درجه | دو محدودکننده ایمنی",
-        (Lang::En, UiKey::Mod04IncubatorOvenSpecs) => "Range: +5°C to 250°C | Uniformity ±0.3°C | Dual Limiters",
+        (Lang::Fa, UiKey::Mod04IncubatorOvenSpecs) => {
+            "بازه +۵ تا ۲۵۰ درجه | یکنواختی ±۰.۳ درجه | دو محدودکننده ایمنی"
+        }
+        (Lang::En, UiKey::Mod04IncubatorOvenSpecs) => {
+            "Range: +5°C to 250°C | Uniformity ±0.3°C | Dual Limiters"
+        }
         (Lang::Fa, UiKey::Mod05RefrigeratedIncubatorName) => "کنترلر انکوباتور یخچال‌دار بیولوژیکی",
         (Lang::En, UiKey::Mod05RefrigeratedIncubatorName) => "Refrigerated Biological Incubator",
-        (Lang::Fa, UiKey::Mod05RefrigeratedIncubatorSpecs) => "بازه -۱۰ تا +۶۰ درجه | کنترل کمپرسور اینورتر | قفل ضدیخ",
-        (Lang::En, UiKey::Mod05RefrigeratedIncubatorSpecs) => "Range: -10°C to +60°C | Inverter Compressor | Anti-Freeze Lock",
+        (Lang::Fa, UiKey::Mod05RefrigeratedIncubatorSpecs) => {
+            "بازه -۱۰ تا +۶۰ درجه | کنترل کمپرسور اینورتر | قفل ضدیخ"
+        }
+        (Lang::En, UiKey::Mod05RefrigeratedIncubatorSpecs) => {
+            "Range: -10°C to +60°C | Inverter Compressor | Anti-Freeze Lock"
+        }
         (Lang::Fa, UiKey::Mod06AutoclaveName) => "کنترلر ایمنی‌بحرانی اتوکلاو آزمایشگاهی",
         (Lang::En, UiKey::Mod06AutoclaveName) => "Safety-Critical Autoclave Controller",
-        (Lang::Fa, UiKey::Mod06AutoclaveSpecs) => "فشار ۴.۵ بار | دو ترنسدیوسر مستقل | ثبت چرخه رمزنگاری‌شده",
-        (Lang::En, UiKey::Mod06AutoclaveSpecs) => "Pressure: 4.5 Bar | Dual Transducers | Audited Cycle Logs",
+        (Lang::Fa, UiKey::Mod06AutoclaveSpecs) => {
+            "فشار ۴.۵ بار | دو ترنسدیوسر مستقل | ثبت چرخه رمزنگاری‌شده"
+        }
+        (Lang::En, UiKey::Mod06AutoclaveSpecs) => {
+            "Pressure: 4.5 Bar | Dual Transducers | Audited Cycle Logs"
+        }
         (Lang::Fa, UiKey::Mod07EdgeVisionName) => "نود بینایی ماشین صنعتی (Edge Vision)",
         (Lang::En, UiKey::Mod07EdgeVisionName) => "Smart Edge AI Vision Node",
-        (Lang::Fa, UiKey::Mod07EdgeVisionSpecs) => "پردازش ۶ تاپس NPU | بازرسی بصری بلادرنگ بدون نیاز به ابر",
-        (Lang::En, UiKey::Mod07EdgeVisionSpecs) => "6 TOPS NPU | Real-Time Visual QA | Zero Cloud Dependency",
+        (Lang::Fa, UiKey::Mod07EdgeVisionSpecs) => {
+            "پردازش ۶ تاپس NPU | بازرسی بصری بلادرنگ بدون نیاز به ابر"
+        }
+        (Lang::En, UiKey::Mod07EdgeVisionSpecs) => {
+            "6 TOPS NPU | Real-Time Visual QA | Zero Cloud Dependency"
+        }
         (Lang::Fa, UiKey::Mod08TelemetryMeshName) => "شبکه مش تله‌متری بی‌سیم صنعتی",
         (Lang::En, UiKey::Mod08TelemetryMeshName) => "Wireless Industrial Telemetry Mesh",
-        (Lang::Fa, UiKey::Mod08TelemetryMeshSpecs) => "تاخیر زیر ۲۰ میلی‌ثانیه | MQTT بدون هیپ | رمزنگاری TLS 1.3",
+        (Lang::Fa, UiKey::Mod08TelemetryMeshSpecs) => {
+            "تاخیر زیر ۲۰ میلی‌ثانیه | MQTT بدون هیپ | رمزنگاری TLS 1.3"
+        }
         (Lang::En, UiKey::Mod08TelemetryMeshSpecs) => "Latency < 20ms | Heap-Free MQTT | TLS 1.3",
         (Lang::Fa, UiKey::Mod09DiagnosticSlmName) => "هسته تشخیص خطای محلی (On-Device Core)",
         (Lang::En, UiKey::Mod09DiagnosticSlmName) => "On-Device Diagnostic Core",
-        (Lang::Fa, UiKey::Mod09DiagnosticSlmSpecs) => "استقرار ۱۰۰٪ محلی روی لینوکس صنعتی بدون خروج داده",
-        (Lang::En, UiKey::Mod09DiagnosticSlmSpecs) => "100% On-Premise Diagnostics | Zero Data Leakage",
+        (Lang::Fa, UiKey::Mod09DiagnosticSlmSpecs) => {
+            "استقرار ۱۰۰٪ محلی روی لینوکس صنعتی بدون خروج داده"
+        }
+        (Lang::En, UiKey::Mod09DiagnosticSlmSpecs) => {
+            "100% On-Premise Diagnostics | Zero Data Leakage"
+        }
 
         (Lang::Fa, UiKey::AuthSignIn) => "ورود به سیستم",
         (Lang::En, UiKey::AuthSignIn) => "Sign In",
@@ -449,8 +487,12 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::En, UiKey::MesLogFault) => "Log QA Fault (Requires Ops Approval)",
         (Lang::Fa, UiKey::MesFaultPhotoNote) => "شرح خطا و لینک/کد عکس برد معیوب",
         (Lang::En, UiKey::MesFaultPhotoNote) => "Fault Description & Defect Photo Reference",
-        (Lang::Fa, UiKey::MesPendingStrikeApprovals) => "خطاهای در انتظار تایید فائز / منیب (۳-Strike)",
-        (Lang::En, UiKey::MesPendingStrikeApprovals) => "Pending Ops Strike Approvals (Faez / Monib)",
+        (Lang::Fa, UiKey::MesPendingStrikeApprovals) => {
+            "خطاهای در انتظار تایید فائز / منیب (۳-Strike)"
+        }
+        (Lang::En, UiKey::MesPendingStrikeApprovals) => {
+            "Pending Ops Strike Approvals (Faez / Monib)"
+        }
         (Lang::Fa, UiKey::MesApproveStrike) => "تایید خطا و اعمال استرایک",
         (Lang::En, UiKey::MesApproveStrike) => "Approve Fault & Record Strike",
         (Lang::Fa, UiKey::MesRejectStrike) => "رد گزارش خطا",
@@ -478,12 +520,18 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::En, UiKey::WmsApprovedSubstitutes) => "Approved Substitutes",
         (Lang::Fa, UiKey::WmsAltiumImport) => "ورود BOM آلتیوم (CSV) و بایگانی نسخه قبل",
         (Lang::En, UiKey::WmsAltiumImport) => "Import Altium CSV & Archive Prior ECO",
-        (Lang::Fa, UiKey::WmsFirmwareNotesTextOnly) => "یادداشت متنی فریمور (آپلود فایل .hex مجاز نیست)",
-        (Lang::En, UiKey::WmsFirmwareNotesTextOnly) => "Text-Only Firmware Notes (.hex Binary Blocked)",
+        (Lang::Fa, UiKey::WmsFirmwareNotesTextOnly) => {
+            "یادداشت متنی فریمور (آپلود فایل .hex مجاز نیست)"
+        }
+        (Lang::En, UiKey::WmsFirmwareNotesTextOnly) => {
+            "Text-Only Firmware Notes (.hex Binary Blocked)"
+        }
         (Lang::Fa, UiKey::WmsEcoArchivedReadOnly) => "نسخه‌های قبلی PCB فقط-خواندنی بایگانی شدند",
         (Lang::En, UiKey::WmsEcoArchivedReadOnly) => "Prior PCB Revisions Archived Read-Only",
         (Lang::Fa, UiKey::WmsFreightLandedCost) => "هزینه باربری خرید (سرشکن در بهای تمام‌شده)",
-        (Lang::En, UiKey::WmsFreightLandedCost) => "Inbound Freight IRR (Capitalized into Landed Cost)",
+        (Lang::En, UiKey::WmsFreightLandedCost) => {
+            "Inbound Freight IRR (Capitalized into Landed Cost)"
+        }
         (Lang::Fa, UiKey::WmsCompletePaidRma) => "تکمیل تعمیر غیرگارانتی (RMA) و صدور فاکتور اتمیک",
         (Lang::En, UiKey::WmsCompletePaidRma) => "Complete Paid RMA & Post Atomic GL",
         (Lang::Fa, UiKey::WmsBuffer100Boards) => "بافر تولید ماهانه ۱۰۰ برد (Sub-Assembly - OX)",
@@ -508,7 +556,9 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::Fa, UiKey::SlaVerifyBankSlip) => "تایید فیش واریزی و آزادسازی سفارش",
         (Lang::En, UiKey::SlaVerifyBankSlip) => "Verify Slip & Confirm Payment",
         (Lang::Fa, UiKey::SlaJalaliHolidaySkipped) => "تعطیلات رسمی/نوروز از شمارش SLA کسر می‌شود",
-        (Lang::En, UiKey::SlaJalaliHolidaySkipped) => "Jalali/Nowruz Holidays Excluded from SLA Clock",
+        (Lang::En, UiKey::SlaJalaliHolidaySkipped) => {
+            "Jalali/Nowruz Holidays Excluded from SLA Clock"
+        }
         (Lang::Fa, UiKey::SlaVipStoreCredit) => "اعتبار فروشگاهی OEM (حساب ۲۰۱۰)",
         (Lang::En, UiKey::SlaVipStoreCredit) => "VIP Store Credit (GL 2010)",
 
@@ -521,15 +571,23 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::Fa, UiKey::PriceIndexCustom) => "شاخص سفارشی مدیریت",
         (Lang::En, UiKey::PriceIndexCustom) => "Custom Executive Index",
         (Lang::Fa, UiKey::PriceCheaperBuyMargin) => "سود خرید زیر مرجع (حساب ۴۳۰۰ — قیمت برد ثابت)",
-        (Lang::En, UiKey::PriceCheaperBuyMargin) => "Cheaper-Buy Procurement Margin (GL 4300 — Board Price Protected)",
+        (Lang::En, UiKey::PriceCheaperBuyMargin) => {
+            "Cheaper-Buy Procurement Margin (GL 4300 — Board Price Protected)"
+        }
         (Lang::Fa, UiKey::PriceOverRefCascade) => "رشد بالای مرجع — بروزرسانی زنجیره‌ای BOM",
-        (Lang::En, UiKey::PriceOverRefCascade) => "Over-Reference Cost Hike — Atomic BOM Upward Cascade",
+        (Lang::En, UiKey::PriceOverRefCascade) => {
+            "Over-Reference Cost Hike — Atomic BOM Upward Cascade"
+        }
         (Lang::Fa, UiKey::PriceReferenceHikeAlert) => "هشدار تغییر قیمت مرجع و ثبت کار برای فاتح",
         (Lang::En, UiKey::PriceReferenceHikeAlert) => "Reference Price Hike Alert & Fateh To-Do",
         (Lang::Fa, UiKey::AccBalancedJournal) => "سند حسابداری دوطرفه (عدد صحیح ریال)",
         (Lang::En, UiKey::AccBalancedJournal) => "Balanced Double-Entry Journal (Integer IRR)",
-        (Lang::Fa, UiKey::AccUnbalancedError) => "تراز سند برقرار نیست: جمع بدهکار باید دقیقاً برابر بستانکار باشد.",
-        (Lang::En, UiKey::AccUnbalancedError) => "Unbalanced journal: total debits must exactly equal total credits.",
+        (Lang::Fa, UiKey::AccUnbalancedError) => {
+            "تراز سند برقرار نیست: جمع بدهکار باید دقیقاً برابر بستانکار باشد."
+        }
+        (Lang::En, UiKey::AccUnbalancedError) => {
+            "Unbalanced journal: total debits must exactly equal total credits."
+        }
         (Lang::Fa, UiKey::AccCrcRealMargin) => "حاشیه سود واقعی جایگزینی (CRC)",
         (Lang::En, UiKey::AccCrcRealMargin) => "CRC Real Replacement Margin",
         (Lang::Fa, UiKey::AccHistoricalProfit) => "سود دفتری تاریخی",
@@ -561,11 +619,17 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::En, UiKey::TelemetryLiveStream) => "Live Hardware Telemetry (SSE)",
         (Lang::Fa, UiKey::TelemetryLoadStep) => "فرمان پله بار (Load Step)",
         (Lang::En, UiKey::TelemetryLoadStep) => "Dispatch Load Step",
-        (Lang::Fa, UiKey::CopilotReadOnlyPlaceholder) => "پرسش خواندنی از وضعیت انبار، تولید، چک‌ها یا حاشیه سود CRC...",
-        (Lang::En, UiKey::CopilotReadOnlyPlaceholder) => "Ask read-only query on stock, MES, checks, or CRC margin...",
+        (Lang::Fa, UiKey::CopilotReadOnlyPlaceholder) => {
+            "پرسش خواندنی از وضعیت انبار، تولید، چک‌ها یا حاشیه سود CRC..."
+        }
+        (Lang::En, UiKey::CopilotReadOnlyPlaceholder) => {
+            "Ask read-only query on stock, MES, checks, or CRC margin..."
+        }
         (Lang::Fa, UiKey::CopilotReadOnlyBadge) => "فقط-خواندنی · ایزوله بر اساس نقش",
         (Lang::En, UiKey::CopilotReadOnlyBadge) => "Read-Only · RBAC Isolated",
-        (Lang::Fa, UiKey::OfflineBanner) => "حالت آفلاین فعال است — رویدادهای کارگاه در صف امن ذخیره می‌شوند",
+        (Lang::Fa, UiKey::OfflineBanner) => {
+            "حالت آفلاین فعال است — رویدادهای کارگاه در صف امن ذخیره می‌شوند"
+        }
         (Lang::En, UiKey::OfflineBanner) => "Offline Mode Active — Workshop Events Queued Safely",
         (Lang::Fa, UiKey::OfflineQueuePending) => "رویداد آفلاین در صف همگام‌سازی",
         (Lang::En, UiKey::OfflineQueuePending) => "Offline Events Queued for Sync",
@@ -592,7 +656,9 @@ pub const fn t(lang: Lang, key: UiKey) -> &'static str {
         (Lang::En, UiKey::CommonLoading) => "Loading...",
         (Lang::Fa, UiKey::CommonSuccess) => "عملیات با موفقیت انجام شد.",
         (Lang::En, UiKey::CommonSuccess) => "Operation completed successfully.",
-        (Lang::Fa, UiKey::CommonNetworkError) => "خطا در ارتباط با سرور — در صورت آفلاین بودن در صف ذخیره می‌شود.",
+        (Lang::Fa, UiKey::CommonNetworkError) => {
+            "خطا در ارتباط با سرور — در صورت آفلاین بودن در صف ذخیره می‌شود."
+        }
         (Lang::En, UiKey::CommonNetworkError) => "Network error — queued locally if offline.",
         (Lang::Fa, UiKey::CommonUnauthorized) => "سطح دسترسی شما برای این بخش کافی نیست.",
         (Lang::En, UiKey::CommonUnauthorized) => "Insufficient permissions for this action.",
@@ -612,8 +678,16 @@ mod tests {
         assert_eq!(html_dir(Lang::Fa), "rtl");
         assert_eq!(locale_code(Lang::Fa), "fa-IR");
         for &key in ALL_UI_KEYS {
-            assert!(!t(Lang::Fa, key).trim().is_empty(), "Missing FA translation for {:?}", key);
-            assert!(!t(Lang::En, key).trim().is_empty(), "Missing EN translation for {:?}", key);
+            assert!(
+                !t(Lang::Fa, key).trim().is_empty(),
+                "Missing FA translation for {:?}",
+                key
+            );
+            assert!(
+                !t(Lang::En, key).trim().is_empty(),
+                "Missing EN translation for {:?}",
+                key
+            );
         }
     }
 }

@@ -25,7 +25,8 @@ async fn auth_full_lifecycle_in_memory_surreal() {
     .expect("claim_super_admin");
 
     // 3. Second claim must conflict (atomic guard)
-    let second = claim_super_admin(&ctx, Some("hacker".into()), None, "HackerPass123!".into()).await;
+    let second =
+        claim_super_admin(&ctx, Some("hacker".into()), None, "HackerPass123!".into()).await;
     assert!(matches!(second, Err(ServiceError::Conflict(_))));
 
     // 4. Login succeeds with real RecordId -> String deserialization and phone persisted
@@ -53,7 +54,10 @@ async fn auth_full_lifecycle_in_memory_surreal() {
         assert!(matches!(err, Err(ServiceError::Unauthorized(_))));
     }
     let still_ok = login(&ctx, "fateh", "StrongPass123!", "id:fateh").await;
-    assert!(still_ok.is_ok(), "attacker bad logins must not lock out admin");
+    assert!(
+        still_ok.is_ok(),
+        "attacker bad logins must not lock out admin"
+    );
 
     // 7. Password change works and invalidates old cached session
     change_password(&ctx, &user, "StrongPass123!", "NewStrongPass456!")
@@ -102,11 +106,18 @@ async fn admin_creates_worker_and_vip_no_sms_plus_rbac_and_revoke() {
     )
     .await
     .expect("claim");
-    let admin_sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh").await.unwrap();
+    let admin_sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh")
+        .await
+        .unwrap();
     let admin = verify_session(&ctx, &admin_sess.token).await.unwrap();
 
     // 1. Default require_sms_verification is false
-    assert!(!bootstrap_status(&ctx).await.unwrap().require_sms_verification);
+    assert!(
+        !bootstrap_status(&ctx)
+            .await
+            .unwrap()
+            .require_sms_verification
+    );
 
     // 2. Admin creates Worker & VIP OEM with zero SMS requirement
     let worker = oxide_services::users::create_user(
@@ -157,9 +168,11 @@ async fn admin_creates_worker_and_vip_no_sms_plus_rbac_and_revoke() {
     let worker_user = verify_session(&ctx, &worker_sess.token).await.unwrap();
 
     // 4. Cross-role 403 privilege escalation checks
-    let esc_status = oxide_services::users::set_user_status(&ctx, &worker_user, &vip.id, false).await;
+    let esc_status =
+        oxide_services::users::set_user_status(&ctx, &worker_user, &vip.id, false).await;
     assert!(matches!(esc_status, Err(ServiceError::Forbidden(_))));
-    let esc_revoke = oxide_services::users::revoke_all_sessions(&ctx, &worker_user, &admin.id).await;
+    let esc_revoke =
+        oxide_services::users::revoke_all_sessions(&ctx, &worker_user, &admin.id).await;
     assert!(matches!(esc_revoke, Err(ServiceError::Forbidden(_))));
 
     // 5. Revoke all sessions deletes DB session and invalidates token
@@ -182,7 +195,11 @@ async fn admin_creates_worker_and_vip_no_sms_plus_rbac_and_revoke() {
     oxide_services::users::set_user_status(&ctx, &admin, &vip.id, true)
         .await
         .expect("reactivate vip");
-    assert!(login(&ctx, "oem_shakibaei", "VipClientPass123!", "id:vip-ok").await.is_ok());
+    assert!(
+        login(&ctx, "oem_shakibaei", "VipClientPass123!", "id:vip-ok")
+            .await
+            .is_ok()
+    );
 
     // 7. Enable require_sms_verification -> blocks unverified worker; 6-digit OTP + 3-attempt lock works
     oxide_services::settings::update_setting(&ctx, &admin, "require_sms_verification", "true")
@@ -197,8 +214,16 @@ async fn admin_creates_worker_and_vip_no_sms_plus_rbac_and_revoke() {
         .await
         .expect("issue otp");
     assert_eq!(otp1.len(), 6);
-    assert!(oxide_services::auth::verify_sms_otp(&ctx, "09121112233", "000000").await.is_err());
-    assert!(oxide_services::auth::verify_sms_otp(&ctx, "09121112233", "000001").await.is_err());
+    assert!(
+        oxide_services::auth::verify_sms_otp(&ctx, "09121112233", "000000")
+            .await
+            .is_err()
+    );
+    assert!(
+        oxide_services::auth::verify_sms_otp(&ctx, "09121112233", "000001")
+            .await
+            .is_err()
+    );
     assert!(matches!(
         oxide_services::auth::verify_sms_otp(&ctx, "09121112233", "000002").await,
         Err(ServiceError::Forbidden(_))
@@ -210,13 +235,17 @@ async fn admin_creates_worker_and_vip_no_sms_plus_rbac_and_revoke() {
     oxide_services::auth::verify_sms_otp(&ctx, "09121112233", &otp2)
         .await
         .expect("verify otp");
-    assert!(login(&ctx, "karen_bench", "WorkerPass123!", "id:karen-verified").await.is_ok());
+    assert!(
+        login(&ctx, "karen_bench", "WorkerPass123!", "id:karen-verified")
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]
 async fn webauthn_real_es256_verify_and_negative_security_tests() {
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use ciborium::Value as CborValue;
     use p256::ecdsa::signature::Signer;
     use p256::ecdsa::{Signature, SigningKey};
@@ -228,7 +257,9 @@ async fn webauthn_real_es256_verify_and_negative_security_tests() {
     claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
         .await
         .unwrap();
-    let sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh-wa").await.unwrap();
+    let sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh-wa")
+        .await
+        .unwrap();
     let user = verify_session(&ctx, &sess.token).await.unwrap();
 
     let rp_id = "erp.oxide-tech.com";
@@ -240,19 +271,32 @@ async fn webauthn_real_es256_verify_and_negative_security_tests() {
     let sk = SigningKey::from_slice(&seed).expect("p256 key");
     let pt = sk.verifying_key().to_encoded_point(false);
     let cose_map = CborValue::Map(vec![
-        (CborValue::Integer(1.into()), CborValue::Integer(2.into())),    // kty: EC2
-        (CborValue::Integer(3.into()), CborValue::Integer((-7).into())), // alg: ES256
-        (CborValue::Integer((-1).into()), CborValue::Integer(1.into())), // crv: P-256
-        (CborValue::Integer((-2).into()), CborValue::Bytes(pt.x().unwrap().to_vec())),
-        (CborValue::Integer((-3).into()), CborValue::Bytes(pt.y().unwrap().to_vec())),
+        (CborValue::Integer(1.into()), CborValue::Integer(2.into())), // kty: EC2
+        (
+            CborValue::Integer(3.into()),
+            CborValue::Integer((-7).into()),
+        ), // alg: ES256
+        (
+            CborValue::Integer((-1).into()),
+            CborValue::Integer(1.into()),
+        ), // crv: P-256
+        (
+            CborValue::Integer((-2).into()),
+            CborValue::Bytes(pt.x().unwrap().to_vec()),
+        ),
+        (
+            CborValue::Integer((-3).into()),
+            CborValue::Bytes(pt.y().unwrap().to_vec()),
+        ),
     ]);
     let mut cose_bytes = Vec::new();
     ciborium::into_writer(&cose_map, &mut cose_bytes).unwrap();
     let cred_id = "cred-real-es256-01";
 
-    let reg_ch = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
-        .await
-        .unwrap();
+    let reg_ch =
+        oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+            .await
+            .unwrap();
     oxide_services::webauthn::register_credential(
         &ctx,
         &user,
@@ -266,90 +310,99 @@ async fn webauthn_real_es256_verify_and_negative_security_tests() {
     .await
     .expect("register ES256 credential");
 
-    let build_assertion = |challenge_hex: &str, origin_s: &str, rp_s: &str, flags: u8, count: u32, tamper: bool| {
-        let ch_b64 = B64_URL.encode(hex::decode(challenge_hex).unwrap());
-        let client_json = serde_json::json!({
-            "type": "webauthn.get",
-            "challenge": ch_b64,
-            "origin": origin_s
-        })
-        .to_string();
-        let mut auth_data = Vec::with_capacity(37);
-        auth_data.extend_from_slice(&Sha256::digest(rp_s.as_bytes()));
-        auth_data.push(flags);
-        auth_data.extend_from_slice(&count.to_be_bytes());
-        let mut signed = auth_data.clone();
-        signed.extend_from_slice(&Sha256::digest(client_json.as_bytes()));
-        let sig: Signature = sk.sign(&signed);
-        let mut sig_bytes = sig.to_der().as_bytes().to_vec();
-        if tamper
-            && let Some(last) = sig_bytes.last_mut()
-        {
-            *last ^= 0xFF;
-        }
-        oxide_services::webauthn::WebAuthnAssertion {
-            credential_id: cred_id.into(),
-            client_data_json_b64: B64_URL.encode(client_json.as_bytes()),
-            authenticator_data_b64: B64_URL.encode(&auth_data),
-            signature_b64: B64_URL.encode(&sig_bytes),
-        }
-    };
+    let build_assertion =
+        |challenge_hex: &str, origin_s: &str, rp_s: &str, flags: u8, count: u32, tamper: bool| {
+            let ch_b64 = B64_URL.encode(hex::decode(challenge_hex).unwrap());
+            let client_json = serde_json::json!({
+                "type": "webauthn.get",
+                "challenge": ch_b64,
+                "origin": origin_s
+            })
+            .to_string();
+            let mut auth_data = Vec::with_capacity(37);
+            auth_data.extend_from_slice(&Sha256::digest(rp_s.as_bytes()));
+            auth_data.push(flags);
+            auth_data.extend_from_slice(&count.to_be_bytes());
+            let mut signed = auth_data.clone();
+            signed.extend_from_slice(&Sha256::digest(client_json.as_bytes()));
+            let sig: Signature = sk.sign(&signed);
+            let mut sig_bytes = sig.to_der().as_bytes().to_vec();
+            if tamper && let Some(last) = sig_bytes.last_mut() {
+                *last ^= 0xFF;
+            }
+            oxide_services::webauthn::WebAuthnAssertion {
+                credential_id: cred_id.into(),
+                client_data_json_b64: B64_URL.encode(client_json.as_bytes()),
+                authenticator_data_b64: B64_URL.encode(&auth_data),
+                signature_b64: B64_URL.encode(&sig_bytes),
+            }
+        };
 
     // 1. Valid assertion with UP+UV and sign_count = 1 succeeds and logs user in
-    let ch1 = oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
-        .await
-        .unwrap();
+    let ch1 =
+        oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
+            .await
+            .unwrap();
     let a1 = build_assertion(&ch1.challenge, origin, rp_id, 0x05, 1, false);
-    let wa_sess = oxide_services::auth::login_with_webauthn(&ctx, &ch1.challenge, rp_id, origin, true, &a1)
-        .await
-        .expect("valid ES256 assertion login");
+    let wa_sess =
+        oxide_services::auth::login_with_webauthn(&ctx, &ch1.challenge, rp_id, origin, true, &a1)
+            .await
+            .expect("valid ES256 assertion login");
     assert_eq!(wa_sess.user_id, user.id);
 
     // 2. Replay / counter rollback (sign_count = 1 <= stored 1) MUST be rejected
-    let ch2 = oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
-        .await
-        .unwrap();
+    let ch2 =
+        oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
+            .await
+            .unwrap();
     let a2 = build_assertion(&ch2.challenge, origin, rp_id, 0x05, 1, false);
     assert!(matches!(
-        oxide_services::auth::login_with_webauthn(&ctx, &ch2.challenge, rp_id, origin, true, &a2).await,
+        oxide_services::auth::login_with_webauthn(&ctx, &ch2.challenge, rp_id, origin, true, &a2)
+            .await,
         Err(ServiceError::Unauthorized(_))
     ));
 
     // 3. Wrong RP_ID hash rejected
-    let ch3 = oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
-        .await
-        .unwrap();
+    let ch3 =
+        oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
+            .await
+            .unwrap();
     let a3 = build_assertion(&ch3.challenge, origin, "evil.example.com", 0x05, 2, false);
     assert!(matches!(
-        oxide_services::auth::login_with_webauthn(&ctx, &ch3.challenge, rp_id, origin, true, &a3).await,
+        oxide_services::auth::login_with_webauthn(&ctx, &ch3.challenge, rp_id, origin, true, &a3)
+            .await,
         Err(ServiceError::Unauthorized(_))
     ));
 
     // 4. Missing UP flag rejected
-    let ch4 = oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
-        .await
-        .unwrap();
+    let ch4 =
+        oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
+            .await
+            .unwrap();
     let a4 = build_assertion(&ch4.challenge, origin, rp_id, 0x00, 2, false);
     assert!(matches!(
-        oxide_services::auth::login_with_webauthn(&ctx, &ch4.challenge, rp_id, origin, true, &a4).await,
+        oxide_services::auth::login_with_webauthn(&ctx, &ch4.challenge, rp_id, origin, true, &a4)
+            .await,
         Err(ServiceError::Unauthorized(_))
     ));
 
     // 5. Tampered signature rejected
-    let ch5 = oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
-        .await
-        .unwrap();
+    let ch5 =
+        oxide_services::webauthn::issue_challenge(&ctx, "anon", "authenticate", rp_id, origin)
+            .await
+            .unwrap();
     let a5 = build_assertion(&ch5.challenge, origin, rp_id, 0x05, 2, true);
     assert!(matches!(
-        oxide_services::auth::login_with_webauthn(&ctx, &ch5.challenge, rp_id, origin, true, &a5).await,
+        oxide_services::auth::login_with_webauthn(&ctx, &ch5.challenge, rp_id, origin, true, &a5)
+            .await,
         Err(ServiceError::Unauthorized(_))
     ));
 }
 
 #[tokio::test]
 async fn webauthn_real_attestation_registration_verified() {
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use ciborium::Value as CborValue;
     use p256::ecdsa::SigningKey;
     use sha2::{Digest, Sha256};
@@ -360,7 +413,9 @@ async fn webauthn_real_attestation_registration_verified() {
     claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
         .await
         .unwrap();
-    let sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh-att").await.unwrap();
+    let sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh-att")
+        .await
+        .unwrap();
     let user = verify_session(&ctx, &sess.token).await.unwrap();
 
     let rp_id = "erp.oxide-tech.com";
@@ -372,10 +427,22 @@ async fn webauthn_real_attestation_registration_verified() {
     let pt = sk.verifying_key().to_encoded_point(false);
     let cose_map = CborValue::Map(vec![
         (CborValue::Integer(1.into()), CborValue::Integer(2.into())),
-        (CborValue::Integer(3.into()), CborValue::Integer((-7).into())),
-        (CborValue::Integer((-1).into()), CborValue::Integer(1.into())),
-        (CborValue::Integer((-2).into()), CborValue::Bytes(pt.x().unwrap().to_vec())),
-        (CborValue::Integer((-3).into()), CborValue::Bytes(pt.y().unwrap().to_vec())),
+        (
+            CborValue::Integer(3.into()),
+            CborValue::Integer((-7).into()),
+        ),
+        (
+            CborValue::Integer((-1).into()),
+            CborValue::Integer(1.into()),
+        ),
+        (
+            CborValue::Integer((-2).into()),
+            CborValue::Bytes(pt.x().unwrap().to_vec()),
+        ),
+        (
+            CborValue::Integer((-3).into()),
+            CborValue::Bytes(pt.y().unwrap().to_vec()),
+        ),
     ]);
     let mut cose_bytes = Vec::new();
     ciborium::into_writer(&cose_map, &mut cose_bytes).unwrap();
@@ -398,47 +465,80 @@ async fn webauthn_real_attestation_registration_verified() {
         auth_data.extend_from_slice(cred_id_raw);
         auth_data.extend_from_slice(&cose_bytes);
         let att_obj = CborValue::Map(vec![
-            (CborValue::Text("fmt".into()), CborValue::Text("none".into())),
-            (CborValue::Text("authData".into()), CborValue::Bytes(auth_data)),
+            (
+                CborValue::Text("fmt".into()),
+                CborValue::Text("none".into()),
+            ),
+            (
+                CborValue::Text("authData".into()),
+                CborValue::Bytes(auth_data),
+            ),
         ]);
         let mut att_bytes = Vec::new();
         ciborium::into_writer(&att_obj, &mut att_bytes).unwrap();
-        (B64_URL.encode(client_json.as_bytes()), B64_URL.encode(&att_bytes))
+        (
+            B64_URL.encode(client_json.as_bytes()),
+            B64_URL.encode(&att_bytes),
+        )
     };
 
     // Valid attestationObject registration succeeds and extracts credential_id + COSE key
-    let ch_ok = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
-        .await
-        .unwrap();
+    let ch_ok =
+        oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+            .await
+            .unwrap();
     let (cd_ok, att_ok) = build_att(&ch_ok.challenge, origin, rp_id, 0x45);
     let reg = oxide_services::webauthn::register_credential_verified(
-        &ctx, &user, &ch_ok.challenge, rp_id, origin, true, &cd_ok, &att_ok,
+        &ctx,
+        &user,
+        &ch_ok.challenge,
+        rp_id,
+        origin,
+        true,
+        &cd_ok,
+        &att_ok,
     )
     .await
     .expect("verified registration");
     assert_eq!(reg.credential_id, B64_URL.encode(b"browser-cred-001"));
 
     // Wrong RP_ID hash rejected
-    let ch_bad_rp = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
-        .await
-        .unwrap();
+    let ch_bad_rp =
+        oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+            .await
+            .unwrap();
     let (cd_brp, att_brp) = build_att(&ch_bad_rp.challenge, origin, "evil.example.com", 0x45);
     assert!(matches!(
         oxide_services::webauthn::register_credential_verified(
-            &ctx, &user, &ch_bad_rp.challenge, rp_id, origin, true, &cd_brp, &att_brp,
+            &ctx,
+            &user,
+            &ch_bad_rp.challenge,
+            rp_id,
+            origin,
+            true,
+            &cd_brp,
+            &att_brp,
         )
         .await,
         Err(ServiceError::Unauthorized(_))
     ));
 
     // Missing UP flag rejected
-    let ch_no_up = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
-        .await
-        .unwrap();
+    let ch_no_up =
+        oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+            .await
+            .unwrap();
     let (cd_nup, att_nup) = build_att(&ch_no_up.challenge, origin, rp_id, 0x40);
     assert!(matches!(
         oxide_services::webauthn::register_credential_verified(
-            &ctx, &user, &ch_no_up.challenge, rp_id, origin, true, &cd_nup, &att_nup,
+            &ctx,
+            &user,
+            &ch_no_up.challenge,
+            rp_id,
+            origin,
+            true,
+            &cd_nup,
+            &att_nup,
         )
         .await,
         Err(ServiceError::Unauthorized(_))

@@ -1,12 +1,14 @@
+use crate::OxideContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::settings::get_setting_bool;
-use crate::OxideContext;
-use base64::engine::general_purpose::{STANDARD as B64_STD, URL_SAFE_NO_PAD as B64_URL};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD as B64_STD, URL_SAFE_NO_PAD as B64_URL};
 use chrono::{Duration, Utc};
 use ciborium::Value as CborValue;
 use oxide_db::UserRecord;
-use p256::ecdsa::{signature::Verifier, Signature as P256Signature, VerifyingKey as P256VerifyingKey};
+use p256::ecdsa::{
+    Signature as P256Signature, VerifyingKey as P256VerifyingKey, signature::Verifier,
+};
 use rsa::pkcs1v15::{Signature as RsaSignature, VerifyingKey as RsaVerifyingKey};
 use rsa::sha2::Sha256 as RsaSha256;
 use rsa::{BigUint, RsaPublicKey};
@@ -134,7 +136,8 @@ pub fn parse_and_check_auth_data<'a>(
             "WebAuthn User Verified (UV) flag is required.".into(),
         ));
     }
-    let sign_count = u32::from_be_bytes([auth_data[33], auth_data[34], auth_data[35], auth_data[36]]);
+    let sign_count =
+        u32::from_be_bytes([auth_data[33], auth_data[34], auth_data[35], auth_data[36]]);
 
     let mut attested_credential_id = None;
     let mut attested_cose_key_bytes = None;
@@ -198,14 +201,22 @@ pub fn validate_cose_public_key(cose_key_bytes: &[u8]) -> ServiceResult<i128> {
     let value: CborValue = ciborium::from_reader(cose_key_bytes)
         .map_err(|_| ServiceError::BadRequest("Invalid CBOR COSE public key.".into()))?;
     let CborValue::Map(entries) = value else {
-        return Err(ServiceError::BadRequest("COSE key must be a CBOR map.".into()));
+        return Err(ServiceError::BadRequest(
+            "COSE key must be a CBOR map.".into(),
+        ));
     };
-    let kty = cbor_map_get(&entries, 1).and_then(cbor_as_i128).unwrap_or(0);
-    let alg = cbor_map_get(&entries, 3).and_then(cbor_as_i128).unwrap_or(0);
+    let kty = cbor_map_get(&entries, 1)
+        .and_then(cbor_as_i128)
+        .unwrap_or(0);
+    let alg = cbor_map_get(&entries, 3)
+        .and_then(cbor_as_i128)
+        .unwrap_or(0);
 
     match (kty, alg) {
         (2, -7) => {
-            let crv = cbor_map_get(&entries, -1).and_then(cbor_as_i128).unwrap_or(0);
+            let crv = cbor_map_get(&entries, -1)
+                .and_then(cbor_as_i128)
+                .unwrap_or(0);
             let x = cbor_map_get(&entries, -2).and_then(cbor_as_bytes);
             let y = cbor_map_get(&entries, -3).and_then(cbor_as_bytes);
             if crv != 1 || x.map(|b| b.len()) != Some(32) || y.map(|b| b.len()) != Some(32) {
@@ -229,8 +240,11 @@ pub fn validate_cose_public_key(cose_key_bytes: &[u8]) -> ServiceResult<i128> {
                     "RS256 COSE key missing modulus (n) or exponent (e).".into(),
                 ));
             };
-            RsaPublicKey::new(BigUint::from_bytes_be(n_bytes), BigUint::from_bytes_be(e_bytes))
-                .map_err(|_| ServiceError::BadRequest("Invalid RSA public key.".into()))?;
+            RsaPublicKey::new(
+                BigUint::from_bytes_be(n_bytes),
+                BigUint::from_bytes_be(e_bytes),
+            )
+            .map_err(|_| ServiceError::BadRequest("Invalid RSA public key.".into()))?;
             Ok(-257)
         }
         _ => Err(ServiceError::BadRequest(format!(
@@ -249,10 +263,16 @@ pub fn verify_cose_signature(
     let value: CborValue = ciborium::from_reader(cose_key_bytes)
         .map_err(|_| ServiceError::Unauthorized("Stored COSE public key is malformed.".into()))?;
     let CborValue::Map(entries) = value else {
-        return Err(ServiceError::Unauthorized("Stored COSE key is not a map.".into()));
+        return Err(ServiceError::Unauthorized(
+            "Stored COSE key is not a map.".into(),
+        ));
     };
-    let kty = cbor_map_get(&entries, 1).and_then(cbor_as_i128).unwrap_or(0);
-    let alg = cbor_map_get(&entries, 3).and_then(cbor_as_i128).unwrap_or(0);
+    let kty = cbor_map_get(&entries, 1)
+        .and_then(cbor_as_i128)
+        .unwrap_or(0);
+    let alg = cbor_map_get(&entries, 3)
+        .and_then(cbor_as_i128)
+        .unwrap_or(0);
 
     match (kty, alg) {
         (2, -7) => {
@@ -270,7 +290,9 @@ pub fn verify_cose_signature(
                 .map_err(|_| ServiceError::Unauthorized("Invalid P-256 verifying key.".into()))?;
             let sig = P256Signature::from_der(signature_bytes)
                 .or_else(|_| P256Signature::from_slice(signature_bytes))
-                .map_err(|_| ServiceError::Unauthorized("Invalid ES256 signature encoding.".into()))?;
+                .map_err(|_| {
+                    ServiceError::Unauthorized("Invalid ES256 signature encoding.".into())
+                })?;
             vk.verify(signed_data, &sig).map_err(|_| {
                 ServiceError::Unauthorized("WebAuthn ES256 signature verification failed.".into())
             })
@@ -285,8 +307,9 @@ pub fn verify_cose_signature(
             let pk = RsaPublicKey::new(BigUint::from_bytes_be(n), BigUint::from_bytes_be(e))
                 .map_err(|_| ServiceError::Unauthorized("Invalid RSA verifying key.".into()))?;
             let vk = RsaVerifyingKey::<RsaSha256>::new(pk);
-            let sig = RsaSignature::try_from(signature_bytes)
-                .map_err(|_| ServiceError::Unauthorized("Invalid RS256 signature encoding.".into()))?;
+            let sig = RsaSignature::try_from(signature_bytes).map_err(|_| {
+                ServiceError::Unauthorized("Invalid RS256 signature encoding.".into())
+            })?;
             vk.verify(signed_data, &sig).map_err(|_| {
                 ServiceError::Unauthorized("WebAuthn RS256 signature verification failed.".into())
             })
@@ -317,7 +340,10 @@ fn verify_client_data(
     }
     let ch_ok = if cd.challenge == expected_challenge_hex {
         true
-    } else if let (Ok(got), Ok(exp)) = (decode_b64_flex(&cd.challenge), hex::decode(expected_challenge_hex)) {
+    } else if let (Ok(got), Ok(exp)) = (
+        decode_b64_flex(&cd.challenge),
+        hex::decode(expected_challenge_hex),
+    ) {
         got.ct_eq(exp.as_slice()).unwrap_u8() == 1
     } else {
         false
@@ -427,7 +453,9 @@ fn extract_auth_data_from_attestation(attestation_bytes: &[u8]) -> ServiceResult
     let val: CborValue = ciborium::from_reader(attestation_bytes)
         .map_err(|_| ServiceError::BadRequest("Invalid CBOR attestationObject.".into()))?;
     let CborValue::Map(entries) = val else {
-        return Err(ServiceError::BadRequest("attestationObject must be a CBOR map.".into()));
+        return Err(ServiceError::BadRequest(
+            "attestationObject must be a CBOR map.".into(),
+        ));
     };
     for (k, v) in entries {
         if let CborValue::Text(key) = k
@@ -509,11 +537,19 @@ pub async fn register_credential_verified(
     let cid_bytes = parsed.attested_credential_id.ok_or_else(|| {
         ServiceError::BadRequest("authData missing attested credential ID.".into())
     })?;
-    let cose_bytes = parsed.attested_cose_key_bytes.ok_or_else(|| {
-        ServiceError::BadRequest("authData missing COSE public key.".into())
-    })?;
+    let cose_bytes = parsed
+        .attested_cose_key_bytes
+        .ok_or_else(|| ServiceError::BadRequest("authData missing COSE public key.".into()))?;
     let _alg = validate_cose_public_key(cose_bytes)?;
-    persist_credential(ctx, &actor.id, &B64_URL.encode(&cid_bytes), cose_bytes, rp_id, i64::from(parsed.sign_count)).await
+    persist_credential(
+        ctx,
+        &actor.id,
+        &B64_URL.encode(&cid_bytes),
+        cose_bytes,
+        rp_id,
+        i64::from(parsed.sign_count),
+    )
+    .await
 }
 
 /// Consumes a registration challenge, validates the COSE ES256/RS256 key, and persists it.

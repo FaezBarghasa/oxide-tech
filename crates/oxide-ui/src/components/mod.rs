@@ -1,5 +1,5 @@
-pub mod chrome;
 pub mod charts;
+pub mod chrome;
 pub mod drawer;
 pub mod hologram_viewer;
 pub mod live_tickers;

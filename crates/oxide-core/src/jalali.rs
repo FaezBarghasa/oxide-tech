@@ -213,30 +213,70 @@ mod tests {
     fn test_known_nowruz_1400_to_1405() {
         // Nowruz 1400 = 2021-03-21
         assert_eq!(
-            gregorian_to_jalali(GregorianDate { year: 2021, month: 3, day: 21 }),
-            JalaliDate { year: 1400, month: 1, day: 1 }
+            gregorian_to_jalali(GregorianDate {
+                year: 2021,
+                month: 3,
+                day: 21
+            }),
+            JalaliDate {
+                year: 1400,
+                month: 1,
+                day: 1
+            }
         );
         // Nowruz 1403 (leap year) = 2024-03-20
         assert!(is_jalali_leap_year(1403));
         assert_eq!(jalali_month_days(1403, 12), 30);
         assert_eq!(
-            gregorian_to_jalali(GregorianDate { year: 2024, month: 3, day: 20 }),
-            JalaliDate { year: 1403, month: 1, day: 1 }
+            gregorian_to_jalali(GregorianDate {
+                year: 2024,
+                month: 3,
+                day: 20
+            }),
+            JalaliDate {
+                year: 1403,
+                month: 1,
+                day: 1
+            }
         );
         // Esfand 30, 1403 = 2025-03-20
         assert_eq!(
-            jalali_to_gregorian(JalaliDate { year: 1403, month: 12, day: 30 }),
-            GregorianDate { year: 2025, month: 3, day: 20 }
+            jalali_to_gregorian(JalaliDate {
+                year: 1403,
+                month: 12,
+                day: 30
+            }),
+            GregorianDate {
+                year: 2025,
+                month: 3,
+                day: 20
+            }
         );
         // Nowruz 1404 = 2025-03-21
         assert_eq!(
-            gregorian_to_jalali(GregorianDate { year: 2025, month: 3, day: 21 }),
-            JalaliDate { year: 1404, month: 1, day: 1 }
+            gregorian_to_jalali(GregorianDate {
+                year: 2025,
+                month: 3,
+                day: 21
+            }),
+            JalaliDate {
+                year: 1404,
+                month: 1,
+                day: 1
+            }
         );
         // Nowruz 1405 = 2026-03-21
         assert_eq!(
-            gregorian_to_jalali(GregorianDate { year: 2026, month: 3, day: 21 }),
-            JalaliDate { year: 1405, month: 1, day: 1 }
+            gregorian_to_jalali(GregorianDate {
+                year: 2026,
+                month: 3,
+                day: 21
+            }),
+            JalaliDate {
+                year: 1405,
+                month: 1,
+                day: 1
+            }
         );
     }
 
@@ -245,7 +285,11 @@ mod tests {
         for y in 1390..=1420 {
             for m in 1..=12 {
                 for d in [1u8, 15, jalali_month_days(y, m)] {
-                    let j = JalaliDate { year: y, month: m, day: d };
+                    let j = JalaliDate {
+                        year: y,
+                        month: m,
+                        day: d,
+                    };
                     let g = jalali_to_gregorian(j);
                     assert_eq!(gregorian_to_jalali(g), j);
                 }

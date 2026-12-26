@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use oxide_calculators::{
     compute_gross_component_qty, compute_net_shortage, compute_pack_aligned_order_qty,
     compute_runway_days, compute_station_load_pct, compute_weighted_daily_burn, get_runway_status,
@@ -106,18 +106,11 @@ pub async fn compute_mrp_plan(ctx: &OxideContext, input: MrpInput) -> ServiceRes
         let clamped_scrap = line.scrap_pct.clamp(1.0, 5.0);
         let gross_qty =
             compute_gross_component_qty(total_build_qty, line.bom_qty_per_unit, clamped_scrap);
-        let net_shortage = compute_net_shortage(
-            gross_qty,
-            on_hand,
-            line.incoming_po_qty,
-            line.reserved_qty,
-        );
+        let net_shortage =
+            compute_net_shortage(gross_qty, on_hand, line.incoming_po_qty, line.reserved_qty);
 
-        let weighted_daily_burn = compute_weighted_daily_burn(
-            line.daily_burn_30,
-            line.daily_burn_60,
-            line.daily_burn_90,
-        );
+        let weighted_daily_burn =
+            compute_weighted_daily_burn(line.daily_burn_30, line.daily_burn_60, line.daily_burn_90);
         let runway_days = compute_runway_days(
             on_hand.saturating_sub(line.reserved_qty) as f64,
             line.incoming_po_qty as f64,

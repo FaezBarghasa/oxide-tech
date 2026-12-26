@@ -1,12 +1,12 @@
 use oxide_db::{DbConfig, OxideDb, UserRecord};
+use oxide_services::OxideContext;
 use oxide_services::mes::{
-    decide_strike_proposal, record_quality_strike, record_triage, TriageInput,
+    TriageInput, decide_strike_proposal, record_quality_strike, record_triage,
 };
 use oxide_services::timetracker::{
-    list_user_sessions, start_session, stop_session, sync_offline_batch, OfflineStopEvent,
+    OfflineStopEvent, list_user_sessions, start_session, stop_session, sync_offline_batch,
 };
 use oxide_services::todos::{create_personal, inject_factory_alert, list_for_user, toggle_done};
-use oxide_services::OxideContext;
 use std::sync::Arc;
 
 async fn setup_ctx() -> Arc<OxideContext> {
@@ -51,7 +51,9 @@ async fn mes_triage_good_fixable_dead_and_negative_stock_lock() {
 
     ctx.db
         .inner
-        .query("CREATE stores_parts CONTENT { part_code: 'RES-1K', name_fa: 'مقاومت', stock_qty: 5 };")
+        .query(
+            "CREATE stores_parts CONTENT { part_code: 'RES-1K', name_fa: 'مقاومت', stock_qty: 5 };",
+        )
         .await
         .expect("seed part");
 
@@ -134,15 +136,9 @@ async fn mes_three_strike_warning_then_approval_gate() {
     let approver = actor("USR-FAEZ", "super_admin");
 
     for expected in 1..=3 {
-        let s = record_quality_strike(
-            &ctx,
-            &worker,
-            &worker.id,
-            "solder bridge",
-            None,
-        )
-        .await
-        .expect("strike 1..3");
+        let s = record_quality_strike(&ctx, &worker, &worker.id, "solder bridge", None)
+            .await
+            .expect("strike 1..3");
         assert_eq!(s.strike_number, expected);
         assert!(!s.penalty_pending);
         assert!(s.proposal_id.is_none());
@@ -167,13 +163,19 @@ async fn mes_three_strike_warning_then_approval_gate() {
 
     // Conflict-of-interest lock: worker (Karen/Marjan) cannot self-approve a 4th-strike penalty
     let self_err = decide_strike_proposal(&ctx, &worker, &pid, true).await;
-    assert!(matches!(self_err, Err(oxide_services::ServiceError::Forbidden(_))));
+    assert!(matches!(
+        self_err,
+        Err(oxide_services::ServiceError::Forbidden(_))
+    ));
 
     // Even if a manager record shares the same worker_id, self-approval is blocked
     let mut self_mgr = worker.clone();
     self_mgr.role = "operations".into();
     let self_mgr_err = decide_strike_proposal(&ctx, &self_mgr, &pid, true).await;
-    assert!(matches!(self_mgr_err, Err(oxide_services::ServiceError::Forbidden(_))));
+    assert!(matches!(
+        self_mgr_err,
+        Err(oxide_services::ServiceError::Forbidden(_))
+    ));
 
     // Approve by Faez/super_admin
     let decided = decide_strike_proposal(&ctx, &approver, &pid, true)
@@ -182,16 +184,10 @@ async fn mes_three_strike_warning_then_approval_gate() {
     assert_eq!(decided.status, "APPROVED");
 
     // Immediate off-BOM piecework accrual with dormant lot QR flag default false
-    let acc = oxide_services::mes::accrue_piecework(
-        &ctx,
-        &approver,
-        &worker.id,
-        "WO-50",
-        50,
-        12_000,
-    )
-    .await
-    .expect("accrue piecework");
+    let acc =
+        oxide_services::mes::accrue_piecework(&ctx, &approver, &worker.id, "WO-50", 50, 12_000)
+            .await
+            .expect("accrue piecework");
     assert_eq!(acc.total_irr, 600_000);
     assert!(!acc.lot_qr_enabled);
 }
@@ -237,7 +233,9 @@ async fn timetracker_offline_idempotency_and_todos() {
     .await
     .expect("sync");
     assert_eq!(synced, 1);
-    let all = list_user_sessions(&ctx, &worker.id, 50).await.expect("list");
+    let all = list_user_sessions(&ctx, &worker.id, 50)
+        .await
+        .expect("list");
     assert_eq!(all.len(), 2);
 
     // Smart To-Do Hub
@@ -247,7 +245,12 @@ async fn timetracker_offline_idempotency_and_todos() {
     let _alert = inject_factory_alert(&ctx, &worker.id, "Low stock RES-1K", true)
         .await
         .expect("alert");
-    let toggled = toggle_done(&ctx, &worker, &t.id, true).await.expect("toggle");
+    let toggled = toggle_done(&ctx, &worker, &t.id, true)
+        .await
+        .expect("toggle");
     assert!(toggled.done);
-    assert_eq!(list_for_user(&ctx, &worker.id).await.expect("todos").len(), 2);
+    assert_eq!(
+        list_for_user(&ctx, &worker.id).await.expect("todos").len(),
+        2
+    );
 }

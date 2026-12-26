@@ -1,10 +1,10 @@
 pub mod accounting;
 pub mod admin;
 pub mod crm_vip;
-pub mod pricing;
 pub mod executive;
 pub mod home;
 pub mod login;
 pub mod ops;
+pub mod pricing;
 pub mod vip_portal;
 pub mod workbench;

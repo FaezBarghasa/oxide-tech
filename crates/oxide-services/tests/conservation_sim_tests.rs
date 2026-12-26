@@ -10,14 +10,12 @@
 //!   - Non-negative VIP store credit (`store_credit_irr >= 0`)
 //!   - Non-negative worker advance debt (`worker_debt_irr >= 0`)
 
-use oxide_calculators::{
-    calculate_cash_advance_rollover, evaluate_asymmetric_purchase,
-};
+use chrono::NaiveDate;
+use oxide_calculators::{calculate_cash_advance_rollover, evaluate_asymmetric_purchase};
 use oxide_core::invariants::{ApprovedStrike, BalancedJournal, LedgerLine, NonNegativeQty};
 use oxide_core::money::Rial;
 use oxide_core::rbac::Role;
 use oxide_services::sla_worker::is_iranian_holiday;
-use chrono::NaiveDate;
 
 struct Rng(u64);
 
@@ -80,8 +78,14 @@ impl ErpSimState {
             "step {step}: trial balance drift debit={} credit={}",
             self.total_debit, self.total_credit
         );
-        assert!(self.store_credit_irr >= 0, "step {step}: negative store credit");
-        assert!(self.worker_debt_irr >= 0, "step {step}: negative worker debt");
+        assert!(
+            self.store_credit_irr >= 0,
+            "step {step}: negative store credit"
+        );
+        assert!(
+            self.worker_debt_irr >= 0,
+            "step {step}: negative worker debt"
+        );
         // Verify NonNegativeQty invariant implicitly holds (u64 cannot go negative)
         let _ = (
             self.stores_stock.as_u64(),
@@ -139,7 +143,9 @@ fn domain_model_invariants_10000_steps() {
             // 3: Consume VIP Store Credit on new order
             3 => {
                 if st.store_credit_irr >= 1_000_000 {
-                    let use_amt = (rng.range(st.store_credit_irr as u64) as i64).max(1_000_000).min(st.store_credit_irr);
+                    let use_amt = (rng.range(st.store_credit_irr as u64) as i64)
+                        .max(1_000_000)
+                        .min(st.store_credit_irr);
                     st.post_balanced("2150-VipStoreCredit", "4000-Sales", use_amt);
                     st.store_credit_irr -= use_amt;
                 }
@@ -154,7 +160,11 @@ fn domain_model_invariants_10000_steps() {
                         1 => st.wip_stock = st.wip_stock.checked_add(qty).expect("add wip"),
                         _ => {
                             st.scrap_stock = st.scrap_stock.checked_add(qty).expect("add scrap");
-                            st.post_balanced("5200-ScrapLoss", "1300-Stores", (qty as i64) * 200_000);
+                            st.post_balanced(
+                                "5200-ScrapLoss",
+                                "1300-Stores",
+                                (qty as i64) * 200_000,
+                            );
                         }
                     }
                 }
@@ -210,12 +220,8 @@ fn domain_model_invariants_10000_steps() {
                 let earned = (rng.range(15) as i64 + 1) * 1_000_000;
                 let penalties = (rng.range(3) as i64) * 100_000;
                 let advance = (rng.range(12) as i64) * 1_000_000;
-                let res = calculate_cash_advance_rollover(
-                    earned,
-                    penalties,
-                    st.worker_debt_irr,
-                    advance,
-                );
+                let res =
+                    calculate_cash_advance_rollover(earned, penalties, st.worker_debt_irr, advance);
                 st.worker_debt_irr = res.next_debt_rollover_irr.max(0);
                 if res.net_payable_irr > 0 {
                     st.post_balanced("2200-AccruedWages", "1010-Bank", res.net_payable_irr);
@@ -227,7 +233,11 @@ fn domain_model_invariants_10000_steps() {
                 let buy = 600_000 + (rng.range(900_000) as i64);
                 let eval = evaluate_asymmetric_purchase(qty, st.ref_price_irr, buy);
                 if eval.procurement_margin_irr > 0 {
-                    st.post_balanced("1400-InvReserve", "4300-ProcMargin", eval.procurement_margin_irr);
+                    st.post_balanced(
+                        "1400-InvReserve",
+                        "4300-ProcMargin",
+                        eval.procurement_margin_irr,
+                    );
                 } else if eval.should_cascade_up {
                     st.ref_price_irr = eval.new_reference_price_irr;
                 }
@@ -245,19 +255,18 @@ fn domain_model_invariants_10000_steps() {
 #[tokio::test]
 async fn surrealdb_stateful_conservation_60_steps() {
     use oxide_db::{DbConfig, OxideDb, UserRecord};
-    use oxide_services::accounting::{
-        get_trial_balance, post_journal_entry, register_sayadi_check, run_worker_payroll,
-        transition_sayadi_check, JournalEntryInput, JournalLineInput, PayrollInput,
-        RegisterSayadiInput,
-    };
-    use oxide_services::mes::{record_triage, TriageInput};
-    use oxide_services::pricing::{
-        evaluate_purchase_against_reference, set_part_reference_price, PurchaseEvaluationInput,
-    };
-    use oxide_services::rma::{create_paid_rma_repair, RmaPartUsage, RmaRepairInput};
-    use oxide_services::sales::{mark_awaiting_balance, place_vip_order, PlaceOrderInput};
-    use oxide_services::sla_worker::run_sla_sweep;
     use oxide_services::OxideContext;
+    use oxide_services::accounting::{
+        JournalEntryInput, JournalLineInput, PayrollInput, RegisterSayadiInput, get_trial_balance,
+        post_journal_entry, register_sayadi_check, run_worker_payroll, transition_sayadi_check,
+    };
+    use oxide_services::mes::{TriageInput, record_triage};
+    use oxide_services::pricing::{
+        PurchaseEvaluationInput, evaluate_purchase_against_reference, set_part_reference_price,
+    };
+    use oxide_services::rma::{RmaPartUsage, RmaRepairInput, create_paid_rma_repair};
+    use oxide_services::sales::{PlaceOrderInput, mark_awaiting_balance, place_vip_order};
+    use oxide_services::sla_worker::run_sla_sweep;
 
     let cfg = DbConfig {
         url: "mem://".to_string(),
@@ -356,7 +365,11 @@ async fn surrealdb_stateful_conservation_60_steps() {
             }
             2 => {
                 if let Some(cid) = check_ids.pop() {
-                    let next = if rng.range(2) == 0 { "CLEARED" } else { "BOUNCED" };
+                    let next = if rng.range(2) == 0 {
+                        "CLEARED"
+                    } else {
+                        "BOUNCED"
+                    };
                     transition_sayadi_check(&ctx, &actor, &cid, next, "1405-04")
                         .await
                         .expect("transition sayadi");
@@ -474,7 +487,9 @@ async fn surrealdb_stateful_conservation_60_steps() {
         let mut s_res = ctx
             .db
             .inner
-            .query("SELECT VALUE stock_qty FROM stores_parts WHERE part_code = 'SIM-PART-1' LIMIT 1;")
+            .query(
+                "SELECT VALUE stock_qty FROM stores_parts WHERE part_code = 'SIM-PART-1' LIMIT 1;",
+            )
             .await
             .expect("stock query");
         let stocks: Vec<i64> = s_res.take(0).expect("stock take");

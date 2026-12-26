@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ pub struct TodoItem {
     pub id: String,
     pub owner_id: String,
     pub title: String,
-    pub source: String, // "personal" | "factory_alert"
+    pub source: String,   // "personal" | "factory_alert"
     pub priority: String, // "normal" | "urgent"
     pub done: bool,
     pub created_at: String,
@@ -90,7 +90,9 @@ async fn insert_todo(
 ) -> ServiceResult<TodoItem> {
     let clean = title.trim();
     if clean.is_empty() {
-        return Err(ServiceError::BadRequest("Todo title cannot be empty.".into()));
+        return Err(ServiceError::BadRequest(
+            "Todo title cannot be empty.".into(),
+        ));
     }
     let pri = match priority {
         "urgent" | "normal" => priority,

@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::auth::require_permission;
 use crate::error::{ServiceError, ServiceResult};
-use crate::OxideContext;
 use chrono::NaiveDate;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,10 @@ pub async fn record_calibration(
     let _ = NaiveDate::parse_from_str(next_due_on.trim(), "%Y-%m-%d")
         .map_err(|_| ServiceError::BadRequest("next_due_on must be YYYY-MM-DD.".into()))?;
 
-    let cal_id = format!("CAL-{}", Uuid::new_v4().simple().to_string()[..8].to_uppercase());
+    let cal_id = format!(
+        "CAL-{}",
+        Uuid::new_v4().simple().to_string()[..8].to_uppercase()
+    );
     ctx.db
         .inner
         .query(
@@ -86,5 +89,6 @@ pub async fn list_overdue_calibrations(
         .await
         .and_then(|r| r.check())
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))
+    res.take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))
 }

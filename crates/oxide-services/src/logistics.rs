@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::auth::require_permission;
 use crate::error::{ServiceError, ServiceResult};
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,10 @@ pub async fn dispatch_shipment(
             "shipping_cost_irr cannot be negative.".into(),
         ));
     }
-    let shipment_id = format!("SHP-{}", Uuid::new_v4().simple().to_string()[..8].to_uppercase());
+    let shipment_id = format!(
+        "SHP-{}",
+        Uuid::new_v4().simple().to_string()[..8].to_uppercase()
+    );
     let now = Utc::now().to_rfc3339();
 
     ctx.db
@@ -108,5 +111,6 @@ pub async fn list_shipments_for_order(
         .await
         .and_then(|r| r.check())
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))
+    res.take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))
 }

@@ -1,9 +1,9 @@
+use crate::OxideContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::sales::list_vip_orders;
 use crate::settings::{get_setting, get_setting_i64};
-use crate::OxideContext;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc, Weekday};
-use oxide_core::jalali::{gregorian_to_jalali, GregorianDate};
+use oxide_core::jalali::{GregorianDate, gregorian_to_jalali};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -163,7 +163,8 @@ pub async fn run_sla_sweep_now(ctx: &OxideContext) -> ServiceResult<SlaSweepSumm
 /// Spawns the background SLA worker on a Tokio interval.
 pub fn spawn_sla_worker(ctx: Arc<OxideContext>, interval_secs: u64) {
     tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(interval_secs.max(60)));
+        let mut ticker =
+            tokio::time::interval(std::time::Duration::from_secs(interval_secs.max(60)));
         loop {
             ticker.tick().await;
             match run_sla_sweep(&ctx, Utc::now()).await {

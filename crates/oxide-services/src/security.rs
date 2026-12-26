@@ -1,7 +1,7 @@
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use dashmap::DashMap;
-use scrypt::{scrypt, Params};
+use scrypt::{Params, scrypt};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
@@ -43,7 +43,14 @@ pub fn verify_password(password: &str, stored_hash: Option<&str>) -> bool {
         return false;
     };
     let mut actual = vec![0u8; expected.len()];
-    if scrypt(password.as_bytes(), salt_hex.as_bytes(), &params, &mut actual).is_err() {
+    if scrypt(
+        password.as_bytes(),
+        salt_hex.as_bytes(),
+        &params,
+        &mut actual,
+    )
+    .is_err()
+    {
         return false;
     }
     expected.as_slice().ct_eq(actual.as_slice()).into()
@@ -56,8 +63,13 @@ pub fn hash_password_legacy_scrypt(password: &str) -> Result<String, String> {
     let salt_hex = hex::encode(salt_bytes);
     let params = Params::new(14, 8, 1).map_err(|e| e.to_string())?;
     let mut output = [0u8; 64];
-    scrypt(password.as_bytes(), salt_hex.as_bytes(), &params, &mut output)
-        .map_err(|e| e.to_string())?;
+    scrypt(
+        password.as_bytes(),
+        salt_hex.as_bytes(),
+        &params,
+        &mut output,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(format!("{}:{}", salt_hex, hex::encode(output)))
 }
 
@@ -105,7 +117,10 @@ mod tests {
     #[test]
     fn test_password_hash_and_verify() {
         let hash = hash_password("SecurePass123!").expect("hash");
-        assert!(hash.starts_with("$argon2id$"), "new hashes must use Argon2id");
+        assert!(
+            hash.starts_with("$argon2id$"),
+            "new hashes must use Argon2id"
+        );
         assert!(verify_password("SecurePass123!", Some(&hash)));
         assert!(!verify_password("WrongPass!", Some(&hash)));
         assert!(!verify_password("SecurePass123!", None));

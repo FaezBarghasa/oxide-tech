@@ -43,9 +43,9 @@ pub fn is_safe_backup_remote_target(target: &str) -> bool {
     if target.len() > 256 {
         return false;
     }
-    target.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '@' | '/' | '+' | '-')
-    })
+    target
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '@' | '/' | '+' | '-'))
 }
 
 pub fn is_valid_telegram_chat_id(chat_id: &str) -> bool {
@@ -89,8 +89,7 @@ pub fn normalize_digits_to_ascii(raw: &str) -> String {
 
 /// Validates an Iranian Sayadi check identifier (`چک صیادی`): exactly 16 digits.
 pub fn is_valid_sayadi_id(raw: &str) -> bool {
-    let cleaned = normalize_digits_to_ascii(raw.trim())
-        .replace(['-', ' '], "");
+    let cleaned = normalize_digits_to_ascii(raw.trim()).replace(['-', ' '], "");
     cleaned.len() == 16 && cleaned.chars().all(|c| c.is_ascii_digit())
 }
 

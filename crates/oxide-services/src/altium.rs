@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -95,10 +95,7 @@ fn count_designators(raw: &str) -> i64 {
 /// Handles UTF-8 BOM, comma or semicolon delimiters, and multi-designator expansion (`R1, R2, R3`).
 pub fn parse_altium_csv(csv_text: &str) -> ServiceResult<Vec<AltiumBomRow>> {
     let cleaned = csv_text.trim_start_matches('\u{feff}');
-    let mut lines = cleaned
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty());
+    let mut lines = cleaned.lines().map(str::trim).filter(|l| !l.is_empty());
     let header_line = lines
         .next()
         .ok_or_else(|| ServiceError::BadRequest("Altium CSV is empty.".into()))?;
@@ -112,7 +109,14 @@ pub fn parse_altium_csv(csv_text: &str) -> ServiceResult<Vec<AltiumBomRow>> {
     let designator_col = find_col(&headers, &["designator", "refdes", "reference"]);
     let part_col = find_col(
         &headers,
-        &["partcode", "partnumber", "mpn", "manufacturerpartnumber", "comment", "part"],
+        &[
+            "partcode",
+            "partnumber",
+            "mpn",
+            "manufacturerpartnumber",
+            "comment",
+            "part",
+        ],
     )
     .ok_or_else(|| {
         ServiceError::BadRequest(
@@ -135,7 +139,11 @@ pub fn parse_altium_csv(csv_text: &str) -> ServiceResult<Vec<AltiumBomRow>> {
             .and_then(|i| cols.get(i))
             .cloned()
             .unwrap_or_default();
-        let qty = match qty_col.and_then(|i| cols.get(i)).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let qty = match qty_col
+            .and_then(|i| cols.get(i))
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
             Some(raw) => raw.parse::<i64>().unwrap_or(1).max(1),
             None => count_designators(&designator),
         };
@@ -327,7 +335,10 @@ pub async fn update_bom_firmware_notes(
     let Some(row) = rows.into_iter().next() else {
         return Err(ServiceError::NotFound(format!("BOM '{bom_id}' not found.")));
     };
-    let is_ro = row.get("read_only").and_then(|v| v.as_bool()).unwrap_or(false)
+    let is_ro = row
+        .get("read_only")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
         || row.get("status").and_then(|v| v.as_str()) == Some("ARCHIVED");
     if is_ro {
         return Err(ServiceError::Forbidden(format!(

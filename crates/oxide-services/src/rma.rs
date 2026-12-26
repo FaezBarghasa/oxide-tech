@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_core::money::{Rial, RialSum};
 use oxide_db::UserRecord;
@@ -74,9 +74,8 @@ pub async fn create_paid_rma_repair(
         let line = (Rial(p.unit_price_irr).0 as i128).saturating_mul(p.qty as i128);
         parts_sum = RialSum(parts_sum.0.saturating_add(line));
     }
-    let labor_sum = RialSum(
-        (input.labor_hours as i128).saturating_mul(input.hourly_rate_irr as i128),
-    );
+    let labor_sum =
+        RialSum((input.labor_hours as i128).saturating_mul(input.hourly_rate_irr as i128));
     let total_sum = RialSum(parts_sum.0.saturating_add(labor_sum.0));
     if total_sum.0 <= 0 {
         return Err(ServiceError::BadRequest(
@@ -170,7 +169,10 @@ pub async fn create_paid_rma_repair(
         .bind(("parts_total", parts_total_irr))
         .bind(("labor_total", labor_total_irr))
         .bind(("total", total_irr))
-        .bind(("je_desc", format!("Paid RMA repair {rma_id} for {customer} ({device})")))
+        .bind((
+            "je_desc",
+            format!("Paid RMA repair {rma_id} for {customer} ({device})"),
+        ))
         .bind(("now", now.clone()))
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?

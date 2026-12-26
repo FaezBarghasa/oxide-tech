@@ -2,11 +2,7 @@ use dioxus::prelude::*;
 
 /// Accessible centered Insight Modal turning raw ERP metrics into actionable diagnosis.
 #[component]
-pub fn InsightModal(
-    title: String,
-    open: Signal<bool>,
-    children: Element,
-) -> Element {
+pub fn InsightModal(title: String, open: Signal<bool>, children: Element) -> Element {
     if !*open.read() {
         return rsx! {};
     }
@@ -61,8 +57,7 @@ pub fn LiveStopwatchTicker(
                     let promise = js_sys::Promise::new(&mut |resolve, _| {
                         if let Some(w) = web_sys::window() {
                             let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
-                                &resolve,
-                                1000,
+                                &resolve, 1000,
                             );
                         }
                     });
@@ -124,7 +119,11 @@ pub fn LiveStopwatchTicker(
 }
 
 /// Computes concise human-readable diagnostic insight from margin/profit metrics.
-pub fn analyze_margin_health(revenue_irr: i64, crc_margin_irr: i64, is_fa: bool) -> (&'static str, String) {
+pub fn analyze_margin_health(
+    revenue_irr: i64,
+    crc_margin_irr: i64,
+    is_fa: bool,
+) -> (&'static str, String) {
     if revenue_irr <= 0 {
         return (
             "var(--text-muted)",

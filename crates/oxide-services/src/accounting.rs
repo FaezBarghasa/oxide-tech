@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::todos::inject_factory_alert;
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_calculators::calculate_cash_advance_rollover;
 use oxide_core::money::{Rial, RialSum};
@@ -300,7 +300,11 @@ pub async fn post_journal_entry(
             .bind((format!("an_{i}"), line.account_name.trim().to_string()))
             .bind((
                 format!("party_{i}"),
-                line.party_name.clone().unwrap_or_default().trim().to_string(),
+                line.party_name
+                    .clone()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string(),
             ))
             .bind((format!("dr_{i}"), line.debit_irr))
             .bind((format!("cr_{i}"), line.credit_irr));
@@ -391,9 +395,7 @@ pub async fn register_sayadi_check(
     input: RegisterSayadiInput,
 ) -> ServiceResult<SayadiCheck> {
     if input.amount_irr <= 0 {
-        return Err(ServiceError::BadRequest(
-            "Check amount must be > 0.".into(),
-        ));
+        return Err(ServiceError::BadRequest("Check amount must be > 0.".into()));
     }
     let dir = input.direction.trim().to_ascii_uppercase();
     if dir != "RECEIVABLE" && dir != "PAYABLE" {
@@ -615,7 +617,9 @@ pub async fn run_worker_payroll(
             credit_irr: calc.net_payable_irr,
         });
     }
-    let advance_offset = input.earned_piecework_irr.saturating_sub(calc.net_payable_irr);
+    let advance_offset = input
+        .earned_piecework_irr
+        .saturating_sub(calc.net_payable_irr);
     if advance_offset > 0 {
         lines.push(JournalLineInput {
             account_code: "1350".into(),
@@ -701,10 +705,7 @@ pub async fn run_worker_payroll(
 }
 
 /// P&L comparing **Historical Profit** vs. **CRC Real Margin** (applying exact bps buffer).
-pub async fn get_pnl_summary(
-    ctx: &OxideContext,
-    crc_buffer_bps: i64,
-) -> ServiceResult<PnlSummary> {
+pub async fn get_pnl_summary(ctx: &OxideContext, crc_buffer_bps: i64) -> ServiceResult<PnlSummary> {
     let mut res = ctx
         .db
         .inner
@@ -715,9 +716,15 @@ pub async fn get_pnl_summary(
         )
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let rev_rows: Vec<i64> = res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let pm_rows: Vec<i64> = res.take(1).map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let exp_rows: Vec<i64> = res.take(2).map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rev_rows: Vec<i64> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let pm_rows: Vec<i64> = res
+        .take(1)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let exp_rows: Vec<i64> = res
+        .take(2)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     let revenue_irr: i64 = rev_rows.into_iter().sum();
     let procurement_margin_irr: i64 = pm_rows.into_iter().sum();

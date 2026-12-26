@@ -1,7 +1,7 @@
+use crate::OxideContext;
 use crate::auth::require_permission;
 use crate::error::{ServiceError, ServiceResult};
 use crate::security::hash_password;
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_core::validation::normalize_username;
 use oxide_db::UserRecord;
@@ -171,7 +171,8 @@ pub async fn list_users(ctx: &OxideContext, actor: &UserRecord) -> ServiceResult
         .query("SELECT type::string(id) AS id, username, full_name_fa, full_name_en, email, role, department_fa, department_en, employee_code, (IF phone IS NULL THEN NONE ELSE phone END) AS phone, phone_verified, (IF phone_verified_by IS NULL THEN NONE ELSE phone_verified_by END) AS phone_verified_by, (IF custom_permissions IS NULL THEN NONE ELSE custom_permissions END) AS custom_permissions, (IF password_hash IS NULL THEN NONE ELSE password_hash END) AS password_hash, status, created_at, (IF last_login_at IS NULL THEN NONE ELSE last_login_at END) AS last_login_at FROM users ORDER BY created_at DESC;")
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))
+    res.take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))
 }
 
 /// Suspends or reactivates a user account; suspending revokes all persisted sessions immediately.
@@ -188,7 +189,11 @@ pub async fn set_user_status(
         ));
     }
     let status = if active { "active" } else { "inactive" };
-    let bare = target_user_id.trim().strip_prefix("users:").unwrap_or(target_user_id.trim()).trim_matches('`');
+    let bare = target_user_id
+        .trim()
+        .strip_prefix("users:")
+        .unwrap_or(target_user_id.trim())
+        .trim_matches('`');
     let prefixed = format!("users:{bare}");
     ctx.db
         .inner
@@ -208,7 +213,11 @@ pub async fn set_user_status(
     ctx.record_audit(
         &actor.full_name_en,
         &actor.role,
-        if active { "فعال‌سازی حساب کاربری" } else { "تعلیق حساب کاربری و لغو نشست‌ها" },
+        if active {
+            "فعال‌سازی حساب کاربری"
+        } else {
+            "تعلیق حساب کاربری و لغو نشست‌ها"
+        },
         &format!("Set user status -> {status}"),
         target_user_id,
         if active { "info" } else { "warning" },
@@ -231,7 +240,9 @@ pub async fn update_user_assignment(
     let allowed_roles = ["operations", "worker", "vip_client", "accountant"];
     let norm_role = role.trim().to_ascii_lowercase();
     if !allowed_roles.contains(&norm_role.as_str()) {
-        return Err(ServiceError::BadRequest(format!("Unsupported role '{role}'.")));
+        return Err(ServiceError::BadRequest(format!(
+            "Unsupported role '{role}'."
+        )));
     }
     ctx.db
         .inner

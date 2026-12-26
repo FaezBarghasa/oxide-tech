@@ -1,13 +1,13 @@
 use crate::components::chrome::WorkspaceChrome;
 use crate::server_fns::{
-    generate_my_invoice_pdf_action, get_my_vip_portal_action, list_kits_action,
-    place_my_vip_orders_action, submit_public_oem_lead_action, upload_my_bank_slip_action,
-    PlaceVipOrderLineRequest,
+    PlaceVipOrderLineRequest, generate_my_invoice_pdf_action, get_my_vip_portal_action,
+    list_kits_action, place_my_vip_orders_action, submit_public_oem_lead_action,
+    upload_my_bank_slip_action,
 };
 use crate::theme::IMG_VIP_BANNER;
 use crate::{AppState, Route};
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
+use oxide_core::money::{CurrencyDisplay, format_money};
 
 #[derive(Clone, PartialEq)]
 struct CartLine {
@@ -43,10 +43,9 @@ pub fn VipPortal() -> Element {
     let kits = use_server_future(list_kits_action)?;
     let cur = *currency.read();
     let tab = active_tab.read().clone();
-    let cart_total_irr: i64 = cart
-        .read()
-        .iter()
-        .fold(0_i64, |acc, l| acc.saturating_add(l.unit_price_irr.saturating_mul(l.qty)));
+    let cart_total_irr: i64 = cart.read().iter().fold(0_i64, |acc, l| {
+        acc.saturating_add(l.unit_price_irr.saturating_mul(l.qty))
+    });
 
     rsx! {
         WorkspaceChrome { active: Route::VipPortal {},

@@ -1,5 +1,5 @@
-use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
+use crate::error::{ServiceError, ServiceResult};
 use chrono::Utc;
 use oxide_core::invariants::NonNegativeQty;
 use oxide_core::money::Rial;
@@ -213,13 +213,18 @@ pub async fn upload_bank_slip(
         .take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     if rows.is_empty() {
-        return Err(ServiceError::NotFound(format!("Order '{order_id}' not found.")));
+        return Err(ServiceError::NotFound(format!(
+            "Order '{order_id}' not found."
+        )));
     }
     ctx.record_audit(
         &actor.full_name_en,
         &actor.role,
         "بارگذاری فیش بانکی (توقف SLA)",
-        &format!("Bank slip {} uploaded for {}; SLA clock paused", slip_ref, order_id),
+        &format!(
+            "Bank slip {} uploaded for {}; SLA clock paused",
+            slip_ref, order_id
+        ),
         order_id,
         "info",
     )
@@ -251,7 +256,9 @@ pub async fn mark_awaiting_balance(
         .take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     if rows.is_empty() {
-        return Err(ServiceError::NotFound(format!("Order '{order_id}' not found.")));
+        return Err(ServiceError::NotFound(format!(
+            "Order '{order_id}' not found."
+        )));
     }
     Ok(())
 }
@@ -315,7 +322,9 @@ pub async fn upload_bank_slip_for_client(
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
     let Some(row) = rows.first() else {
-        return Err(ServiceError::NotFound(format!("Order '{order_id}' not found.")));
+        return Err(ServiceError::NotFound(format!(
+            "Order '{order_id}' not found."
+        )));
     };
     let owner = row
         .get("client_name")

@@ -1,14 +1,14 @@
 pub mod migrations;
-pub mod seed;
 pub mod models;
+pub mod seed;
 
 pub use models::*;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use surrealdb::Surreal;
 use surrealdb::engine::any::{self, Any};
 use surrealdb::opt::auth::Root;
-use surrealdb::Surreal;
 use tracing::info;
 
 #[derive(Debug, Clone)]

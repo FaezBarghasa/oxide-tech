@@ -1,18 +1,17 @@
 use chrono::{DateTime, NaiveDate, Utc};
-use oxide_core::rbac::{can_access_route, AppRoute};
+use oxide_core::rbac::{AppRoute, can_access_route};
 use oxide_db::{DbConfig, OxideDb, UserRecord};
-use oxide_services::cms::{list_cms_entries, upsert_cms_entry, UpsertCmsInput};
+use oxide_services::OxideContext;
+use oxide_services::cms::{UpsertCmsInput, list_cms_entries, upsert_cms_entry};
 use oxide_services::crm::{
-    compute_oem_health_score, compute_volume_tier_price_irr, create_engineering_sample,
-    graduate_lead_to_vip, list_engineering_samples, list_oem_leads, submit_public_oem_lead,
-    OEM_PROFILES, PublicLeadInput,
+    OEM_PROFILES, PublicLeadInput, compute_oem_health_score, compute_volume_tier_price_irr,
+    create_engineering_sample, graduate_lead_to_vip, list_engineering_samples, list_oem_leads,
+    submit_public_oem_lead,
 };
 use oxide_services::sales::{
-    get_vip_store_credit, mark_awaiting_balance, place_vip_order, upload_bank_slip,
-    PlaceOrderInput,
+    PlaceOrderInput, get_vip_store_credit, mark_awaiting_balance, place_vip_order, upload_bank_slip,
 };
 use oxide_services::sla_worker::{count_iranian_business_days, is_iranian_holiday, run_sla_sweep};
-use oxide_services::OxideContext;
 use std::sync::Arc;
 
 async fn setup_ctx() -> Arc<OxideContext> {
@@ -128,7 +127,10 @@ async fn sla_5d_prepayment_slip_pause_nowruz_and_10d_store_credit() {
     assert!(summary.step2_cancelled_to_credit.contains(&ord_c.order_id));
 
     // Verify 50% deposit moved to VIP Store Credit and auto-applies on next order!
-    assert_eq!(get_vip_store_credit(&ctx, "Monzavi").await.expect("cred"), 10_000_000);
+    assert_eq!(
+        get_vip_store_credit(&ctx, "Monzavi").await.expect("cred"),
+        10_000_000
+    );
     let ord_next = place_vip_order(
         &ctx,
         &actor,
@@ -144,7 +146,10 @@ async fn sla_5d_prepayment_slip_pause_nowruz_and_10d_store_credit() {
     .await
     .expect("next order");
     assert_eq!(ord_next.store_credit_applied_irr, 10_000_000);
-    assert_eq!(get_vip_store_credit(&ctx, "Monzavi").await.expect("cred2"), 0);
+    assert_eq!(
+        get_vip_store_credit(&ctx, "Monzavi").await.expect("cred2"),
+        0
+    );
 }
 
 #[tokio::test]
@@ -172,10 +177,20 @@ async fn crm_lead_graduation_samples_health_score_cms_and_rbac() {
         .expect("graduate");
     assert_eq!(grad.role, "vip_client");
 
-    create_engineering_sample(&ctx, &actor, "Kerman Precision", "OX-LAM-PRO", 2, "Field test")
-        .await
-        .expect("sample");
-    assert_eq!(list_engineering_samples(&ctx).await.expect("samples").len(), 1);
+    create_engineering_sample(
+        &ctx,
+        &actor,
+        "Kerman Precision",
+        "OX-LAM-PRO",
+        2,
+        "Field test",
+    )
+    .await
+    .expect("sample");
+    assert_eq!(
+        list_engineering_samples(&ctx).await.expect("samples").len(),
+        1
+    );
 
     assert_eq!(compute_oem_health_score(4, 100, true), 100);
     assert_eq!(compute_volume_tier_price_irr(1_000_000, 50), 850_000);

@@ -4,13 +4,17 @@ use std::ops::{Add, Neg, Sub};
 
 /// Exact integer Iranian Rial (IRR) accounting unit.
 /// Eliminates IEEE-754 floating-point drift across BOM costing, payroll, and double-entry GL.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct Rial(pub i64);
 
 /// 128-bit accumulator for multi-line General Ledger trial balances and fiscal-year rollups.
 /// Guarantees zero overflow even across multi-trillion Rial ledgers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct RialSum(pub i128);
 
@@ -49,7 +53,9 @@ impl fmt::Display for MoneyError {
                 "Double-entry imbalance: debit={} IRR, credit={} IRR (diff={})",
                 total_debit.0, total_credit.0, diff
             ),
-            MoneyError::EmptyJournalEntry => write!(f, "Journal entry must contain at least one line"),
+            MoneyError::EmptyJournalEntry => {
+                write!(f, "Journal entry must contain at least one line")
+            }
         }
     }
 }
@@ -80,15 +86,24 @@ impl Rial {
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-        self.0.checked_add(rhs.0).map(Self).ok_or(MoneyError::Overflow)
+        self.0
+            .checked_add(rhs.0)
+            .map(Self)
+            .ok_or(MoneyError::Overflow)
     }
 
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
-        self.0.checked_sub(rhs.0).map(Self).ok_or(MoneyError::Overflow)
+        self.0
+            .checked_sub(rhs.0)
+            .map(Self)
+            .ok_or(MoneyError::Overflow)
     }
 
     pub fn checked_mul(self, qty: i64) -> Result<Self, MoneyError> {
-        self.0.checked_mul(qty).map(Self).ok_or(MoneyError::Overflow)
+        self.0
+            .checked_mul(qty)
+            .map(Self)
+            .ok_or(MoneyError::Overflow)
     }
 
     pub const fn saturating_add(self, rhs: Self) -> Self {
@@ -118,7 +133,9 @@ impl Rial {
         } else {
             (num - 5_000) / 10_000
         };
-        i64::try_from(rounded).map(Self).map_err(|_| MoneyError::Overflow)
+        i64::try_from(rounded)
+            .map(Self)
+            .map_err(|_| MoneyError::Overflow)
     }
 
     pub fn format(self, display: CurrencyDisplay) -> String {
@@ -141,7 +158,9 @@ impl RialSum {
     }
 
     pub fn try_into_rial(self) -> Result<Rial, MoneyError> {
-        i64::try_from(self.0).map(Rial).map_err(|_| MoneyError::Overflow)
+        i64::try_from(self.0)
+            .map(Rial)
+            .map_err(|_| MoneyError::Overflow)
     }
 }
 
@@ -268,7 +287,10 @@ mod tests {
         assert_eq!(irr_to_toman(-15), -2);
         assert_eq!(format_irr(12_345_678), "12,345,678");
         assert_eq!(format_money(1_500_000, CurrencyDisplay::Toman), "150,000 T");
-        assert_eq!(format_money(1_500_000, CurrencyDisplay::Irr), "1,500,000 IRR");
+        assert_eq!(
+            format_money(1_500_000, CurrencyDisplay::Irr),
+            "1,500,000 IRR"
+        );
     }
 
     #[test]

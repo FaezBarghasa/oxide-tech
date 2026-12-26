@@ -23,13 +23,16 @@ pub fn enqueue_stopwatch_event(ev: &QueuedStopwatchEvent) -> Result<(), String> 
             .and_then(|w| w.local_storage().ok().flatten())
             .ok_or_else(|| "Browser localStorage is unavailable.".to_string())?;
         let mut items = load_stopwatch_queue();
-        if !items.iter().any(|x| x.client_event_id == ev.client_event_id) {
+        if !items
+            .iter()
+            .any(|x| x.client_event_id == ev.client_event_id)
+        {
             items.push(ev.clone());
             let json = serde_json::to_string(&items)
                 .map_err(|e| format!("Failed to serialize offline queue: {e}"))?;
-            storage
-                .set_item(QUEUE_KEY, &json)
-                .map_err(|e| format!("Failed to persist offline stopwatch event (quota?): {e:?}"))?;
+            storage.set_item(QUEUE_KEY, &json).map_err(|e| {
+                format!("Failed to persist offline stopwatch event (quota?): {e:?}")
+            })?;
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -179,14 +182,22 @@ pub async fn webauthn_create_credential(
     let challenge_bytes = hex_to_bytes(challenge_hex)?;
 
     let pk = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&pk, &"challenge".into(), &bytes_to_uint8_array(&challenge_bytes));
+    let _ = js_sys::Reflect::set(
+        &pk,
+        &"challenge".into(),
+        &bytes_to_uint8_array(&challenge_bytes),
+    );
     let rp = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&rp, &"id".into(), &rp_id.into());
     let _ = js_sys::Reflect::set(&rp, &"name".into(), &"Oxide-OS".into());
     let _ = js_sys::Reflect::set(&pk, &"rp".into(), &rp);
 
     let user = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&user, &"id".into(), &bytes_to_uint8_array(user_id.as_bytes()));
+    let _ = js_sys::Reflect::set(
+        &user,
+        &"id".into(),
+        &bytes_to_uint8_array(user_id.as_bytes()),
+    );
     let _ = js_sys::Reflect::set(&user, &"name".into(), &username.into());
     let _ = js_sys::Reflect::set(&user, &"displayName".into(), &username.into());
     let _ = js_sys::Reflect::set(&pk, &"user".into(), &user);
@@ -251,7 +262,11 @@ pub async fn webauthn_get_credential(
     let challenge_bytes = hex_to_bytes(challenge_hex)?;
 
     let pk = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&pk, &"challenge".into(), &bytes_to_uint8_array(&challenge_bytes));
+    let _ = js_sys::Reflect::set(
+        &pk,
+        &"challenge".into(),
+        &bytes_to_uint8_array(&challenge_bytes),
+    );
     let _ = js_sys::Reflect::set(&pk, &"rpId".into(), &rp_id.into());
     let _ = js_sys::Reflect::set(&pk, &"userVerification".into(), &"required".into());
     let _ = js_sys::Reflect::set(&pk, &"timeout".into(), &60000u32.into());

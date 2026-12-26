@@ -1,6 +1,6 @@
+use crate::OxideContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::settings::get_setting_i64;
-use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
@@ -59,7 +59,9 @@ pub async fn record_triage(
     input: TriageInput,
 ) -> ServiceResult<TriageResult> {
     if input.qty <= 0 {
-        return Err(ServiceError::BadRequest("Triage quantity must be > 0.".into()));
+        return Err(ServiceError::BadRequest(
+            "Triage quantity must be > 0.".into(),
+        ));
     }
     let outcome = input.outcome.trim().to_ascii_lowercase();
     let now = Utc::now().to_rfc3339();
@@ -279,9 +281,7 @@ pub async fn record_quality_strike(
         &actor.full_name_en,
         &actor.role,
         "ثبت خطای کیفی",
-        &format!(
-            "Strike #{strike_number} for {worker} (penalty_pending={penalty_pending})"
-        ),
+        &format!("Strike #{strike_number} for {worker} (penalty_pending={penalty_pending})"),
         worker,
         if penalty_pending { "warning" } else { "info" },
     )
@@ -306,7 +306,10 @@ pub async fn decide_strike_proposal(
     proposal_id: &str,
     approve: bool,
 ) -> ServiceResult<StrikeProposal> {
-    if !matches!(actor.role.as_str(), "super_admin" | "ops_manager" | "operations") {
+    if !matches!(
+        actor.role.as_str(),
+        "super_admin" | "ops_manager" | "operations"
+    ) {
         return Err(ServiceError::Forbidden(
             "Only super_admin, ops_manager, or operations can approve quality penalties.".into(),
         ));
@@ -355,7 +358,9 @@ pub async fn decide_strike_proposal(
         .take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let prop = rows.into_iter().next().ok_or_else(|| {
-        ServiceError::NotFound(format!("Pending strike proposal '{proposal_id}' not found."))
+        ServiceError::NotFound(format!(
+            "Pending strike proposal '{proposal_id}' not found."
+        ))
     })?;
     ctx.record_audit(
         &actor.full_name_en,

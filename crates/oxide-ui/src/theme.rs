@@ -3,7 +3,8 @@ use dioxus::prelude::*;
 pub static FONT_VAZIR_ARABIC: Asset = asset!("/assets/fonts/vazirmatn-arabic-wght-normal.woff2");
 pub static FONT_VAZIR_LATIN: Asset = asset!("/assets/fonts/vazirmatn-latin-wght-normal.woff2");
 pub static FONT_OUTFIT_LATIN: Asset = asset!("/assets/fonts/outfit-latin-wght-normal.woff2");
-pub static FONT_JBMONO_LATIN: Asset = asset!("/assets/fonts/jetbrains-mono-latin-wght-normal.woff2");
+pub static FONT_JBMONO_LATIN: Asset =
+    asset!("/assets/fonts/jetbrains-mono-latin-wght-normal.woff2");
 
 pub static IMG_LOGO: Asset = asset!("/assets/images/abstract_logo_symbol.svg");
 pub static IMG_AUTH_HERO: Asset = asset!("/assets/images/auth_hardware_hero_1797423050428.webp");
