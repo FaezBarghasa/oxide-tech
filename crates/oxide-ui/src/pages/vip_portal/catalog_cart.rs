@@ -1,7 +1,7 @@
 use super::CartLine;
 use crate::Route;
 use crate::server_fns::{
-    KitView, PlaceVipOrderLineRequest, place_my_vip_orders_action, submit_public_oem_lead_action,
+    KitSummary, PlaceVipOrderLineRequest, place_my_vip_orders_action, submit_public_oem_lead_action,
 };
 use dioxus::prelude::*;
 use oxide_core::money::{CurrencyDisplay, format_money};
@@ -11,7 +11,7 @@ pub(super) fn VipCatalogTab(
     is_fa: bool,
     is_auth: bool,
     cur: CurrencyDisplay,
-    kits: Resource<Result<Vec<KitView>, ServerFnError>>,
+    kits: Resource<Result<Vec<KitSummary>, ServerFnError>>,
     mut cart: Signal<Vec<CartLine>>,
     mut feedback: Signal<Option<(bool, String)>>,
 ) -> Element {

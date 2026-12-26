@@ -1,4 +1,5 @@
 use dioxus::prelude::*;
+#[cfg(feature = "server")]
 use oxide_core::rbac::AppRoute;
 use serde::{Deserialize, Serialize};
 
