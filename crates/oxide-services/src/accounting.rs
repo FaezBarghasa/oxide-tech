@@ -553,8 +553,8 @@ pub async fn transition_sayadi_check(
     )
     .await?;
 
-    if status == "BOUNCED" {
-        if let Err(e) = inject_factory_alert(
+    if status == "BOUNCED"
+        && let Err(e) = inject_factory_alert(
             ctx,
             &actor.id,
             &format!(
@@ -564,9 +564,8 @@ pub async fn transition_sayadi_check(
             true,
         )
         .await
-        {
-            tracing::error!(check_id = %chk.id, error = %e, "Failed to inject Sayadi BOUNCED alert");
-        }
+    {
+        tracing::error!(check_id = %chk.id, error = %e, "Failed to inject Sayadi BOUNCED alert");
     }
 
     chk.status = status;
