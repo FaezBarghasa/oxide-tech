@@ -1,7 +1,125 @@
 use crate::auth::require_permission;
 use crate::error::{ServiceError, ServiceResult};
+use crate::security::hash_password;
 use crate::OxideContext;
+use chrono::Utc;
+use oxide_core::validation::normalize_username;
 use oxide_db::UserRecord;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateUserInput {
+    pub username: String,
+    pub full_name_fa: String,
+    pub full_name_en: String,
+    pub email: String,
+    pub role: String,
+    pub phone: Option<String>,
+    pub department_fa: String,
+    pub department_en: String,
+    pub employee_code: String,
+    pub password: String,
+}
+
+/// Admin user creation (staff & VIP OEMs) — works with SMS verification disabled by default.
+pub async fn create_user(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    input: CreateUserInput,
+) -> ServiceResult<UserRecord> {
+    require_permission(actor, "users:manage")?;
+    let username = normalize_username(&input.username);
+    if username.len() < 3 {
+        return Err(ServiceError::BadRequest(
+            "Username must be at least 3 characters.".into(),
+        ));
+    }
+    if input.password.len() < 8 {
+        return Err(ServiceError::BadRequest(
+            "Password must be at least 8 characters.".into(),
+        ));
+    }
+    let allowed_roles = ["operations", "worker", "vip_client", "accountant"];
+    let role = input.role.trim().to_ascii_lowercase();
+    if !allowed_roles.contains(&role.as_str()) {
+        return Err(ServiceError::BadRequest(format!(
+            "Unsupported role '{}'.",
+            input.role
+        )));
+    }
+    let pw = input.password;
+    let password_hash = tokio::task::spawn_blocking(move || hash_password(&pw))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .map_err(ServiceError::Internal)?;
+    let now = Utc::now().to_rfc3339();
+    let uid = format!("usr-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let phone = input
+        .phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
+
+    ctx.db
+        .inner
+        .query(
+            "CREATE users CONTENT {
+                id: $id, username: $username, full_name_fa: $fa, full_name_en: $en,
+                email: $email, role: $role, department_fa: $dfa, department_en: $den,
+                employee_code: $code, phone: $phone, phone_verified: false,
+                phone_verified_by: NONE, custom_permissions: NONE,
+                password_hash: $ph, status: 'active', created_at: $now, last_login_at: NONE
+            };",
+        )
+        .bind(("id", uid.clone()))
+        .bind(("username", username.clone()))
+        .bind(("fa", input.full_name_fa.trim().to_string()))
+        .bind(("en", input.full_name_en.trim().to_string()))
+        .bind(("email", input.email.trim().to_string()))
+        .bind(("role", role.clone()))
+        .bind(("dfa", input.department_fa.trim().to_string()))
+        .bind(("den", input.department_en.trim().to_string()))
+        .bind(("code", input.employee_code.trim().to_string()))
+        .bind(("phone", phone.clone()))
+        .bind(("ph", password_hash.clone()))
+        .bind(("now", now.clone()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .check()
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "ایجاد حساب کاربری جدید توسط مدیر",
+        &format!("Created user '{}' ({})", username, role),
+        &uid,
+        "info",
+    )
+    .await;
+
+    Ok(UserRecord {
+        id: uid,
+        username,
+        full_name_fa: input.full_name_fa.trim().to_string(),
+        full_name_en: input.full_name_en.trim().to_string(),
+        email: input.email.trim().to_string(),
+        role,
+        department_fa: input.department_fa.trim().to_string(),
+        department_en: input.department_en.trim().to_string(),
+        employee_code: input.employee_code.trim().to_string(),
+        phone,
+        phone_verified: false,
+        phone_verified_by: None,
+        custom_permissions: None,
+        password_hash: Some(password_hash),
+        status: "active".into(),
+        created_at: now,
+        last_login_at: None,
+    })
+}
 
 /// Zero-cost phone verification: admins verify user phone numbers directly instead of paid SMS OTP.
 pub async fn admin_verify_phone(

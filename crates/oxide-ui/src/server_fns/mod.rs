@@ -79,7 +79,7 @@ pub(crate) async fn require_route_access(
     route: oxide_core::rbac::AppRoute,
 ) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
     if let Some(fctx) = dioxus::fullstack::FullstackContext::current() {
-        let _ = fctx.add_response_header(
+        fctx.add_response_header(
             dioxus::fullstack::axum::http::header::CACHE_CONTROL,
             dioxus::fullstack::axum::http::HeaderValue::from_static("no-store"),
         );
