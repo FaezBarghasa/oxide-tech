@@ -1,0 +1,70 @@
+# Testing, Verification & QA Guide
+
+Oxide-OS v2.0 verifies correctness across static analysis, exact golden math vectors, real embedded SurrealDB integration tests, fullstack WASM compilation, and headless Playwright E2E checks.
+
+---
+
+## 1. Local Quality Gates
+
+```bash
+# 1. Formatting & strict lints (must pass with 0 errors and 0 warnings)
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+
+# 2. All unit, golden-parity, and in-memory SurrealDB integration tests
+cargo test --workspace
+
+# 3. Debug fullstack build (WASM + server + 11/11 local assets)
+make build
+
+# 4. Release fullstack build + strict Playwright E2E gate (ephemeral mem:// DB)
+make e2e-release
+```
+
+---
+
+## 2. Test Suite Inventory
+
+| Crate / File | Tests | What It Proves |
+| :--- | :--- | :--- |
+| `crates/oxide-core` | 9 unit tests | Jalali Nowruz 1400–1405 & 1390–1420 roundtrip, `Rial`/`Toman` exact conversions, double-entry invariant, bps/CRC math, bilingual `UiKey` parity, RBAC isolation, phone/backup validation |
+| `crates/oxide-calculators` | 1 unit + 1 golden test | **`500/500`** bit-exact parity vectors vs `packages/shared/oxideMath.ts` (incl. `EXPENSIVE_BUY_CASCADE_UP`) |
+| `crates/oxide-services/src/security.rs` | 3 unit tests | Scrypt hash/verify (incl. wrong/None/malformed), 64-hex token generation & SHA-256 hashing, per-key rate-limit isolation |
+| `crates/oxide-services/tests/auth_integration.rs` | 1 full-lifecycle test | Real in-memory SurrealDB: bootstrap status, atomic admin claim + phone persistence, double-claim `409 Conflict`, login `RecordId -> String`, `verify_session`, `list_users`, rate-limit isolation, `change_password`, non-admin denial, inactive user rejection |
+
+---
+
+## 3. Ephemeral Server Launch for Playwright
+
+Always prefer `SURREALDB_URL=mem://` and an unused local port (e.g. `18090`) so tests never pollute `data/oxide-os.surrealkv`:
+
+```bash
+SURREALDB_URL=mem:// IP=127.0.0.1 PORT=18090 \
+  ./target/dx/oxide-os/release/web/server &
+SRV_PID=$!
+trap "kill $SRV_PID 2>/dev/null || true" EXIT
+
+OXIDE_BASE_URL=http://127.0.0.1:18090 \
+  npx playwright test tests/e2e/mobile-rtl-wasm.spec.mjs
+```
+
+---
+
+## 4. Release Acceptance Checklist
+
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` exits `0` with zero warnings.
+- [ ] `cargo test --workspace` exits `0` (`15/15` passing).
+- [ ] `consoleErrors === []` and `pageErrors === []` on `--release` build.
+- [ ] Zero horizontal overflow at `1440×900` (desktop) and `390×844` (mobile).
+- [ ] `brokenImgs === 0` and `unlabeledInputs === 0`.
+- [ ] `login_action` returns native `HTTP 401` on wrong password and `HTTP 200` + `Set-Cookie: oxide_session=...; HttpOnly; SameSite=Lax` on valid login.
+- [ ] `localStorage` contains **no** session token key.
+- [ ] `/ops` (`+10` / `-1`) and `/workbench` (`+1` / `Complete`) mutate SurrealDB and emit corresponding `audit_logs` rows visible on `/executive`.
+- [ ] Fresh screenshots visually inspected after any UI/CSS edit.
+
+---
+
+## 5. Known Debug vs Release Differences
+
+- **Debug build (`make build`):** Emits harmless `WebSocket ws://.../_dioxus?build_id=0` console errors (hot-reload client expecting `dx serve`) and larger `.wasm` artifacts.
+- **Release build (`make release`):** Zero `_dioxus` WS errors, ~`1.5 MB` raw / `0.51 MB` gz `.wasm`, ~`63 MB` server binary, ~`519–643 ms` local route loads.

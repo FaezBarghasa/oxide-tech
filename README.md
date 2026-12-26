@@ -30,6 +30,20 @@ dx build --fullstack --platform web --release --force-sequential
 OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wasm.spec.mjs
 ```
 
+## Documentation
+
+| Document | Scope |
+| :--- | :--- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 6-crate workspace diagram, request/data flow, invariants, env vars |
+| [docs/SECURITY.md](docs/SECURITY.md) | Cookie-only `HttpOnly` auth, Scrypt, native HTTP status codes, RBAC, audit rules |
+| [docs/DATABASE.md](docs/DATABASE.md) | SurrealDB 4.1.5 schema & indexes, verified gotchas, SurrealKV notes |
+| [docs/API_SERVER_FNS.md](docs/API_SERVER_FNS.md) | Complete Dioxus `#[server]` RPC reference |
+| [docs/FRONTEND_AND_I18N.md](docs/FRONTEND_AND_I18N.md) | Obsidian/Copper tokens, `asset!()` bundling, RTL/LTR bidi & responsive rules |
+| [docs/TESTING_AND_QA.md](docs/TESTING_AND_QA.md) | Quality gates, test inventory, ephemeral Playwright E2E checklist |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Build, deploy, rollback, TLS cookie flags, backups |
+| [docs/oxide-tech-product-design-guide.md](docs/oxide-tech-product-design-guide.md) | Product design & UX guide |
+| [docs/oxide-tech-visual-identity.md](docs/oxide-tech-visual-identity.md) | Brand visual identity & typography guide |
+
 > **Legacy Reference & Honest Scope:** The frozen TS/React app lives in `legacy/v1-ts-react/` (`49,011` LOC across 14 backend route modules; requires `packages/shared/oxideMath.ts` import path fix to build standalone). See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for deployment notes.
 
 ## Parity Matrix (vs `legacy/v1-ts-react/`)

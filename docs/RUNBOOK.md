@@ -1,84 +1,91 @@
-# Oxide-OS Pure-Rust Operations Runbook
+# Oxide-OS v2.0 Operations Runbook
 
-Canonical production runbook for **Oxide-OS** (`oxide-tech.com`, `erp.oxide-tech.com`, `eshop.oxide-tech.com`).
-Zero Node/Bun/ERPNext runtime in production — single Rust workspace (`crates/oxide-shared` + `backend-rust` + `frontend-dioxus` WASM).
-
----
-
-## 1. Off-VPS Build & Vendor (Iran Registry Outage Protection)
-
-Run on your build workstation (e.g. Pop!\_OS 24.04 staging `192.168.100.121`) — **never** run `cargo` or `npm` on the production VPS:
-
-```bash
-# First time / dependency update: vendor all crates into ./vendor/
-./deploy/build-release.sh --vendor
-
-# Standard offline release build (WASM + wasm-opt -Oz + Brotli-11 + Rust binary tarball)
-./deploy/build-release.sh --offline
-```
+Canonical operations runbook for the **Oxide-OS v2.0** pure-Rust monolith (`oxide-os`: Dioxus 0.7 fullstack + embedded SurrealDB 4.1.5 / `SurrealKV`). Zero Node/Bun runtime in production.
 
 ---
 
-## 2. Automated Verification Suite
+## 1. Local & Staging Build (Offline-First)
+
+Build on your Pop!\_OS / Linux workstation — never run `cargo` or `dx` on a constrained production VPS:
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --all-targets
+# Development / debug fullstack build (target/dx/oxide-os/debug/web/)
+make build
+
+# Optimized release fullstack build (target/dx/oxide-os/release/web/)
+make release
 ```
 
-Includes 500 bit-for-bit golden math parity vectors (`crates/oxide-shared/tests/golden_parity.rs`), 1,000-entry integer Rial Trial Balance invariant, asymmetric Dynamic Pricing rules, RBAC isolation, and command-injection checks.
+Release artifacts produced by `dx build --fullstack --platform web --release --force-sequential`:
+- Server binary: `target/dx/oxide-os/release/web/server` (~`63 MB`)
+- Client assets & WASM: `target/dx/oxide-os/release/web/public/` (`.wasm` ~`1.5 MB` raw / ~`0.51 MB` gz, plus 11 local fonts/images/SVG)
 
 ---
 
-## 3. Atomic VPS Deploy & Automatic Rollback
-
-Copy the release tarball built in Step 1 to the VPS and deploy atomically:
+## 2. Pre-Deploy Verification Gate
 
 ```bash
-scp dist-release/oxide-os-*.tar.gz deploy@erp.oxide-tech.com:/tmp/
-ssh deploy@erp.oxide-tech.com "sudo /opt/oxide-tech/current/deploy/deploy.sh /tmp/oxide-os-*.tar.gz $(git rev-parse --short HEAD)"
+make fmt
+make clippy
+make test
+make e2e-release
 ```
 
-`deploy/deploy.sh` unpacks to `/opt/oxide-tech/releases/<sha>/`, swaps `/opt/oxide-tech/current` atomically, restarts `oxide-rust.service`, and probes `http://127.0.0.1:3000/api/health`. If the health probe fails, it automatically rolls back to the previous release symlink.
+Every command must exit `0`:
+- `make clippy` enforces `-D warnings` with zero manifest warnings.
+- `make test` runs all 15 tests including the `500/500` golden math parity suite and in-memory SurrealDB auth lifecycle integration test.
+- `make e2e-release` builds release, boots against ephemeral `SURREALDB_URL=mem://`, and runs Playwright E2E checks.
 
-### Manual Instant Rollback
+---
+
+## 3. Running in Production
+
+Required environment variables:
+
 ```bash
+export SURREALDB_URL="surrealkv:///opt/oxide-tech/data/oxide-os.surrealkv"
+export SURREALDB_NS="oxide"
+export SURREALDB_DB="erp"
+export IP="127.0.0.1"
+export PORT="8080"
+export OXIDE_COOKIE_SECURE="true"   # Mandatory behind TLS reverse proxy
+export RUST_LOG="info"
+
+/opt/oxide-tech/current/server
+```
+
+First-boot checklist:
+1. Confirm reverse proxy terminates TLS and forwards `Cookie` / `Set-Cookie` headers untouched.
+2. Open `https://<domain>/login` immediately and complete the one-time **Super Admin claim** (username, optional phone, password `>= 8` chars).
+3. Verify subsequent claim attempts return `HTTP 409 Conflict`.
+4. Confirm `OXIDE_COOKIE_SECURE=true` sets `; Secure` on the `oxide_session` cookie.
+
+---
+
+## 4. Atomic Release & Rollback
+
+```bash
+# Deploy new release directory and swap symlink atomically
+ln -sfn /opt/oxide-tech/releases/<NEW_SHA> /opt/oxide-tech/current.next
+mv -Tf /opt/oxide-tech/current.next /opt/oxide-tech/current
+sudo systemctl restart oxide-os.service
+
+# Manual instant rollback
 ls -1dt /opt/oxide-tech/releases/*
-sudo ln -sfn /opt/oxide-tech/releases/<PREVIOUS_SHA> /opt/oxide-tech/current.next
-sudo mv -Tf /opt/oxide-tech/current.next /opt/oxide-tech/current
-sudo systemctl restart oxide-rust.service
-curl -fsS http://127.0.0.1:3000/api/health
+ln -sfn /opt/oxide-tech/releases/<PREVIOUS_SHA> /opt/oxide-tech/current.next
+mv -Tf /opt/oxide-tech/current.next /opt/oxide-tech/current
+sudo systemctl restart oxide-os.service
 ```
 
 ---
 
-## 4. Nightly Backup & Clean Restore Drill
+## 5. Backups & Host Memory Hygiene
 
-Automated nightly backups run via `oxide-backup.timer` (`deploy/backup.sh`). To run an on-demand backup + encrypted off-site sync + clean restore verification drill:
-
-```bash
-sudo /opt/oxide-tech/current/deploy/backup.sh --verify-restore
-```
-
-Verify output shows matching `sha256sum` and zero errors on restore into a fresh temporary database directory.
+- **Backup:** Quiesce/stop the service (or snapshot the filesystem) before archiving `/opt/oxide-tech/data/oxide-os.surrealkv`; record `sha256sum` and periodically test restoring into a fresh directory.
+- **Memory caps:** SurrealKV 4.1.5 logs large default cache/memtable capacities on startup (`1 GB` memtable / `30.3 GB` block cache). Set explicit `MemoryMax=` in your systemd unit (or container limit) sized to the VPS.
 
 ---
 
-## 5. Accounting Incident: Bounced Sayadi Check Reversal (`چک برگشتی`)
+## 6. Legacy TS/React Reference
 
-1. Open **Accounting v2 → Sayadi Checks** (`finance:manage` required).
-2. Set the check status to `BOUNCED` with bank return reason (`PATCH /api/accounting/v2/checks/{id}/status`).
-3. Oxide-OS atomically marks the check `BOUNCED`, posts a balanced 128-bit integer GL reversal (`Dr 1200 AR / Cr 1120 Checks Receivable` for receivable checks; `Dr 2120 / Cr 2000` for payable checks), and creates an `URGENT` To-Do for Fateh (`usr-admin-01`).
-4. Verify Trial Balance remains balanced (`SUM(debit) == SUM(credit)`) before closing the fiscal period.
-
----
-
-## 6. Post-Cutover Legacy TS/React Retirement (After 7 Green Live Days)
-
-Once production has run cleanly for 7 consecutive days on Pure Rust:
-```bash
-git tag legacy-ts-oracle-c9ec241
-git push origin legacy-ts-oracle-c9ec241
-git rm -r src server server.ts packages package.json bun.lock vite.config.ts tsconfig.json tests
-```
+The frozen v1 TS/React codebase resides in `legacy/v1-ts-react/` (`49,011` LOC across 14 route modules). Do not remove it until every required module in the [README Parity Matrix](../README.md#parity-matrix-vs-legacyv1-ts-react) is ported and verified in production.
