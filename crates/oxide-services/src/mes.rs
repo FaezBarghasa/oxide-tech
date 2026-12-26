@@ -1,0 +1,329 @@
+use crate::error::{ServiceError, ServiceResult};
+use crate::settings::get_setting_i64;
+use crate::OxideContext;
+use chrono::Utc;
+use oxide_db::UserRecord;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriageInput {
+    pub workorder_id: String,
+    pub worker_id: String,
+    pub outcome: String, // "good" | "fixable" | "dead"
+    pub qty: i64,
+    pub spare_part_code: Option<String>,
+    pub spare_part_qty: Option<i64>,
+    pub fault_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriageResult {
+    pub outcome: String,
+    pub qty: i64,
+    pub destination: String,
+    pub remaining_spare_qty: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrikeRecord {
+    pub id: String,
+    pub worker_id: String,
+    pub strike_number: i64,
+    pub penalty_pending: bool,
+    pub proposal_id: Option<String>,
+    pub reason: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrikeProposal {
+    pub id: String,
+    pub worker_id: String,
+    pub strike_number: i64,
+    pub reason: String,
+    pub fault_photo_url: String,
+    pub status: String, // "PENDING" | "APPROVED" | "REJECTED"
+    pub approved_by: Option<String>,
+    pub created_at: String,
+}
+
+/// Post-test triage:
+/// - `good` -> routes qty to `Finished Goods` / `Sub-Assembly`
+/// - `fixable` -> atomically deducts spare parts from `stores_parts` (negative-stock locked)
+/// - `dead` -> records scrap entry in `scrapped_items`
+pub async fn record_triage(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    input: TriageInput,
+) -> ServiceResult<TriageResult> {
+    if input.qty <= 0 {
+        return Err(ServiceError::BadRequest("Triage quantity must be > 0.".into()));
+    }
+    let outcome = input.outcome.trim().to_ascii_lowercase();
+    let now = Utc::now().to_rfc3339();
+    let tid = format!("TRG-{}", &Uuid::new_v4().simple().to_string()[..10]);
+
+    let (destination, remaining_spare_qty) = match outcome.as_str() {
+        "good" => ("Finished Goods".to_string(), None),
+        "fixable" => {
+            let code = input
+                .spare_part_code
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    ServiceError::BadRequest(
+                        "spare_part_code is required for fixable triage.".into(),
+                    )
+                })?;
+            let need = input.spare_part_qty.unwrap_or(1).max(1);
+            let mut res = ctx
+                .db
+                .inner
+                .query(
+                    "UPDATE stores_parts SET stock_qty = stock_qty - $need \
+                     WHERE part_code = $code AND stock_qty >= $need \
+                     RETURN VALUE stock_qty;",
+                )
+                .bind(("code", code.to_string()))
+                .bind(("need", need))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?;
+            let updated: Vec<i64> = res
+                .take(0)
+                .map_err(|e| ServiceError::Internal(e.to_string()))?;
+            let rem = updated.into_iter().next().ok_or_else(|| {
+                ServiceError::Conflict(format!(
+                    "Insufficient stock or unknown part '{code}' for rework."
+                ))
+            })?;
+            ("Rework (Stores deducted)".to_string(), Some(rem))
+        }
+        "dead" => {
+            ctx.db
+                .inner
+                .query(
+                    "CREATE scrapped_items CONTENT {
+                        id: $id, workorder_id: $wid, worker_id: $worker,
+                        qty: $qty, note: $note, recorded_by: $actor, created_at: $ts
+                    };",
+                )
+                .bind(("id", tid.clone()))
+                .bind(("wid", input.workorder_id.clone()))
+                .bind(("worker", input.worker_id.clone()))
+                .bind(("qty", input.qty))
+                .bind(("note", input.fault_note.clone().unwrap_or_default()))
+                .bind(("actor", actor.username.clone()))
+                .bind(("ts", now.clone()))
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?;
+            ("Scrapped Items".to_string(), None)
+        }
+        _ => {
+            return Err(ServiceError::BadRequest(
+                "Invalid triage outcome; expected good, fixable, or dead.".into(),
+            ));
+        }
+    };
+
+    ctx.db
+        .inner
+        .query(
+            "CREATE mes_triage_logs CONTENT {
+                id: $id, workorder_id: $wid, worker_id: $worker,
+                outcome: $out, qty: $qty, destination: $dest,
+                note: $note, actor: $actor, created_at: $ts
+            };",
+        )
+        .bind(("id", tid))
+        .bind(("wid", input.workorder_id.clone()))
+        .bind(("worker", input.worker_id.clone()))
+        .bind(("out", outcome.clone()))
+        .bind(("qty", input.qty))
+        .bind(("dest", destination.clone()))
+        .bind(("note", input.fault_note.unwrap_or_default()))
+        .bind(("actor", actor.username.clone()))
+        .bind(("ts", now))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "ثبت نتیجه تست نهایی",
+        &format!(
+            "Triage {} qty={} -> {}",
+            input.workorder_id, input.qty, destination
+        ),
+        &input.workorder_id,
+        if outcome == "dead" { "warning" } else { "info" },
+    )
+    .await;
+
+    Ok(TriageResult {
+        outcome,
+        qty: input.qty,
+        destination,
+        remaining_spare_qty,
+    })
+}
+
+/// 3-Strike Quality Rule:
+/// - Strikes 1..=limit (default 3) record a warning only (zero wage deduction).
+/// - Strike > limit creates a `PENDING` `quality_strike_proposals` entry requiring
+///   manager approval (`super_admin` / `ops_manager`) and a fault photo URL.
+pub async fn record_quality_strike(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    worker_id: &str,
+    reason: &str,
+    fault_photo_url: Option<&str>,
+) -> ServiceResult<StrikeRecord> {
+    let worker = worker_id.trim();
+    if worker.is_empty() || reason.trim().is_empty() {
+        return Err(ServiceError::BadRequest(
+            "worker_id and reason are required.".into(),
+        ));
+    }
+    let limit = get_setting_i64(ctx, "quality_strike_limit", 3).max(1);
+    let mut cnt_res = ctx
+        .db
+        .inner
+        .query("SELECT count() AS c FROM worker_strikes WHERE worker_id = $wid GROUP ALL;")
+        .bind(("wid", worker.to_string()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<serde_json::Value> = cnt_res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let prev = rows
+        .first()
+        .and_then(|v| v.get("c"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    let strike_number = prev + 1;
+    let now = Utc::now().to_rfc3339();
+    let sid = format!("STR-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let penalty_pending = strike_number > limit;
+
+    let proposal_id = if penalty_pending {
+        let photo = fault_photo_url
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ServiceError::BadRequest(
+                    "fault_photo_url is required when strike exceeds the warning limit.".into(),
+                )
+            })?;
+        let pid = format!("QSP-{}", &Uuid::new_v4().simple().to_string()[..10]);
+        ctx.db
+            .inner
+            .query(
+                "CREATE quality_strike_proposals CONTENT {
+                    id: $id, worker_id: $wid, strike_number: $num,
+                    reason: $reason, fault_photo_url: $photo,
+                    status: 'PENDING', approved_by: NONE, created_at: $ts
+                };",
+            )
+            .bind(("id", pid.clone()))
+            .bind(("wid", worker.to_string()))
+            .bind(("num", strike_number))
+            .bind(("reason", reason.trim().to_string()))
+            .bind(("photo", photo.to_string()))
+            .bind(("ts", now.clone()))
+            .await
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+        Some(pid)
+    } else {
+        None
+    };
+
+    ctx.db
+        .inner
+        .query(
+            "CREATE worker_strikes CONTENT {
+                id: $id, worker_id: $wid, strike_number: $num,
+                penalty_pending: $pend, proposal_id: $pid,
+                reason: $reason, recorded_by: $actor, created_at: $ts
+            };",
+        )
+        .bind(("id", sid.clone()))
+        .bind(("wid", worker.to_string()))
+        .bind(("num", strike_number))
+        .bind(("pend", penalty_pending))
+        .bind(("pid", proposal_id.clone()))
+        .bind(("reason", reason.trim().to_string()))
+        .bind(("actor", actor.username.clone()))
+        .bind(("ts", now.clone()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "ثبت خطای کیفی",
+        &format!(
+            "Strike #{strike_number} for {worker} (penalty_pending={penalty_pending})"
+        ),
+        worker,
+        if penalty_pending { "warning" } else { "info" },
+    )
+    .await;
+
+    Ok(StrikeRecord {
+        id: sid,
+        worker_id: worker.to_string(),
+        strike_number,
+        penalty_pending,
+        proposal_id,
+        reason: reason.trim().to_string(),
+        created_at: now,
+    })
+}
+
+/// Approve or reject a pending quality penalty proposal (`super_admin` or `ops_manager`).
+pub async fn decide_strike_proposal(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    proposal_id: &str,
+    approve: bool,
+) -> ServiceResult<StrikeProposal> {
+    if !matches!(actor.role.as_str(), "super_admin" | "ops_manager") {
+        return Err(ServiceError::Forbidden(
+            "Only super_admin or ops_manager can approve quality penalties.".into(),
+        ));
+    }
+    let next_status = if approve { "APPROVED" } else { "REJECTED" };
+    let mut res = ctx
+        .db
+        .inner
+        .query(
+            "UPDATE quality_strike_proposals \
+             SET status = $st, approved_by = $actor \
+             WHERE id = $id AND status = 'PENDING' \
+             RETURN id, worker_id, strike_number, reason, fault_photo_url, status, \
+             (IF approved_by IS NULL THEN NONE ELSE approved_by END) AS approved_by, created_at;",
+        )
+        .bind(("id", proposal_id.trim().to_string()))
+        .bind(("st", next_status))
+        .bind(("actor", actor.username.clone()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<StrikeProposal> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let prop = rows.into_iter().next().ok_or_else(|| {
+        ServiceError::NotFound(format!("Pending strike proposal '{proposal_id}' not found."))
+    })?;
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "تعیین تکلیف جریمه کیفی",
+        &format!("Quality proposal {proposal_id} -> {next_status}"),
+        proposal_id,
+        "warning",
+    )
+    .await;
+    Ok(prop)
+}
