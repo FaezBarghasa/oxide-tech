@@ -90,7 +90,7 @@ pub fn VipPortal() -> Element {
                     button {
                         class: "ox-lang-btn", r#type: "button",
                         onclick: move |_| {
-                            let next = if cur == CurrencyDisplay::Toman { CurrencyDisplay::Rial } else { CurrencyDisplay::Toman };
+                            let next = if cur == CurrencyDisplay::Toman { CurrencyDisplay::Irr } else { CurrencyDisplay::Toman };
                             currency.set(next);
                         },
                         if cur == CurrencyDisplay::Toman { "تومان / Toman" } else { "ریال / IRR" }

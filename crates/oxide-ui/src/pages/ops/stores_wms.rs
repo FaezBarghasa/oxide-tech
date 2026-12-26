@@ -1,12 +1,12 @@
 use crate::server_fns::{
-    adjust_part_stock_action, transfer_stock_action, PartSummaryDto, WarehouseBalanceDto,
+    adjust_part_stock_action, transfer_stock_action, PartSummary, WarehouseBalanceDto,
 };
 use dioxus::prelude::*;
 
 #[component]
 pub fn StoresTab(
     is_fa: bool,
-    mut parts: Resource<Result<Vec<PartSummaryDto>, ServerFnError>>,
+    mut parts: Resource<Result<Vec<PartSummary>, ServerFnError>>,
     mut feedback: Signal<Option<(bool, String)>>,
 ) -> Element {
     let mut query = use_signal(String::new);

@@ -1,6 +1,6 @@
 use crate::server_fns::{
     create_paid_rma_action, draft_pack_po_action, import_altium_bom_action, BomRevisionDto,
-    CreatePaidRmaRequest, DraftPackPoRequest, PartSummaryDto, PurchaseDraftDto, RmaRepairDto,
+    CreatePaidRmaRequest, DraftPackPoRequest, PartSummary, PurchaseDraftDto, RmaRepairDto,
 };
 use dioxus::prelude::*;
 
@@ -184,7 +184,7 @@ pub fn PackPoTab(
 pub fn PaidRmaTab(
     is_fa: bool,
     mut rma_list: Resource<Result<Vec<RmaRepairDto>, ServerFnError>>,
-    mut parts: Resource<Result<Vec<PartSummaryDto>, ServerFnError>>,
+    mut parts: Resource<Result<Vec<PartSummary>, ServerFnError>>,
     mut feedback: Signal<Option<(bool, String)>>,
 ) -> Element {
     let mut rma_customer = use_signal(String::new);
