@@ -39,8 +39,9 @@ mod theme;
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
 use components::charts::{BarChart, ChartDatum};
-use components::hologram_viewer::{HologramViewer, ViewerDevice};
+use components::hologram_viewer::ViewerDevice;
 use components::marketing::MarketingSections;
+use components::webgl_cad_viewer::WebGlCadViewer;
 use pages::accounting::Accounting;
 use pages::admin::Admin;
 use pages::crm_vip::CrmVip;
@@ -252,7 +253,7 @@ fn Home() -> Element {
                     }
                 }
 
-                HologramViewer {
+                WebGlCadViewer {
                     devices: devices
                         .iter()
                         .map(|d| ViewerDevice {

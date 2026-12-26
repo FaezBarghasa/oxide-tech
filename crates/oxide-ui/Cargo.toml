@@ -26,6 +26,7 @@ web-sys = { version = "0.3", features = [
     "CredentialsContainer",
     "Document",
     "Element",
+    "HtmlCanvasElement",
     "HtmlElement",
     "IdbDatabase",
     "IdbFactory",
@@ -33,5 +34,10 @@ web-sys = { version = "0.3", features = [
     "Navigator",
     "ServiceWorkerContainer",
     "Storage",
+    "WebGl2RenderingContext",
+    "WebGlBuffer",
+    "WebGlProgram",
+    "WebGlShader",
+    "WebGlUniformLocation",
     "Window",
 ] }
