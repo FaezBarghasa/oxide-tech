@@ -107,6 +107,10 @@ pub async fn run_sla_sweep(
     Ok(summary)
 }
 
+pub async fn run_sla_sweep_now(ctx: &OxideContext) -> ServiceResult<SlaSweepSummary> {
+    run_sla_sweep(ctx, Utc::now()).await
+}
+
 /// Spawns the background SLA worker on a Tokio interval.
 pub fn spawn_sla_worker(ctx: Arc<OxideContext>, interval_secs: u64) {
     tokio::spawn(async move {

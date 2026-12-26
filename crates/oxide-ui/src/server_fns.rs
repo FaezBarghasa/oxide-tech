@@ -218,7 +218,7 @@ async fn require_route_access(
     if let Some(fctx) = dioxus::fullstack::FullstackContext::current() {
         let _ = fctx.add_response_header(
             dioxus::fullstack::axum::http::header::CACHE_CONTROL,
-            "no-store",
+            dioxus::fullstack::axum::http::HeaderValue::from_static("no-store"),
         );
     }
     let token = read_session_cookie()
@@ -1274,7 +1274,7 @@ pub async fn run_sla_sweep_now_action() -> Result<String, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Admin).await?;
-        let s = oxide_services::sla_worker::run_sla_sweep(&ctx, chrono::Utc::now())
+        let s = oxide_services::sla_worker::run_sla_sweep_now(&ctx)
             .await
             .map_err(service_err)?;
         Ok(format!(
