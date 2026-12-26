@@ -167,7 +167,7 @@ pub fn parse_and_check_auth_data<'a>(
     })
 }
 
-fn cbor_map_get<'a>(entries: &'a [(CborValue, CborValue)], key: i128) -> Option<&'a CborValue> {
+fn cbor_map_get(entries: &[(CborValue, CborValue)], key: i128) -> Option<&CborValue> {
     for (k, v) in entries {
         if let CborValue::Integer(ik) = k
             && i128::from(*ik) == key
