@@ -28,7 +28,8 @@ Oxide-OS v2.0 enforces fail-closed authentication, role-based access control (RB
 | Rate Limit Key | Per-identifier key `format!("id:{}", identifier.trim().to_ascii_lowercase())` with dynamic `max_login_attempts` (default `10`, clamped `3..=1000` as `u32`) | [server_fns/auth_exec.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/server_fns/auth_exec.rs), [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 | Dynamic Auth Settings | `require_sms_verification` (default `false`), `allow_webauthn_biometrics` (`true`), `session_ttl_hours` (`12`), `max_login_attempts` (`10`) read live from `system_settings` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 | Admin User Creation | `create_user(...)` requires `users:manage`, hashes passwords off-thread, audits creation, and works with SMS disabled | [users.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/users.rs) |
-| WebAuthn Browser Bridge | `webauthn_supported`, `webauthn_create_credential`, `webauthn_get_credential` (`navigator.credentials.create`/`get`) | [browser_bridge.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/browser_bridge.rs) |
+| WebAuthn Browser Bridge + Anti-Replay | Browser `navigator.credentials.{create,get}` plus server-side single-use CSPRNG challenges (5-min TTL, origin/purpose/owner checks) and strictly monotonic `sign_count` rollback protection *(COSE/ECDSA signature verification awaits `webauthn-rs` at TLS `RP_ID` deployment)* | [browser_bridge.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/browser_bridge.rs), [webauthn.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/webauthn.rs) |
+| Audit Log Tamper Verification | Deterministic SHA-256 hash-chain helpers (`compute_chain_hash`, `verify_hash_chain`) detecting any modified or broken link | [audit.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/audit.rs) |
 | Production Env Guard | Fail-closed startup exit if `OXIDE_ENV=production` and `SESSION_SECRET` is missing or `< 32` bytes | [src/main.rs](file:///home/jrad/WebstormProjects/oxide-tech/src/main.rs) |
 | Initial Admin Claim | Atomic conditional update `WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id` — second claim always returns `HTTP 409` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 | Phone Persistence | Optional admin phone collected on `/login` claim form is persisted on `users.phone` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
@@ -58,6 +59,7 @@ Dioxus `#[server]` functions map `ServiceError` directly to `ServerFnError::Serv
   - `AppRoute::Executive` → `get_executive_summary_action` (includes engine diagnostics), `list_audit_logs_action`
   - `AppRoute::Ops` → `list_parts_action`, `adjust_part_stock_action`
   - `AppRoute::Workbench` → `list_workorders_action`, `update_workorder_progress_action`
+  - `AppRoute::VipPortal` → owner-scoped `get_my_vip_portal_action`, `place_my_vip_orders_action` (authoritative server-side kit pricing), `upload_my_bank_slip_action` (403 on cross-OEM IDOR), `generate_my_invoice_pdf_action`
   - `super_admin` only → `admin_verify_phone_action`
 
 ---

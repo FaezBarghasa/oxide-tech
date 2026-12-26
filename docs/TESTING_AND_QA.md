@@ -36,6 +36,8 @@ make e2e-release
 | `crates/oxide-services/tests/mes_quality_tests.rs` | 3 integration tests | 3-strike warning + Faez/Monib approval gate, triage Good/Fixable/Dead + negative-stock lock, offline stopwatch idempotency & To-Dos |
 | `crates/oxide-services/tests/wms_mrp_rma_tests.rs` | 4 integration tests | 7-warehouse WMS, negative-stock lock, cycle count, landed-cost PO, Altium CSV + immutable ECO archive, hybrid MTS/MTO MRP, paid Non-VAT RMA + balanced GL |
 | `crates/oxide-services/tests/accounting_pricing_tests.rs` | 4 integration tests | Balanced double-entry GL + fiscal lock, payroll cash-advance rollover, Sayadi check cleared/bounced + reversal + To-Do, asymmetric 3-way pricing + BOM cascade |
+| `crates/oxide-services/tests/audit_99e496c_fixes_tests.rs` | 6 integration tests | Migration `005_full_schema` ledger + idempotent 5-fixture double-seed, admin `create_user` with SMS disabled + 403 RBAC lock, PDF 1.4 Non-VAT invoice, dynamic `sla_worker` deadline, VIP Portal IDOR/owner-scoping, WebAuthn single-use challenge + `sign_count` rollback rejection |
+| `crates/oxide-services/tests/stage2_stage3_foundations_tests.rs` | 3 integration tests | Phase 17 opt-in SMS/internal `@mention` threads + Tipax/carrier waybills, Phase 18 equipment calibration overdue + shift attendance duration, Phase 22 SHA-256 audit hash-chain tamper detection |
 
 ---
 
@@ -58,7 +60,7 @@ OXIDE_BASE_URL=http://127.0.0.1:18090 \
 ## 4. Release Acceptance Checklist
 
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` exits `0` with zero warnings.
-- [ ] `cargo test --workspace` exits `0` (`15/15` passing).
+- [ ] `cargo test -j 1 --workspace --locked` exits `0` (`39/39` passing; use `-j 1` to avoid parallel `mold` linker OOM on SurrealDB test binaries).
 - [ ] `consoleErrors === []` and `pageErrors === []` on `--release` build.
 - [ ] Zero horizontal overflow at `1440×900` (desktop) and `390×844` (mobile).
 - [ ] `brokenImgs === 0` and `unlabeledInputs === 0`.
@@ -72,7 +74,7 @@ OXIDE_BASE_URL=http://127.0.0.1:18090 \
 ## 5. Known Debug vs Release Differences
 
 - **Debug build (`make build`):** Emits harmless `WebSocket ws://.../_dioxus?build_id=0` console errors (hot-reload client expecting `dx serve`) and larger `.wasm` artifacts.
-- **Release build (`make release`):** Zero `_dioxus` WS errors, ~`1.5 MB` raw / `0.51 MB` gz `.wasm`, ~`63 MB` server binary, ~`519–643 ms` local route loads.
+- **Release build (`dx build --release --platform web`):** Measured `target/dx/oxide-os/release/web/public/wasm/oxide-os_bg.wasm` = `2,357,891 B` (`2.25 MB`) raw / **`814,264 B` (`0.78 MB`) `gzip -9`** (under the `1.2 MB` Iran-4G budget).
 
 ---
 

@@ -44,8 +44,8 @@ Migrations live in `crates/oxide-db/migrations/` and run idempotently on startup
 - `002_phase2_wms_tables.surql` — WMS 7-warehouse tables, Altium BOM revisions, pack PO drafts, paid RMA.
 - `003_phase3_accounting_pricing.surql` — Accounting v2 wallets, Sayadi checks, fiscal locks, dynamic pricing proposals.
 - `004_phase4_crm_vip_sla_cms.surql` — CRM v2 accounts/samples/quotes, VIP orders, SLA & CMS tables.
-- `005_full_schema.surql` — Complete table & index DDL extracted from `crates/oxide-db/src/seed.rs` (loaded via `include_str!`), shrinking `seed.rs` to `8.7 KB`.
-- **External Fixtures (`fixtures/*.json`):** 11 JSON files (`accounts`, `bom_items`, `bom_revisions`, `crm_accounts`, `historical_board_costs`, `kits`, `macro_indices`, `sops`, `stores_parts`, `system_settings`, `users`) loaded idempotently by `seed.rs` from `OXIDE_FIXTURES_DIR`, `./fixtures`, or `../../fixtures`.
+- `005_full_schema.surql` — Full enterprise schema DDL registered in `migrations.rs` (`schema_migrations` ledger) and including `warehouses`, `workstations`, `operations`, `suppliers`, and `quality_checklists` with `UNIQUE` `code` indexes. `seed.rs` (`8,427 B`) propagates every DB error with `.await?.check()?` (zero silent `let _ =`).
+- **External Fixtures (`fixtures/*.json`):** 16 JSON files (`accounts`, `bom_items`, `bom_revisions`, `crm_accounts`, `historical_board_costs`, `kits`, `macro_indices`, `operations`, `quality_checklists`, `sops`, `stores_parts`, `suppliers`, `system_settings`, `users`, `warehouses`, `workstations`) loaded idempotently by `seed.rs` from `OXIDE_FIXTURES_DIR`, `./fixtures`, or `../../fixtures`.
 - **Typed `SurrealValue` Row Models (`crates/oxide-db/src/models.rs`):** `CountRow`, `AuditLogRow`, `KitRow`, `PartRow`, `WorkorderRow` used directly by `oxide-ui/src/server_fns/` (`0` untyped `serde_json::Value`).
 
 ---

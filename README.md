@@ -16,20 +16,20 @@ Single-binary pure-Rust application (**Dioxus 0.7 fullstack** + embedded **Surre
 | **`crates/oxide-core/`** | Exact integer `Rial(i64)` / `RialSum(i128)` money math, Jalali calendar, RBAC, bilingual FA/EN `i18n`, validation, and DTOs. |
 | **`crates/oxide-calculators/`** | Manufacturing, MRP, dynamic pricing, asymmetric purchase rule, and 500-vector golden parity suite. |
 | **`crates/oxide-db/`** | Embedded SurrealDB 4.1.5 schema, transactional migrations (`migrations/000..005`), typed `SurrealValue` row models, and external JSON fixture loader (`fixtures/*.json`). |
-| **`crates/oxide-services/`** | In-process auth, settings, audit, MES, timetracker, todos, WMS (7 warehouses), Altium BOM, MRP, RMA, Accounting v2, Dynamic Pricing, CRM v2, VIP Sales, SLA Worker, CMS, Analytics BI, and Warehouse Predictions. |
-| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`lib.rs` `5.2 KB`, modular `pages/*`, `components/chrome.rs`, `server_fns/*` with zero `serde_json::Value`), bundled local `.woff2` fonts & WebP assets via `asset!()`. |
+| **`crates/oxide-services/`** | In-process auth, `webauthn.rs` (single-use challenge + monotonic `sign_count`), settings, audit + SHA-256 hash chain, MES, timetracker, todos, WMS (7 warehouses), Altium BOM, MRP, RMA, Accounting v2, Dynamic Pricing, CRM v2, VIP Sales (owner-scoped), SLA Worker, CMS, Analytics BI, Predictions, plus Stage 2/3 foundations (`comms.rs`, `logistics.rs`, `calibration.rs`, `attendance.rs`). |
+| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`lib.rs` `5.2 KB`, `pages/ops/{mod,stores_wms,altium_po_rma}.rs`, owner-scoped `vip_portal.rs` with cart checkout & PDF, `theme.rs` `24,744 B`, `server_fns/*` with zero `serde_json::Value`, hardened `sw.js`). |
 
 ## Quick Start
 
 ```bash
-# Format, test (incl. 500/500 golden vectors & in-memory SurrealDB auth integration tests)
+# Format & full sequential test suite (39/39 passing, incl. 500/500 golden vectors & SurrealDB integration tests)
 cargo fmt --check
-cargo test --workspace
+cargo test -j 1 --workspace --locked
 
 # Dev / Debug fullstack build
 dx build --fullstack --platform web --force-sequential
 
-# Optimized Release fullstack build (server ~63 MB, .wasm ~1.5 MB raw / ~0.51 MB gz)
+# Optimized Release fullstack build (measured .wasm: 2.25 MB raw / 0.78 MB gzip -9)
 dx build --fullstack --platform web --release --force-sequential
 
 # Strict Playwright E2E gate
