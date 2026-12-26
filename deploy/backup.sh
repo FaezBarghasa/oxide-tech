@@ -59,8 +59,12 @@ if [[ -n "${BACKUP_ENCRYPTION_PASSPHRASE:-}" ]]; then
   ARCHIVE="${ARCHIVE}.enc"
 fi
 
+# Emit SHA-256 integrity manifest alongside every snapshot
+sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256"
+
 # Mandatory restore-drill verification when `--verify-restore` is passed
 if (( VERIFY_RESTORE == 1 )); then
+  sha256sum -c "${ARCHIVE}.sha256"
   DRILL_DIR="$(mktemp -d)"
   trap 'rm -rf "$DRILL_DIR"' EXIT
   TEST_ARCHIVE="$ARCHIVE"
@@ -70,7 +74,10 @@ if (( VERIFY_RESTORE == 1 )); then
   fi
   if [[ "$RAW_ARCHIVE" == *.surql.gz ]]; then
     gzip -t "$TEST_ARCHIVE"
-    gzip -dc "$TEST_ARCHIVE" | head -n 5 | grep -qE 'DEFINE|INSERT|OPTION|CREATE' || true
+    gzip -dc "$TEST_ARCHIVE" | head -n 20 | grep -qE 'DEFINE|INSERT|OPTION|CREATE' || {
+      echo "[oxide-backup] Restore verification FAILED: logical export contains no SurrealQL statements" >&2
+      exit 1
+    }
   else
     tar -tzf "$TEST_ARCHIVE" >/dev/null
     tar -xzf "$TEST_ARCHIVE" -C "$DRILL_DIR"
@@ -91,6 +98,6 @@ if [[ -n "${BACKUP_REMOTE_TARGET:-}" ]]; then
   fi
 fi
 
-# Retain last 72 hourly snapshots locally
+# Retain last 72 hourly snapshots (and matching .sha256 manifests) locally
 find "$BACKUP_DIR" -maxdepth 1 \( -name 'oxide-surreal-*.gz*' -o -name 'oxide-surrealkv-*.tar.gz*' \) -mtime +3 -delete
 echo "[oxide-backup] SurrealDB snapshot complete: $ARCHIVE"

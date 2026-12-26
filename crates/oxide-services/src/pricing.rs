@@ -400,7 +400,7 @@ pub async fn evaluate_purchase_against_reference(
         }
 
         let target_uid = input.notify_user_id.as_deref().unwrap_or(&actor.id);
-        let _ = inject_factory_alert(
+        if let Err(e) = inject_factory_alert(
             ctx,
             target_uid,
             &format!(
@@ -412,7 +412,10 @@ pub async fn evaluate_purchase_against_reference(
             ),
             true,
         )
-        .await;
+        .await
+        {
+            tracing::error!(part_code = %code, user_id = %target_uid, error = %e, "Failed to inject reference price hike alert");
+        }
     }
 
     Ok(PurchaseEvaluationResult {

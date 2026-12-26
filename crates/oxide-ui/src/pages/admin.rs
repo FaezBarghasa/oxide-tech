@@ -118,19 +118,19 @@ pub fn Admin() -> Element {
                 div { class: "ox-card", style: "margin-bottom:16px;",
                     h3 { style: "margin:0 0 12px;", if is_fa { "ایجاد کاربر جدید (کارگاه / عملیات / مشتری VIP — بدون نیاز به پیامک)" } else { "Create User (Staff / Operations / VIP OEM — No SMS Required)" } }
                     div { class: "ox-grid-auto", style: "gap:10px;",
-                        input { class: "ox-input", placeholder: "username", value: "{new_user}", oninput: move |e| new_user.set(e.value()) }
-                        input { class: "ox-input", placeholder: if is_fa { "نام فارسی" } else { "Name (FA)" }, value: "{new_fa}", oninput: move |e| new_fa.set(e.value()) }
-                        input { class: "ox-input", placeholder: "Name (EN)", value: "{new_en}", oninput: move |e| new_en.set(e.value()) }
-                        select { class: "ox-input", value: "{new_role}", oninput: move |e| new_role.set(e.value()),
+                        input { class: "ox-input", "aria-label": "Username", placeholder: "username", value: "{new_user}", oninput: move |e| new_user.set(e.value()) }
+                        input { class: "ox-input", "aria-label": if is_fa { "نام فارسی" } else { "Name (FA)" }, placeholder: if is_fa { "نام فارسی" } else { "Name (FA)" }, value: "{new_fa}", oninput: move |e| new_fa.set(e.value()) }
+                        input { class: "ox-input", "aria-label": "Name (EN)", placeholder: "Name (EN)", value: "{new_en}", oninput: move |e| new_en.set(e.value()) }
+                        select { class: "ox-input", "aria-label": if is_fa { "نقش کاربر" } else { "User Role" }, value: "{new_role}", oninput: move |e| new_role.set(e.value()),
                             option { value: "worker", "worker" }
                             option { value: "operations", "operations" }
                             option { value: "accountant", "accountant" }
                             option { value: "vip_client", "vip_client" }
                         }
-                        input { class: "ox-input", placeholder: if is_fa { "ایستگاه / بخش" } else { "Workstation / Dept" }, value: "{new_dept}", oninput: move |e| new_dept.set(e.value()) }
-                        input { class: "ox-input", placeholder: "EMP-01", value: "{new_code}", oninput: move |e| new_code.set(e.value()) }
-                        input { class: "ox-input", dir: "ltr", placeholder: "09xxxxxxxxx", value: "{new_phone}", oninput: move |e| new_phone.set(e.value()) }
-                        input { class: "ox-input", r#type: "password", placeholder: if is_fa { "رمز عبور (≥۸)" } else { "Password (>=8)" }, value: "{new_pass}", oninput: move |e| new_pass.set(e.value()) }
+                        input { class: "ox-input", "aria-label": if is_fa { "ایستگاه / بخش" } else { "Workstation / Dept" }, placeholder: if is_fa { "ایستگاه / بخش" } else { "Workstation / Dept" }, value: "{new_dept}", oninput: move |e| new_dept.set(e.value()) }
+                        input { class: "ox-input", "aria-label": if is_fa { "کد پرسنلی" } else { "Employee Code" }, placeholder: "EMP-01", value: "{new_code}", oninput: move |e| new_code.set(e.value()) }
+                        input { class: "ox-input", "aria-label": if is_fa { "شماره موبایل" } else { "Phone" }, dir: "ltr", placeholder: "09xxxxxxxxx", value: "{new_phone}", oninput: move |e| new_phone.set(e.value()) }
+                        input { class: "ox-input", "aria-label": if is_fa { "رمز عبور" } else { "Password" }, r#type: "password", placeholder: if is_fa { "رمز عبور (≥۸)" } else { "Password (>=8)" }, value: "{new_pass}", oninput: move |e| new_pass.set(e.value()) }
                     }
                     button {
                         class: "ox-btn ox-btn-primary", style: "margin-top:12px;", r#type: "button",

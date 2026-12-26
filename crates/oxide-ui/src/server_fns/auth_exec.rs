@@ -241,12 +241,16 @@ pub async fn logout_action() -> Result<(), ServerFnError> {
                 .map_err(ServerFnError::new)?;
             let hash = oxide_services::security::hash_session_token(&token);
             ctx.auth_cache.remove(&hash);
-            let _ = ctx
+            if let Err(e) = ctx
                 .db
                 .inner
                 .query("DELETE sessions WHERE token_hash = $th;")
                 .bind(("th", hash))
-                .await;
+                .await
+                .and_then(|r| r.check())
+            {
+                tracing::error!(error = %e, "Failed to delete session row on logout");
+            }
         }
         set_session_cookie("", Some(0));
         Ok(())

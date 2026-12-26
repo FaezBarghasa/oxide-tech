@@ -59,7 +59,7 @@ src: url('{jbmono}') format('woff2');
 --text: #f8f8fa;
 --text-muted: #b8b5be;
 --text-subtle: #9492a0;
---accent: #c1552c;
+--accent: #b44a22;
 --accent-bright: #ff7f41;
 --on-accent: #ffffff;
 --success: #10b981;
@@ -100,7 +100,7 @@ input[type="range"]::-moz-range-thumb {{ width: 16px; height: 16px; border-radiu
 .ox-holo-stage.cad-mode .ox-holo-core img {{ filter: grayscale(1) sepia(1) hue-rotate(165deg) saturate(2.2) brightness(0.92); opacity: 0.72; }}
 .ox-holo-glass {{ border: 1px solid rgba(201,122,58,0.45); background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(201,122,58,0.04)); align-items: flex-start; justify-content: flex-end; padding: 10px; pointer-events: none; }}
 .ox-holo-stage.cad-mode .ox-holo-glass {{ border-color: rgba(56,189,248,0.65); }}
-.ox-holo-tag {{ font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(9,9,11,0.78); color: var(--accent-bright); border: 1px solid rgba(201,122,58,0.4); }}
+.ox-holo-tag {{ font-size: 0.75rem; padding: 2px 7px; border-radius: 999px; background: rgba(9,9,11,0.78); color: var(--accent-bright); border: 1px solid rgba(201,122,58,0.4); }}
 .ox-holo-stage.cad-mode .ox-holo-tag {{ color: #7dd3fc; border-color: rgba(56,189,248,0.55); }}
 .ox-holo-corner {{ position: absolute; width: 14px; height: 14px; border-color: rgba(201,122,58,0.6); pointer-events: none; }}
 .ox-holo-stage.cad-mode .ox-holo-corner {{ border-color: rgba(56,189,248,0.8); }}
@@ -108,7 +108,7 @@ input[type="range"]::-moz-range-thumb {{ width: 16px; height: 16px; border-radiu
 .ox-holo-corner.tr {{ top: 10px; right: 10px; border-top: 2px solid; border-right: 2px solid; }}
 .ox-holo-corner.bl {{ bottom: 10px; left: 10px; border-bottom: 2px solid; border-left: 2px solid; }}
 .ox-holo-corner.br {{ bottom: 10px; right: 10px; border-bottom: 2px solid; border-right: 2px solid; }}
-.ox-holo-hint {{ position: absolute; bottom: 10px; inset-inline-end: 12px; font-size: 0.68rem; padding: 2px 8px; border-radius: 999px; background: rgba(9,9,11,0.72); color: var(--text-subtle); border: 1px solid var(--border-subtle); pointer-events: none; }}
+.ox-holo-hint {{ position: absolute; bottom: 10px; inset-inline-end: 12px; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: rgba(9,9,11,0.72); color: var(--text-subtle); border: 1px solid var(--border-subtle); pointer-events: none; }}
 .ox-holo-controls {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: rgba(12,14,18,0.85); }}
 .ox-holo-slider-wrap {{ display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px; font-size: 0.8rem; color: var(--text-muted); }}
 .ox-holo-slider-wrap input[type="range"] {{ flex: 1; min-width: 80px; }}

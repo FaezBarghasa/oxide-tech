@@ -178,10 +178,10 @@ pub fn VipPortal() -> Element {
                     div { class: "ox-card", style: "margin-top:18px;",
                         h3 { style: "margin:0 0 10px;", if is_fa { "درخواست حساب VIP / استعلام قیمت کارخانه‌ها" } else { "Call Us / Request OEM Account" } }
                         div { class: "ox-grid-auto", style: "gap:10px;",
-                            input { class: "ox-input", placeholder: if is_fa { "نام کارخانه" } else { "Company Name" }, value: "{req_company}", oninput: move |e| req_company.set(e.value()) }
-                            input { class: "ox-input", placeholder: if is_fa { "نام رابط" } else { "Contact Person" }, value: "{req_contact}", oninput: move |e| req_contact.set(e.value()) }
-                            input { class: "ox-input", placeholder: if is_fa { "شماره تماس" } else { "Phone" }, value: "{req_phone}", oninput: move |e| req_phone.set(e.value()) }
-                            input { class: "ox-input", placeholder: if is_fa { "نوع دستگاه (اتوکلاو، انکوباتور...)" } else { "Machine Fleet" }, value: "{req_fleet}", oninput: move |e| req_fleet.set(e.value()) }
+                            input { class: "ox-input", "aria-label": if is_fa { "نام کارخانه" } else { "Company Name" }, placeholder: if is_fa { "نام کارخانه" } else { "Company Name" }, value: "{req_company}", oninput: move |e| req_company.set(e.value()) }
+                            input { class: "ox-input", "aria-label": if is_fa { "نام رابط" } else { "Contact Person" }, placeholder: if is_fa { "نام رابط" } else { "Contact Person" }, value: "{req_contact}", oninput: move |e| req_contact.set(e.value()) }
+                            input { class: "ox-input", "aria-label": if is_fa { "شماره تماس" } else { "Phone" }, placeholder: if is_fa { "شماره تماس" } else { "Phone" }, value: "{req_phone}", oninput: move |e| req_phone.set(e.value()) }
+                            input { class: "ox-input", "aria-label": if is_fa { "نوع دستگاه" } else { "Machine Fleet" }, placeholder: if is_fa { "نوع دستگاه (اتوکلاو، انکوباتور...)" } else { "Machine Fleet" }, value: "{req_fleet}", oninput: move |e| req_fleet.set(e.value()) }
                         }
                         button {
                             class: "ox-btn ox-btn-primary", style: "margin-top:10px;", r#type: "button",
@@ -282,8 +282,8 @@ fn VipAuthenticatedOrders(
                 span { class: "ox-mono", style: "color:var(--success);font-weight:700;", "{format_money(data.store_credit_irr, cur)}" }
             }
             div { class: "ox-field", style: "max-width:360px;margin-bottom:12px;",
-                label { class: "ox-label", if is_fa { "کد پیگیری فیش بانکی" } else { "Bank Slip Reference" } }
-                input { class: "ox-input", placeholder: "SLIP-1405-001", value: "{slip_ref}", oninput: move |e| slip_ref.set(e.value()) }
+                label { r#for: "vip-slip-ref", class: "ox-label", if is_fa { "کد پیگیری فیش بانکی" } else { "Bank Slip Reference" } }
+                input { id: "vip-slip-ref", class: "ox-input", placeholder: "SLIP-1405-001", value: "{slip_ref}", oninput: move |e| slip_ref.set(e.value()) }
             }
             div { class: "ox-table-wrap",
                 table { class: "ox-table",

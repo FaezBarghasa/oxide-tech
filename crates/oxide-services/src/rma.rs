@@ -106,15 +106,27 @@ pub async fn create_paid_rma_repair(
             .take(0)
             .map_err(|e| ServiceError::Internal(e.to_string()))?;
         if updated.is_empty() {
-            // Roll back already-deducted parts on failure
+            // Roll back already-deducted parts on failure and surface any rollback failure loudly.
+            let mut rollback_failed = Vec::new();
             for (rb_code, rb_qty) in deducted {
-                let _ = ctx
+                if let Err(e) = ctx
                     .db
                     .inner
                     .query("UPDATE stores_parts SET stock_qty = stock_qty + $qty WHERE part_code = $code;")
-                    .bind(("code", rb_code))
+                    .bind(("code", rb_code.clone()))
                     .bind(("qty", rb_qty))
-                    .await;
+                    .await
+                    .and_then(|r| r.check())
+                {
+                    tracing::error!(part_code = %rb_code, qty = rb_qty, error = %e, "RMA stock rollback failed");
+                    rollback_failed.push(rb_code);
+                }
+            }
+            if !rollback_failed.is_empty() {
+                return Err(ServiceError::Internal(format!(
+                    "Insufficient stock for RMA part '{code}' and rollback failed for: {}. Manual reconciliation required.",
+                    rollback_failed.join(", ")
+                )));
             }
             return Err(ServiceError::Conflict(format!(
                 "Insufficient stock in Stores for RMA part '{code}' (requested {}).",

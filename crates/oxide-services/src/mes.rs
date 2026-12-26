@@ -249,7 +249,9 @@ pub async fn record_quality_strike(
         {
             let msg = format!("Strike #{strike_number} approval pending for {worker} ({pid})");
             for uid in uids {
-                let _ = crate::todos::inject_factory_alert(ctx, &uid, &msg, true).await;
+                if let Err(e) = crate::todos::inject_factory_alert(ctx, &uid, &msg, true).await {
+                    tracing::error!(approver_id = %uid, proposal_id = %pid, error = %e, "Failed to inject strike approval alert");
+                }
             }
         }
         Some(pid)

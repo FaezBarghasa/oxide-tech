@@ -554,7 +554,7 @@ pub async fn transition_sayadi_check(
     .await?;
 
     if status == "BOUNCED" {
-        let _ = inject_factory_alert(
+        if let Err(e) = inject_factory_alert(
             ctx,
             &actor.id,
             &format!(
@@ -563,7 +563,10 @@ pub async fn transition_sayadi_check(
             ),
             true,
         )
-        .await;
+        .await
+        {
+            tracing::error!(check_id = %chk.id, error = %e, "Failed to inject Sayadi BOUNCED alert");
+        }
     }
 
     chk.status = status;
@@ -593,10 +596,6 @@ pub async fn run_worker_payroll(
         input.prior_debt_irr,
         input.new_advance_irr,
     );
-    let total_deduction = input
-        .penalties_irr
-        .saturating_add(input.prior_debt_irr)
-        .saturating_add(input.new_advance_irr);
 
     let mut lines = Vec::new();
     if input.earned_piecework_irr > 0 {
@@ -630,8 +629,7 @@ pub async fn run_worker_payroll(
         });
     }
     if lines.is_empty() {
-        // Keep entry balanced even if total deduction exceeds earned wage
-        let _ = total_deduction;
+        // Keep entry balanced even if deductions exceed earned wage
         lines.push(JournalLineInput {
             account_code: "1350".into(),
             account_name: "Worker Advances and Receivables".into(),
