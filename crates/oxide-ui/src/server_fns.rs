@@ -1586,3 +1586,119 @@ pub async fn upload_bank_slip_action(
         unreachable!()
     }
 }
+
+#[server]
+pub async fn record_triage_action(
+    workorder_id: String,
+    outcome: String,
+    qty: i64,
+    spare_part_code: Option<String>,
+    spare_part_qty: Option<i64>,
+    fault_note: Option<String>,
+) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let res = oxide_services::mes::record_triage(
+            &ctx,
+            &user,
+            oxide_services::mes::TriageInput {
+                workorder_id,
+                worker_id: user.id.clone(),
+                outcome,
+                qty,
+                spare_part_code,
+                spare_part_qty,
+                fault_note,
+            },
+        )
+        .await
+        .map_err(service_err)?;
+        Ok(format!("{} x {} -> {}", res.qty, res.outcome, res.destination))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn record_strike_action(
+    worker_id: String,
+    reason: String,
+    fault_photo_url: Option<String>,
+) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let res = oxide_services::mes::record_quality_strike(
+            &ctx,
+            &user,
+            &worker_id,
+            &reason,
+            fault_photo_url.as_deref(),
+        )
+        .await
+        .map_err(service_err)?;
+        Ok(format!(
+            "Strike #{} (pending={})",
+            res.strike_number, res.penalty_pending
+        ))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn post_simple_voucher_action(
+    description: String,
+    period_key: String,
+    debit_account: String,
+    credit_account: String,
+    amount_irr: i64,
+    party_name: String,
+) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Accounting).await?;
+        let party = if party_name.trim().is_empty() {
+            None
+        } else {
+            Some(party_name.trim().to_string())
+        };
+        let je = oxide_services::accounting::post_journal_entry(
+            &ctx,
+            &user,
+            oxide_services::accounting::JournalEntryInput {
+                description,
+                reference_id: "MANUAL-UI".into(),
+                period_key,
+                lines: vec![
+                    oxide_services::accounting::JournalLineInput {
+                        account_code: debit_account.clone(),
+                        account_name: debit_account,
+                        party_name: party.clone(),
+                        debit_irr: amount_irr,
+                        credit_irr: 0,
+                    },
+                    oxide_services::accounting::JournalLineInput {
+                        account_code: credit_account.clone(),
+                        account_name: credit_account,
+                        party_name: party,
+                        debit_irr: 0,
+                        credit_irr: amount_irr,
+                    },
+                ],
+            },
+        )
+        .await
+        .map_err(service_err)?;
+        Ok(format!("{} ({} IRR)", je.entry_id, je.total_debit_irr))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}

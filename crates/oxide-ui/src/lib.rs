@@ -40,6 +40,7 @@ use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
 use components::charts::{BarChart, ChartDatum};
 use components::hologram_viewer::{HologramViewer, ViewerDevice};
+use components::marketing::MarketingSections;
 use pages::accounting::Accounting;
 use pages::admin::Admin;
 use pages::crm_vip::CrmVip;
@@ -50,8 +51,9 @@ use server_fns::{
     import_altium_bom_action, list_audit_logs_action, list_bom_revisions_action, list_kits_action,
     list_parts_action, list_purchase_drafts_action, list_rma_repairs_action, list_todos_action,
     list_warehouse_balances_action, list_workorders_action, login_action, logout_action,
-    sync_stopwatch_batch_action, toggle_todo_action, transfer_stock_action,
-    update_workorder_progress_action, CreatePaidRmaRequest, DraftPackPoRequest, SessionInfo,
+    record_strike_action, record_triage_action, sync_stopwatch_batch_action, toggle_todo_action,
+    transfer_stock_action, update_workorder_progress_action, CreatePaidRmaRequest,
+    DraftPackPoRequest, SessionInfo,
 };
 use theme::{
     build_stylesheet, IMG_AUTH_HERO, IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_LOGO, IMG_OSCILLOSCOPE,
@@ -334,6 +336,7 @@ fn Home() -> Element {
                 }
             }
 
+            MarketingSections { is_fa }
             footer { class: "ox-footer",
                 div { if is_fa { "© 1405 اکساید تک — سیستم‌های نهفته و کنترل صنعتی" } else { "© 2026 Oxide-Tech — Embedded & Industrial Control Systems" } }
                 div { class: "ox-mono", "oxide-tech.com" }
@@ -1209,6 +1212,13 @@ fn Workbench() -> Element {
     let mut todo_input = use_signal(String::new);
     let mut sw_task = use_signal(|| "Solder Pot".to_string());
     let mut sw_secs = use_signal(|| "300".to_string());
+    let mut trg_wo = use_signal(|| "WO-1".to_string());
+    let mut trg_outcome = use_signal(|| "good".to_string());
+    let mut trg_qty = use_signal(|| "1".to_string());
+    let mut trg_spare = use_signal(String::new);
+    let mut str_worker = use_signal(|| "USR-KAREN".to_string());
+    let mut str_reason = use_signal(String::new);
+    let mut str_photo = use_signal(String::new);
 
     let content = match has_session {
         false => {
@@ -1331,6 +1341,84 @@ fn Workbench() -> Element {
                     },
                     Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا: {e}" } },
                     None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                }
+                div { class: "ox-grid-2", style: "gap:14px;margin-top:18px;",
+                    div { class: "ox-card",
+                        h3 { style: "margin:0 0 10px;", if is_fa { "تریاژ پس از تست (Good / Fixable / Dead)" } else { "Post-Test Triage" } }
+                        div { class: "ox-grid-auto", style: "gap:8px;",
+                            div { class: "ox-field",
+                                label { r#for: "trg-wo", class: "ox-label", "WO" }
+                                input { id: "trg-wo", class: "ox-input", value: "{trg_wo}", oninput: move |e| trg_wo.set(e.value()) }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "trg-out", class: "ox-label", if is_fa { "نتیجه" } else { "Outcome" } }
+                                select { id: "trg-out", class: "ox-input", value: "{trg_outcome}", onchange: move |e| trg_outcome.set(e.value()),
+                                    option { value: "good", "Good" }
+                                    option { value: "fixable", "Fixable" }
+                                    option { value: "dead", "Dead (Scrap)" }
+                                }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "trg-qty", class: "ox-label", if is_fa { "تعداد" } else { "Qty" } }
+                                input { id: "trg-qty", class: "ox-input", r#type: "number", value: "{trg_qty}", oninput: move |e| trg_qty.set(e.value()) }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "trg-spare", class: "ox-label", if is_fa { "قطعه یدکی (اختیاری)" } else { "Spare Part (opt)" } }
+                                input { id: "trg-spare", class: "ox-input", value: "{trg_spare}", oninput: move |e| trg_spare.set(e.value()) }
+                            }
+                        }
+                        button {
+                            class: "ox-btn ox-btn-primary ox-btn-sm", style: "margin-top:10px;", r#type: "button",
+                            onclick: move |_| {
+                                let wo = trg_wo.read().clone();
+                                let out = trg_outcome.read().clone();
+                                let qty = trg_qty.read().trim().parse::<i64>().unwrap_or(1);
+                                let sp = trg_spare.read().trim().to_string();
+                                let sp_opt = if sp.is_empty() { None } else { Some(sp) };
+                                let sp_qty = sp_opt.as_ref().map(|_| 1);
+                                spawn(async move {
+                                    match record_triage_action(wo, out, qty, sp_opt, sp_qty, None).await {
+                                        Ok(m) => feedback.set(Some((true, m))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "ثبت تریاژ" } else { "Record Triage" }
+                        }
+                    }
+                    div { class: "ox-card",
+                        h3 { style: "margin:0 0 10px;", if is_fa { "ثبت اخطار کیفی (۳-اخطار + عکس)" } else { "3-Strike Quality Log" } }
+                        div { class: "ox-grid-auto", style: "gap:8px;",
+                            div { class: "ox-field",
+                                label { r#for: "str-wrk", class: "ox-label", if is_fa { "اپراتور" } else { "Worker ID" } }
+                                input { id: "str-wrk", class: "ox-input", value: "{str_worker}", oninput: move |e| str_worker.set(e.value()) }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "str-rsn", class: "ox-label", if is_fa { "شرح خطا" } else { "Fault Reason" } }
+                                input { id: "str-rsn", class: "ox-input", value: "{str_reason}", oninput: move |e| str_reason.set(e.value()) }
+                            }
+                            div { class: "ox-field",
+                                label { r#for: "str-pho", class: "ox-label", if is_fa { "لینک عکس خطا (>3)" } else { "Fault Photo URL (>3)" } }
+                                input { id: "str-pho", class: "ox-input", value: "{str_photo}", oninput: move |e| str_photo.set(e.value()) }
+                            }
+                        }
+                        button {
+                            class: "ox-btn ox-btn-sm", style: "margin-top:10px;", r#type: "button",
+                            onclick: move |_| {
+                                let w = str_worker.read().clone();
+                                let r = str_reason.read().clone();
+                                let p = str_photo.read().trim().to_string();
+                                let p_opt = if p.is_empty() { None } else { Some(p) };
+                                spawn(async move {
+                                    match record_strike_action(w, r, p_opt).await {
+                                        Ok(m) => feedback.set(Some((true, m))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "ثبت اخطار" } else { "Log Strike" }
+                        }
+                    }
                 }
                 div { class: "ox-card", style: "margin-top:18px;",
                     h3 { style: "margin:0 0 10px;", if is_fa { "لیست کارهای هوشمند (To-Do)" } else { "Smart To-Do Hub" } }

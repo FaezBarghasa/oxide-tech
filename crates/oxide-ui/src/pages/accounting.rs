@@ -1,5 +1,7 @@
 use crate::components::charts::{BarChart, ChartDatum, DonutChart};
-use crate::server_fns::{get_accounting_overview_action, transition_sayadi_check_action};
+use crate::server_fns::{
+    get_accounting_overview_action, post_simple_voucher_action, transition_sayadi_check_action,
+};
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
@@ -11,6 +13,12 @@ pub fn Accounting() -> Element {
     let is_fa = *state.lang_fa.read();
     let mut use_toman = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
+    let mut v_desc = use_signal(String::new);
+    let mut v_period = use_signal(|| "1405-02".to_string());
+    let mut v_dr = use_signal(|| "1010".to_string());
+    let mut v_cr = use_signal(|| "4000".to_string());
+    let mut v_amt = use_signal(|| "1000000".to_string());
+    let mut v_party = use_signal(String::new);
 
     let content = match has_session {
         false => {
@@ -51,6 +59,53 @@ pub fn Accounting() -> Element {
                 }
                 if let Some((ok, msg)) = feedback.read().as_ref() {
                     div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
+                }
+                div { class: "ox-card", style: "margin-bottom:16px;",
+                    h3 { style: "margin:0 0 12px;", if is_fa { "ثبت سند دوبل دستی (ریال صحیح)" } else { "Post Balanced Manual Voucher (Integer IRR)" } }
+                    div { class: "ox-grid-auto", style: "gap:10px;",
+                        div { class: "ox-field",
+                            label { r#for: "v-desc", class: "ox-label", if is_fa { "شرح سند" } else { "Description" } }
+                            input { id: "v-desc", class: "ox-input", value: "{v_desc}", oninput: move |e| v_desc.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "v-dr", class: "ox-label", if is_fa { "کد بدهکار" } else { "Debit GL" } }
+                            input { id: "v-dr", class: "ox-input", value: "{v_dr}", oninput: move |e| v_dr.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "v-cr", class: "ox-label", if is_fa { "کد بستانکار" } else { "Credit GL" } }
+                            input { id: "v-cr", class: "ox-input", value: "{v_cr}", oninput: move |e| v_cr.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "v-amt", class: "ox-label", if is_fa { "مبلغ (ریال)" } else { "Amount (IRR)" } }
+                            input { id: "v-amt", class: "ox-input", r#type: "number", value: "{v_amt}", oninput: move |e| v_amt.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "v-party", class: "ox-label", if is_fa { "طرف حساب" } else { "Party" } }
+                            input { id: "v-party", class: "ox-input", value: "{v_party}", oninput: move |e| v_party.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "v-per", class: "ox-label", if is_fa { "دوره مالی" } else { "Period" } }
+                            input { id: "v-per", class: "ox-input", value: "{v_period}", oninput: move |e| v_period.set(e.value()) }
+                        }
+                    }
+                    button {
+                        class: "ox-btn ox-btn-primary ox-btn-sm", style: "margin-top:12px;", r#type: "button",
+                        onclick: move |_| {
+                            let desc = v_desc.read().clone();
+                            let per = v_period.read().clone();
+                            let dr = v_dr.read().clone();
+                            let cr = v_cr.read().clone();
+                            let amt = v_amt.read().trim().parse::<i64>().unwrap_or(0);
+                            let party = v_party.read().clone();
+                            spawn(async move {
+                                match post_simple_voucher_action(desc, per, dr, cr, amt, party).await {
+                                    Ok(m) => { feedback.set(Some((true, m))); overview.restart(); }
+                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                                }
+                            });
+                        },
+                        if is_fa { "ثبت سند متوازن" } else { "Post Balanced Voucher" }
+                    }
                 }
                 match &*overview.read() {
                     Some(Ok(data)) => {
