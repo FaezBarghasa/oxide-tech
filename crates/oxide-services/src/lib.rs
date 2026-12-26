@@ -87,14 +87,25 @@ impl OxideContext {
 
     /// Deletes all persisted sessions for `user_id` from SurrealDB and evicts them from `auth_cache`.
     pub async fn revoke_all_user_sessions(&self, user_id: &str) -> Result<(), ServiceError> {
+        let raw = user_id.trim();
+        let bare = raw.strip_prefix("users:").unwrap_or(raw).trim_matches('`');
+        let prefixed = format!("users:{bare}");
+        let backtick = format!("users:`{bare}`");
         self.db
             .inner
-            .query("DELETE sessions WHERE user_id = $uid;")
-            .bind(("uid", user_id.to_string()))
+            .query("DELETE sessions WHERE user_id = $raw OR user_id = $prefixed OR user_id = $backtick OR user_id = $bare;")
+            .bind(("raw", raw.to_string()))
+            .bind(("prefixed", prefixed.clone()))
+            .bind(("backtick", backtick.clone()))
+            .bind(("bare", bare.to_string()))
             .await
             .and_then(|r| r.check())
             .map_err(|e| ServiceError::Internal(e.to_string()))?;
-        self.invalidate_user_sessions(user_id);
+        self.auth_cache.retain(|_, v| {
+            let vid = v.user.id.as_str();
+            let vbare = vid.strip_prefix("users:").unwrap_or(vid).trim_matches('`');
+            vbare != bare
+        });
         Ok(())
     }
 

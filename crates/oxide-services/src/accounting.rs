@@ -401,6 +401,12 @@ pub async fn register_sayadi_check(
             "direction must be RECEIVABLE or PAYABLE.".into(),
         ));
     }
+    let sayadi_clean = oxide_core::validation::normalize_digits_to_ascii(&input.sayadi_id);
+    if !oxide_core::validation::is_valid_sayadi_id(&sayadi_clean) {
+        return Err(ServiceError::BadRequest(
+            "Sayadi check ID must be exactly 16 digits.".into(),
+        ));
+    }
     let id = format!("CHK-{}", &Uuid::new_v4().simple().to_string()[..8]);
     let now = Utc::now().to_rfc3339();
     ctx.db
@@ -413,7 +419,7 @@ pub async fn register_sayadi_check(
              };",
         )
         .bind(("id", id.clone()))
-        .bind(("sid", input.sayadi_id.trim().to_string()))
+        .bind(("sid", sayadi_clean.clone()))
         .bind(("dir", dir.clone()))
         .bind(("party", input.party_name.trim().to_string()))
         .bind(("bank", input.bank_name.trim().to_string()))

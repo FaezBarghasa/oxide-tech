@@ -188,11 +188,15 @@ pub async fn set_user_status(
         ));
     }
     let status = if active { "active" } else { "inactive" };
+    let bare = target_user_id.trim().strip_prefix("users:").unwrap_or(target_user_id.trim()).trim_matches('`');
+    let prefixed = format!("users:{bare}");
     ctx.db
         .inner
-        .query("UPDATE users SET status = $st WHERE type::string(id) = $uid;")
+        .query("UPDATE users SET status = $st WHERE type::string(id) = $uid OR type::string(id) = $prefixed OR string::contains(type::string(id), $bare);")
         .bind(("st", status))
         .bind(("uid", target_user_id.to_string()))
+        .bind(("prefixed", prefixed))
+        .bind(("bare", bare.to_string()))
         .await
         .and_then(|r| r.check())
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
