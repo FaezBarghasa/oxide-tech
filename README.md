@@ -15,9 +15,9 @@ Single-binary pure-Rust application (**Dioxus 0.7 fullstack** + embedded **Surre
 | **`oxide-os` (root)** | Monolithic fullstack entrypoint (`src/main.rs`). |
 | **`crates/oxide-core/`** | Exact integer `Rial(i64)` / `RialSum(i128)` money math, Jalali calendar, RBAC, bilingual FA/EN `i18n`, validation, and DTOs. |
 | **`crates/oxide-calculators/`** | Manufacturing, MRP, dynamic pricing, asymmetric purchase rule, and 500-vector golden parity suite. |
-| **`crates/oxide-db/`** | Embedded SurrealDB 4.1.5 schema, transactional migrations (`migrations/000..001`), and seed fixtures. |
-| **`crates/oxide-services/`** | In-process auth (Scrypt + sessions + rate limiting), users, RBAC enforcement, and audit logging. |
-| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`/` showcase, `/login` 50/50 split claim/login, `/executive`, `/ops`, `/workbench`, `/vip-portal`), bundled local `.woff2` fonts & WebP assets via `asset!()`. |
+| **`crates/oxide-db/`** | Embedded SurrealDB 4.1.5 schema, transactional migrations (`migrations/000..004`), and seed fixtures. |
+| **`crates/oxide-services/`** | In-process auth, settings, audit, MES, timetracker, todos, WMS (7 warehouses), Altium BOM, MRP, RMA, Accounting v2, Dynamic Pricing, CRM v2, VIP Sales, SLA Worker, CMS, Analytics BI, and Warehouse Predictions. |
+| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`/`, `/login`, `/executive`, `/ops`, `/accounting`, `/pricing`, `/crm`, `/admin`, `/workbench`, `/vip-portal`), bundled local `.woff2` fonts & WebP assets via `asset!()`. |
 
 ## Quick Start
 
@@ -48,6 +48,7 @@ OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wa
 | [docs/VISUAL_COMPARISON.md](docs/VISUAL_COMPARISON.md) | Side-by-side all-pages screenshot gallery (Legacy TS/React vs Rust v2.0) |
 | [docs/TESTING_AND_QA.md](docs/TESTING_AND_QA.md) | Quality gates, test inventory, ephemeral Playwright E2E checklist |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Build, deploy, rollback, TLS cookie flags, backups |
+| [docs/PHASE6_CUTOVER_RUNBOOK.md](docs/PHASE6_CUTOVER_RUNBOOK.md) | Phase 6 staging rehearsal (`192.168.100.121`), Iranian VPS cutover, legacy retirement gate |
 | [CHANGELOG.md](CHANGELOG.md) | Release and commit history (Keep a Changelog format) |
 | [docs/oxide-tech-product-design-guide.md](docs/oxide-tech-product-design-guide.md) | Product design & UX guide |
 | [docs/oxide-tech-visual-identity.md](docs/oxide-tech-visual-identity.md) | Brand visual identity & typography guide |
@@ -64,6 +65,6 @@ OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wa
 | Warehouse inventory (`/ops`) | **Shipped** | Search + live `+10` / `-1` stock adjustments audited in DB |
 | SMT Workbench (`/workbench`) | **Shipped** | Live `+1` / `Complete` workorder progress updates (`RETURN VALUE` verified) |
 | Golden math engine (`oxide-calculators`) | **Shipped** | `500/500` bit-exact vectors matching `packages/shared/oxideMath.ts` |
-| `pricing` UI, `mes` stage transitions | Planned | Next vertical slices (reuse `oxide-calculators`) |
-| `accountingV2`, `crmV2`, `cart`, `logistics` | Planned | Deferred — double-entry & RFQ transactional contracts |
-| `calibrationAttendance`, `cms`, `comms`, `copilot`, `settings`, `sop`, `vendorPortal` | Planned | Deferred |
+| `pricing`, `mes`, `wms`, `altium`, `mrp`, `rma` | **Shipped (Phases 1–2 & 3)** | 7 warehouses, negative-stock lock, ECO archive, landed cost PO, paid RMA, Macro-Index & BOM cascade (`/ops`, `/pricing`) |
+| `accountingV2`, `crmV2`, `sales` / `sla_worker`, `cms`, `analytics` | **Shipped (Phases 3–5)** | Balanced integer GL, Sayadi checks, cash-advance rollover, 7 OEMs, 5d/10d Nowruz SLA, store credit, BI & SHA-256 backup (`/accounting`, `/crm`, `/admin`) |
+| `calibrationAttendance`, `comms`, `copilot`, `vendorPortal` | Deferred (Day 31+) | Post-freeze extras per Phase 6 runbook |
