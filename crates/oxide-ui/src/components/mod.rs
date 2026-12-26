@@ -1,3 +1,4 @@
+pub mod chrome;
 pub mod charts;
 pub mod drawer;
 pub mod hologram_viewer;
