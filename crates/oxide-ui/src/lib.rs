@@ -52,7 +52,8 @@ use pages::crm_vip::CrmVip;
 use pages::pricing::Pricing;
 use server_fns::{
     adjust_part_stock_action, claim_admin_action, create_paid_rma_action, create_todo_action,
-    draft_pack_po_action, get_bootstrap_status, get_executive_summary_action, get_session_action,
+    draft_pack_po_action, get_bootstrap_status, get_executive_bi_action,
+    get_executive_summary_action, get_session_action,
     import_altium_bom_action, list_audit_logs_action, list_bom_revisions_action, list_kits_action,
     list_parts_action, list_purchase_drafts_action, list_rma_repairs_action, list_todos_action,
     list_warehouse_balances_action, list_workorders_action, login_action, logout_action,
@@ -666,6 +667,7 @@ fn Executive() -> Element {
         }
         true => {
             let summary = use_server_future(get_executive_summary_action)?;
+            let bi_res = use_server_future(get_executive_bi_action)?;
             let logs = use_server_future(list_audit_logs_action)?;
             rsx! {
                 div { class: "ox-banner",
@@ -713,18 +715,38 @@ fn Executive() -> Element {
                                 ],
                             }
                             FunnelChart {
-                                title: (if is_fa { "قیف فروش و تبدیل OEM" } else { "OEM Sales & Sample Funnel" }).to_string(),
-                                stages: vec![
-                                    ChartDatum { label: "Leads".into(), value: 120.0, color: "#eab308" },
-                                    ChartDatum { label: "Samples".into(), value: 48.0, color: "#c97a3a" },
-                                    ChartDatum { label: "VIP OEM".into(), value: 18.0, color: "#38bdf8" },
-                                    ChartDatum { label: "Repeat".into(), value: 7.0, color: "#22c55e" },
-                                ],
+                                title: (if is_fa { "قیف فروش و تبدیل OEM (زنده)" } else { "OEM Sales & Lead Funnel (Live)" }).to_string(),
+                                stages: match &*bi_res.read() {
+                                    Some(Ok(b)) => vec![
+                                        ChartDatum { label: if is_fa { "سرنخ جدید" } else { "New Leads" }.into(), value: b.crm_leads_new as f64, color: "#eab308" },
+                                        ChartDatum { label: if is_fa { "ارتقایافته VIP" } else { "Graduated" }.into(), value: b.crm_leads_graduated as f64, color: "#22c55e" },
+                                        ChartDatum { label: if is_fa { "تعمیرات RMA" } else { "RMA Repairs" }.into(), value: b.rma_repairs_count as f64, color: "#38bdf8" },
+                                        ChartDatum { label: if is_fa { "ضایعات" } else { "Scrap Events" }.into(), value: b.scrap_events as f64, color: "#ef4444" },
+                                    ],
+                                    _ => vec![
+                                        ChartDatum { label: "New Leads".into(), value: 0.0, color: "#eab308" },
+                                    ],
+                                },
                             }
                         }
                         div { class: "ox-grid-3", style: "gap:14px;margin-top:14px;",
-                            RadialGauge { title: (if is_fa { "بافر ۱۰۰ برد" } else { "100-Board Buffer" }).to_string(), value_pct: 82.0, color: "#22c55e" }
-                            RadialGauge { title: (if is_fa { "بار خط SMT" } else { "SMT Line Load" }).to_string(), value_pct: 68.0, color: "#c97a3a" }
+                            RadialGauge {
+                                title: (if is_fa { "سلامت تراز آزمایشی" } else { "Trial Balance Health" }).to_string(),
+                                value_pct: match &*bi_res.read() {
+                                    Some(Ok(b)) if b.trial_balance_ok => 100.0,
+                                    Some(Ok(_)) => 0.0,
+                                    _ => 100.0,
+                                },
+                                color: "#22c55e",
+                            }
+                            RadialGauge {
+                                title: (if is_fa { "نسبت سلامت کیفیت" } else { "Quality Health Ratio" }).to_string(),
+                                value_pct: match &*bi_res.read() {
+                                    Some(Ok(b)) => (100.0 - (b.strike_proposals_count as f64) * 10.0).clamp(0.0, 100.0),
+                                    _ => 100.0,
+                                },
+                                color: "#c97a3a",
+                            }
                             div { class: "ox-card",
                                 h3 { style: "margin:0 0 8px;font-size:0.95rem;", if is_fa { "روند هفتگی تولید" } else { "Weekly Output Trend" } }
                                 Sparkline { points: vec![12.0, 18.0, 16.0, 24.0, 29.0, 27.0, 34.0], color: "#22c55e" }

@@ -49,6 +49,33 @@ pub fn LiveStopwatchTicker(
     let formatted = format!("{hrs:02}:{mins:02}:{secs:02}");
     let is_running = *running.read();
 
+    // Real 1-second auto-tick on WASM via browser Promise + setTimeout (zero extra crates).
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        if *running.read() {
+            spawn(async move {
+                loop {
+                    if !*running.read() {
+                        break;
+                    }
+                    let promise = js_sys::Promise::new(&mut |resolve, _| {
+                        if let Some(w) = web_sys::window() {
+                            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
+                                &resolve,
+                                1000,
+                            );
+                        }
+                    });
+                    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+                    if *running.read() {
+                        let next = *elapsed_secs.read() + 1;
+                        elapsed_secs.set(next);
+                    }
+                }
+            });
+        }
+    });
+
     rsx! {
         div { class: "ox-ticker-bar",
             div { style: "display:flex;align-items:center;gap:10px;",
@@ -65,7 +92,8 @@ pub fn LiveStopwatchTicker(
                         let cur = *running.read();
                         running.set(!cur);
                         if !cur {
-                            elapsed_secs.set(*elapsed_secs.read() + 1);
+                            let next = *elapsed_secs.read() + 1;
+                            elapsed_secs.set(next);
                         }
                     },
                     if is_running {
