@@ -89,8 +89,8 @@ pub async fn stop_session(
         .query(
             "UPDATE timetracker_sessions \
              SET stopped_at = $now, duration_secs = $dur \
-             WHERE id = $id AND user_id = $uid \
-             RETURN id, client_event_id, user_id, task_label, started_at, \
+             WHERE (type::string(id) = $id OR id = type::record('timetracker_sessions', $id) OR string::contains(type::string(id), $id)) AND user_id = $uid \
+             RETURN type::string(id) AS id, client_event_id, user_id, task_label, started_at, \
              (IF stopped_at IS NULL THEN NONE ELSE stopped_at END) AS stopped_at, duration_secs;",
         )
         .bind(("id", session_id.trim().to_string()))
@@ -154,7 +154,7 @@ pub async fn list_user_sessions(
         .db
         .inner
         .query(
-            "SELECT id, client_event_id, user_id, task_label, started_at, \
+            "SELECT type::string(id) AS id, client_event_id, user_id, task_label, started_at, \
              (IF stopped_at IS NULL THEN NONE ELSE stopped_at END) AS stopped_at, duration_secs \
              FROM timetracker_sessions WHERE user_id = $uid \
              ORDER BY started_at DESC LIMIT $lim;",
@@ -175,7 +175,7 @@ async fn find_by_client_event_id(
         .db
         .inner
         .query(
-            "SELECT id, client_event_id, user_id, task_label, started_at, \
+            "SELECT type::string(id) AS id, client_event_id, user_id, task_label, started_at, \
              (IF stopped_at IS NULL THEN NONE ELSE stopped_at END) AS stopped_at, duration_secs \
              FROM timetracker_sessions WHERE client_event_id = $cid LIMIT 1;",
         )

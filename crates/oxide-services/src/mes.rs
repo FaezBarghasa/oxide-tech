@@ -302,8 +302,8 @@ pub async fn decide_strike_proposal(
         .query(
             "UPDATE quality_strike_proposals \
              SET status = $st, approved_by = $actor \
-             WHERE id = $id AND status = 'PENDING' \
-             RETURN id, worker_id, strike_number, reason, fault_photo_url, status, \
+             WHERE (type::string(id) = $id OR id = type::record('quality_strike_proposals', $id) OR string::contains(type::string(id), $id)) AND status = 'PENDING' \
+             RETURN type::string(id) AS id, worker_id, strike_number, reason, fault_photo_url, status, \
              (IF approved_by IS NULL THEN NONE ELSE approved_by END) AS approved_by, created_at;",
         )
         .bind(("id", proposal_id.trim().to_string()))
