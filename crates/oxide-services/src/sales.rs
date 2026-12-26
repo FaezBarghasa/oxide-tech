@@ -1,6 +1,8 @@
 use crate::error::{ServiceError, ServiceResult};
 use crate::OxideContext;
 use chrono::Utc;
+use oxide_core::invariants::NonNegativeQty;
+use oxide_core::money::Rial;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
 use surrealdb::types::SurrealValue;
@@ -94,7 +96,9 @@ pub async fn place_vip_order(
     actor: &UserRecord,
     input: PlaceOrderInput,
 ) -> ServiceResult<VipOrder> {
-    if input.qty <= 0 || input.unit_price_irr <= 0 {
+    let qty = NonNegativeQty::try_from(input.qty)
+        .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
+    if qty.as_u64() == 0 || input.unit_price_irr <= 0 {
         return Err(ServiceError::BadRequest(
             "qty and unit_price_irr must be > 0.".into(),
         ));
@@ -104,7 +108,10 @@ pub async fn place_vip_order(
         return Err(ServiceError::BadRequest("client_name is required.".into()));
     }
 
-    let total_irr = input.qty.saturating_mul(input.unit_price_irr);
+    let total_irr = Rial(input.unit_price_irr)
+        .checked_mul(input.qty)
+        .map_err(|e| ServiceError::BadRequest(format!("Order total overflow: {e}")))?
+        .0;
     let prepayment_required_irr = total_irr / 2; // 50% prepayment policy
     let available_credit = get_vip_store_credit(ctx, client).await?;
     let applied_credit = available_credit.min(prepayment_required_irr);

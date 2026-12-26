@@ -6,6 +6,8 @@ use chrono::Utc;
 use oxide_calculators::{
     calculate_bom_cascade_delta, calculate_dynamic_suggested_price, evaluate_asymmetric_purchase,
 };
+use oxide_core::invariants::NonNegativeQty;
+use oxide_core::money::Rial;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
 use surrealdb::types::SurrealValue;
@@ -262,11 +264,17 @@ pub async fn evaluate_purchase_against_reference(
     input: PurchaseEvaluationInput,
 ) -> ServiceResult<PurchaseEvaluationResult> {
     let code = input.part_code.trim();
-    if code.is_empty() || input.qty <= 0 || input.buy_unit_irr <= 0 {
+    let qty = NonNegativeQty::try_from(input.qty)
+        .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
+    if code.is_empty() || qty.as_u64() == 0 || input.buy_unit_irr <= 0 {
         return Err(ServiceError::BadRequest(
             "Valid part_code, qty > 0, and buy_unit_irr > 0 are required.".into(),
         ));
     }
+    let buy_unit = Rial(input.buy_unit_irr);
+    buy_unit
+        .checked_mul(input.qty)
+        .map_err(|e| ServiceError::BadRequest(format!("Purchase total overflow: {e}")))?;
 
     let mut ref_res = ctx
         .db

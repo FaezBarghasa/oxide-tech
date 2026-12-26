@@ -146,13 +146,14 @@ rm -rf "${ROOT_DIR:?}/${OUT_DIR:?}/"*
 cp -f "$BIN_PATH" "$ROOT_DIR/$OUT_DIR/oxide-os"
 chmod 755 "$ROOT_DIR/$OUT_DIR/oxide-os"
 cp -a "$EMBED_DIR" "$ROOT_DIR/$OUT_DIR/public"
+cp -a "$ROOT_DIR/fixtures" "$ROOT_DIR/$OUT_DIR/fixtures"
 cp -f "$ROOT_DIR/.env.example" "$ROOT_DIR/$OUT_DIR/oxide-os.env"
 cp -f "$ROOT_DIR/deploy/systemd/oxide-rust.service" "$ROOT_DIR/$OUT_DIR/oxide-os.service"
 cp -f "$ROOT_DIR/deploy/deploy.sh" "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"
 chmod 755 "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"
 
 TARBALL="$ROOT_DIR/$OUT_DIR/oxide-os-vps-bundle.tar.gz"
-tar -czf "$TARBALL" -C "$ROOT_DIR/$OUT_DIR" oxide-os public oxide-os.env oxide-os.service deploy-vps.sh
+tar -czf "$TARBALL" -C "$ROOT_DIR/$OUT_DIR" oxide-os public fixtures oxide-os.env oxide-os.service deploy-vps.sh
 
 BIN_SIZE="$(du -h "$ROOT_DIR/$OUT_DIR/oxide-os" | awk '{print $1}')"
 TAR_SIZE="$(du -h "$TARBALL" | awk '{print $1}')"

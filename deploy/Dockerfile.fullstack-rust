@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY Cargo.toml Cargo.lock Dioxus.toml index.html ./
 COPY src ./src
 COPY crates ./crates
+COPY fixtures ./fixtures
 
 RUN dx build --fullstack --platform web --release --force-sequential \
     && OUT_DIR="/app/target/dx/oxide-os/release/web/public" \
@@ -25,6 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=builder /app/target/dx/oxide-os/release/web/server /app/server
 COPY --from=builder /app/target/dx/oxide-os/release/web/public /app/public
+COPY --from=builder /app/fixtures /app/fixtures
 RUN mkdir -p /app/data && chown -R oxide:oxide /app
 
 USER oxide

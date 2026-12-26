@@ -447,8 +447,42 @@ fn extract_auth_data_from_attestation(attestation_bytes: &[u8]) -> ServiceResult
 /// 2. Validates `clientDataJSON` (`type == "webauthn.create"`, `challenge`, `origin`).
 /// 3. Decodes CBOR `attestationObject` -> extracts `authData`.
 /// 4. Validates `SHA256(rp_id)`, `UP` flag, optional `UV` flag, and `AT` attestedCredentialData.
-/// 5. Extracts `credential_id` and CBOR COSE public key directly from `authData`, validates ES256/RS256,
-///    and persists with initial `sign_count`.
+async fn persist_credential(
+    ctx: &OxideContext,
+    user_id: &str,
+    cid: &str,
+    cose_bytes: &[u8],
+    rp_id: &str,
+    sign_count: i64,
+) -> ServiceResult<WebAuthnCredential> {
+    let now = Utc::now().to_rfc3339();
+    let rec_id = format!("wa-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let rp_id = rp_id.trim().to_string();
+    let cnt = sign_count.max(0);
+    ctx.db
+        .inner
+        .query("CREATE webauthn_credentials CONTENT { id: $id, credential_id: $cid, user_id: $uid, public_key_cbor_b64: $pk, rp_id: $rp_id, sign_count: $cnt, created_at: $now };")
+        .bind(("id", rec_id))
+        .bind(("cid", cid.to_string()))
+        .bind(("uid", user_id.to_string()))
+        .bind(("pk", B64_URL.encode(cose_bytes)))
+        .bind(("rp_id", rp_id.clone()))
+        .bind(("cnt", cnt))
+        .bind(("now", now.clone()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    Ok(WebAuthnCredential {
+        credential_id: cid.to_string(),
+        user_id: user_id.to_string(),
+        rp_id,
+        sign_count: cnt,
+        created_at: now,
+    })
+}
+
+/// Verifies `clientDataJSON` (`webauthn.create`), CBOR `attestationObject`, `rp_id`, UP/UV,
+/// extracts `credential_id` & COSE public key from `authData`, and persists the credential.
 #[allow(clippy::too_many_arguments)]
 pub async fn register_credential_verified(
     ctx: &OxideContext,
@@ -469,57 +503,20 @@ pub async fn register_credential_verified(
     }
     let client_data = decode_b64_flex(client_data_json_b64)?;
     verify_client_data(&client_data, "webauthn.create", &ch.challenge, origin)?;
-
     let att_bytes = decode_b64_flex(attestation_object_b64)?;
     let auth_data = extract_auth_data_from_attestation(&att_bytes)?;
     let parsed = parse_and_check_auth_data(&auth_data, rp_id, require_uv)?;
     let cid_bytes = parsed.attested_credential_id.ok_or_else(|| {
-        ServiceError::BadRequest("WebAuthn registration authData missing attested credential ID.".into())
+        ServiceError::BadRequest("authData missing attested credential ID.".into())
     })?;
     let cose_bytes = parsed.attested_cose_key_bytes.ok_or_else(|| {
-        ServiceError::BadRequest("WebAuthn registration authData missing COSE public key.".into())
+        ServiceError::BadRequest("authData missing COSE public key.".into())
     })?;
     let _alg = validate_cose_public_key(cose_bytes)?;
-    let cid = B64_URL.encode(&cid_bytes);
-    let now = Utc::now().to_rfc3339();
-    let rec_id = format!("wa-{}", &Uuid::new_v4().simple().to_string()[..10]);
-    let init_cnt = i64::from(parsed.sign_count);
-
-    ctx.db
-        .inner
-        .query(
-            "CREATE webauthn_credentials CONTENT {
-                id: $id,
-                credential_id: $cid,
-                user_id: $uid,
-                public_key_cbor_b64: $pk,
-                rp_id: $rp_id,
-                sign_count: $cnt,
-                created_at: $now
-            };",
-        )
-        .bind(("id", rec_id))
-        .bind(("cid", cid.clone()))
-        .bind(("uid", actor.id.clone()))
-        .bind(("pk", B64_URL.encode(cose_bytes)))
-        .bind(("rp_id", rp_id.trim().to_string()))
-        .bind(("cnt", init_cnt))
-        .bind(("now", now.clone()))
-        .await
-        .and_then(|r| r.check())
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-
-    Ok(WebAuthnCredential {
-        credential_id: cid,
-        user_id: actor.id.clone(),
-        rp_id: rp_id.trim().to_string(),
-        sign_count: init_cnt,
-        created_at: now,
-    })
+    persist_credential(ctx, &actor.id, &B64_URL.encode(&cid_bytes), cose_bytes, rp_id, i64::from(parsed.sign_count)).await
 }
 
-/// Consumes a registration challenge, validates the COSE ES256/RS256 public key,
-/// and persists the credential with initial monotonic `sign_count`.
+/// Consumes a registration challenge, validates the COSE ES256/RS256 key, and persists it.
 #[allow(clippy::too_many_arguments)]
 pub async fn register_credential(
     ctx: &OxideContext,
@@ -546,39 +543,7 @@ pub async fn register_credential(
     }
     let cose_bytes = decode_b64_flex(public_key_cbor_b64)?;
     let _alg = validate_cose_public_key(&cose_bytes)?;
-    let now = Utc::now().to_rfc3339();
-    let rec_id = format!("wa-{}", &Uuid::new_v4().simple().to_string()[..10]);
-    ctx.db
-        .inner
-        .query(
-            "CREATE webauthn_credentials CONTENT {
-                id: $id,
-                credential_id: $cid,
-                user_id: $uid,
-                public_key_cbor_b64: $pk,
-                rp_id: $rp_id,
-                sign_count: $cnt,
-                created_at: $now
-            };",
-        )
-        .bind(("id", rec_id))
-        .bind(("cid", cid.to_string()))
-        .bind(("uid", actor.id.clone()))
-        .bind(("pk", B64_URL.encode(&cose_bytes)))
-        .bind(("rp_id", rp_id.trim().to_string()))
-        .bind(("cnt", initial_sign_count.max(0)))
-        .bind(("now", now.clone()))
-        .await
-        .and_then(|r| r.check())
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-
-    Ok(WebAuthnCredential {
-        credential_id: cid.to_string(),
-        user_id: actor.id.clone(),
-        rp_id: rp_id.trim().to_string(),
-        sign_count: initial_sign_count.max(0),
-        created_at: now,
-    })
+    persist_credential(ctx, &actor.id, cid, &cose_bytes, rp_id, initial_sign_count).await
 }
 
 /// Full cryptographic WebAuthn assertion verification:
