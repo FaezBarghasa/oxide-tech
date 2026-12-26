@@ -68,3 +68,13 @@ OXIDE_BASE_URL=http://127.0.0.1:18090 \
 
 - **Debug build (`make build`):** Emits harmless `WebSocket ws://.../_dioxus?build_id=0` console errors (hot-reload client expecting `dx serve`) and larger `.wasm` artifacts.
 - **Release build (`make release`):** Zero `_dioxus` WS errors, ~`1.5 MB` raw / `0.51 MB` gz `.wasm`, ~`63 MB` server binary, ~`519–643 ms` local route loads.
+
+---
+
+## 6. Latest Playwright Visual Verification Snapshots
+
+Captured against an ephemeral `SURREALDB_URL=mem://` instance after running the full auth + mutation flow:
+
+| Live `/ops` Mutation (`+10` → `170`) | Live `/executive` Audit Log (EN) | Mobile Sticky Topbar Drawer |
+| :---: | :---: | :---: |
+| ![Ops Mutated](assets/screenshots/desktop-ops.png) | ![Executive Audit](assets/screenshots/desktop-executive-en.png) | ![Mobile Drawer](assets/screenshots/mobile-vip-drawer.png) |

@@ -65,3 +65,25 @@ All 11 assets are copied and fingerprinted by `dx build` into `public/assets/`:
 - **Range slider styling:** `input[type="range"] { accent-color: var(--accent); }` prevents browser-default blue chrome.
 - **Mobile workspace collapse (`<= 960px`):** `WorkspaceChrome` hides the desktop sidebar and renders a compact sticky `.ox-ws-mobile-bar` with a toggleable `.ox-ws-drawer`.
 - **Adaptive card grid:** `.ox-grid-auto` (`repeat(auto-fit, minmax(320px, 1fr))`) eliminates orphan empty half-rows on `/workbench`.
+
+---
+
+## 6. Reference Screenshots
+
+### Desktop (`1440×900`)
+
+| Route | Preview |
+| :--- | :---: |
+| `/` (FA / RTL) | ![Home FA](assets/screenshots/desktop-home-fa.png) |
+| `/` (EN / LTR) | ![Home EN](assets/screenshots/desktop-home-en.png) |
+| `/login` (Split Claim/Auth) | ![Login](assets/screenshots/desktop-login.png) |
+| `/executive` (EN / Audit Log) | ![Executive EN](assets/screenshots/desktop-executive-en.png) |
+| `/ops` (RTL Table + `+10`/`-1`) | ![Ops](assets/screenshots/desktop-ops.png) |
+| `/workbench` (SMT Workorders) | ![Workbench](assets/screenshots/desktop-workbench.png) |
+| `404` (`NotFound`) | ![404](assets/screenshots/desktop-404.png) |
+
+### Mobile (`390×844`)
+
+| Home (`/`) | Workspace Topbar (`/vip-portal`) | Hamburger Drawer |
+| :---: | :---: | :---: |
+| ![Mobile Home](assets/screenshots/mobile-home.png) | ![Mobile VIP Portal](assets/screenshots/mobile-vip-portal.png) | ![Mobile Drawer](assets/screenshots/mobile-vip-drawer.png) |

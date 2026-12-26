@@ -2,6 +2,12 @@
 
 Single-binary pure-Rust application (**Dioxus 0.7 fullstack** + embedded **SurrealDB 4.1.5 / SurrealKV**) with direct in-process service calls (`oxide-ui` → `oxide-services` → `oxide-db` → `oxide-calculators` → `oxide-core`).
 
+![Oxide-OS Home Showcase (RTL)](docs/assets/screenshots/desktop-home-fa.png)
+
+| Executive Dashboard (EN / LTR) | Operations & Inventory (FA / RTL) |
+| :---: | :---: |
+| ![Executive Dashboard](docs/assets/screenshots/desktop-executive-en.png) | ![Operations Table](docs/assets/screenshots/desktop-ops.png) |
+
 ## Workspace Members
 
 | Crate | Role |
@@ -41,6 +47,7 @@ OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wa
 | [docs/FRONTEND_AND_I18N.md](docs/FRONTEND_AND_I18N.md) | Obsidian/Copper tokens, `asset!()` bundling, RTL/LTR bidi & responsive rules |
 | [docs/TESTING_AND_QA.md](docs/TESTING_AND_QA.md) | Quality gates, test inventory, ephemeral Playwright E2E checklist |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Build, deploy, rollback, TLS cookie flags, backups |
+| [CHANGELOG.md](CHANGELOG.md) | Release and commit history (Keep a Changelog format) |
 | [docs/oxide-tech-product-design-guide.md](docs/oxide-tech-product-design-guide.md) | Product design & UX guide |
 | [docs/oxide-tech-visual-identity.md](docs/oxide-tech-visual-identity.md) | Brand visual identity & typography guide |
 
