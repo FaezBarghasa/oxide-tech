@@ -372,6 +372,26 @@ h1, h2 {{ text-wrap: balance; }}
   padding: 16px 20px; border-bottom: 1px solid var(--border-subtle);
 }}
 .ox-drawer-body {{ padding: 20px; overflow-y: auto; flex: 1; }}
+.ox-modal-backdrop {{
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(5, 6, 8, 0.76); backdrop-filter: blur(5px);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}}
+.ox-modal-card {{
+  width: min(560px, 100%); max-height: 85vh;
+  background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px;
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  animation: ox-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+.ox-ticker-bar {{
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 10px;
+  background: rgba(12, 14, 18, 0.85); border: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+}}
+.ox-ticker-dot {{ width: 9px; height: 9px; border-radius: 50%; background: var(--text-subtle); display: inline-block; }}
+.ox-ticker-dot.live {{ background: var(--success); box-shadow: 0 0 10px var(--success); }}
 @media print {{
   .ox-nav, .ox-ws-side, .ox-ws-mobile-bar, .ox-ws-drawer, .ox-btn, .ox-lang-btn, .ox-drawer-backdrop {{ display: none !important; }}
   body, .ox-shell, .ox-ws, .ox-ws-main, .ox-card {{ background: #fff !important; color: #000 !important; box-shadow: none !important; border-color: #ccc !important; }}
