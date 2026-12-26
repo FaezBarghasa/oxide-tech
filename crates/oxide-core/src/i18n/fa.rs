@@ -24,7 +24,7 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::HeroTitle => "نسل جدید سیستم‌های نهفته و کنترلرهای آزمایشگاهی",
         UiKey::HeroSubtitle => {
             "ترکیب ۲۳ سال تجربه طراحی سخت‌افزار با ایمنی حافظه Rust برای کارکرد پایدار ۲۴/۷ در تجهیزات صنعتی و آزمایشگاهی."
-        },
+        }
         UiKey::HeroCtaPrimary => "مشاهده ماژول‌های صنعتی",
         UiKey::HeroCtaSecondary => "درخواست استعلام OEM",
         UiKey::PillarVerticalOwnership => "مالکیت عمودی کامل از Altium تا HMI",
@@ -36,39 +36,31 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::Mod01LaminarName => "واحد کنترل جریان هوای لمینار (هود)",
         UiKey::Mod01LaminarSpecs => {
             "تاخیر کمتر از ۵۰۰ میکروثانیه | STM32F407 | رله‌های اینترلاک ایمنی"
-        },
+        }
         UiKey::Mod02MixerName => "کنترلر روتاتور و میکسر دقیق آزمایشگاهی",
-        UiKey::Mod02MixerSpecs => {
-            "دقت سرعت ±۰.۱ دور | درایور FOC براشلس | نمایشگر ۶۰ فریم"
-        },
+        UiKey::Mod02MixerSpecs => "دقت سرعت ±۰.۱ دور | درایور FOC براشلس | نمایشگر ۶۰ فریم",
         UiKey::Mod03ThermalMpcName => "کنترلر حرارتی فضای‌حالت MPC با فیلتر کالمن",
         UiKey::Mod03ThermalMpcSpecs => {
             "پایداری دما ±۰.۰۱ درجه | همگام‌سازی چند MCU زیر ۱ میکروثانیه"
-        },
+        }
         UiKey::Mod04IncubatorOvenName => "کنترلر آون و انکوباتور یکنواختی بالا",
         UiKey::Mod04IncubatorOvenSpecs => {
             "بازه +۵ تا ۲۵۰ درجه | یکنواختی ±۰.۳ درجه | دو محدودکننده ایمنی"
-        },
+        }
         UiKey::Mod05RefrigeratedIncubatorName => "کنترلر انکوباتور یخچال‌دار بیولوژیکی",
         UiKey::Mod05RefrigeratedIncubatorSpecs => {
             "بازه -۱۰ تا +۶۰ درجه | کنترل کمپرسور اینورتر | قفل ضدیخ"
-        },
+        }
         UiKey::Mod06AutoclaveName => "کنترلر ایمنی‌بحرانی اتوکلاو آزمایشگاهی",
-        UiKey::Mod06AutoclaveSpecs => {
-            "فشار ۴.۵ بار | دو ترنسدیوسر مستقل | ثبت چرخه رمزنگاری‌شده"
-        },
+        UiKey::Mod06AutoclaveSpecs => "فشار ۴.۵ بار | دو ترنسدیوسر مستقل | ثبت چرخه رمزنگاری‌شده",
         UiKey::Mod07EdgeVisionName => "نود بینایی ماشین صنعتی (Edge Vision)",
-        UiKey::Mod07EdgeVisionSpecs => {
-            "پردازش ۶ تاپس NPU | بازرسی بصری بلادرنگ بدون نیاز به ابر"
-        },
+        UiKey::Mod07EdgeVisionSpecs => "پردازش ۶ تاپس NPU | بازرسی بصری بلادرنگ بدون نیاز به ابر",
         UiKey::Mod08TelemetryMeshName => "شبکه مش تله‌متری بی‌سیم صنعتی",
         UiKey::Mod08TelemetryMeshSpecs => {
             "تاخیر زیر ۲۰ میلی‌ثانیه | MQTT بدون هیپ | رمزنگاری TLS 1.3"
-        },
+        }
         UiKey::Mod09DiagnosticSlmName => "هسته تشخیص خطای محلی (On-Device Core)",
-        UiKey::Mod09DiagnosticSlmSpecs => {
-            "استقرار ۱۰۰٪ محلی روی لینوکس صنعتی بدون خروج داده"
-        },
+        UiKey::Mod09DiagnosticSlmSpecs => "استقرار ۱۰۰٪ محلی روی لینوکس صنعتی بدون خروج داده",
         UiKey::AuthSignIn => "ورود به سیستم",
         UiKey::AuthSignOut => "خروج از حساب",
         UiKey::AuthPasskey => "ورود بیومتریک با Passkey",
@@ -83,9 +75,7 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::MesStopTimer => "توقف و ثبت کارکرد",
         UiKey::MesLogFault => "ثبت خطای کنترل کیفیت (نیازمند تایید عملیات)",
         UiKey::MesFaultPhotoNote => "شرح خطا و لینک/کد عکس برد معیوب",
-        UiKey::MesPendingStrikeApprovals => {
-            "خطاهای در انتظار تایید فائز / منیب (۳-Strike)"
-        },
+        UiKey::MesPendingStrikeApprovals => "خطاهای در انتظار تایید فائز / منیب (۳-Strike)",
         UiKey::MesApproveStrike => "تایید خطا و اعمال استرایک",
         UiKey::MesRejectStrike => "رد گزارش خطا",
         UiKey::MesStationPickPlace => "ایستگاه مونتاژ دستی SMD (فاطمه / مرجان)",
@@ -99,9 +89,7 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::WmsReorderThreshold => "نقطه سفارش ایمنی",
         UiKey::WmsApprovedSubstitutes => "قطعات جایگزین تاییدشده",
         UiKey::WmsAltiumImport => "ورود BOM آلتیوم (CSV) و بایگانی نسخه قبل",
-        UiKey::WmsFirmwareNotesTextOnly => {
-            "یادداشت متنی فریمور (آپلود فایل .hex مجاز نیست)"
-        },
+        UiKey::WmsFirmwareNotesTextOnly => "یادداشت متنی فریمور (آپلود فایل .hex مجاز نیست)",
         UiKey::WmsEcoArchivedReadOnly => "نسخه‌های قبلی PCB فقط-خواندنی بایگانی شدند",
         UiKey::WmsFreightLandedCost => "هزینه باربری خرید (سرشکن در بهای تمام‌شده)",
         UiKey::WmsCompletePaidRma => "تکمیل تعمیر غیرگارانتی (RMA) و صدور فاکتور اتمیک",
@@ -127,7 +115,7 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::AccBalancedJournal => "سند حسابداری دوطرفه (عدد صحیح ریال)",
         UiKey::AccUnbalancedError => {
             "تراز سند برقرار نیست: جمع بدهکار باید دقیقاً برابر بستانکار باشد."
-        },
+        }
         UiKey::AccCrcRealMargin => "حاشیه سود واقعی جایگزینی (CRC)",
         UiKey::AccHistoricalProfit => "سود دفتری تاریخی",
         UiKey::AccInflationErosion => "فرسایش تورمی سود دفتری",
@@ -145,11 +133,9 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::TelemetryLoadStep => "فرمان پله بار (Load Step)",
         UiKey::CopilotReadOnlyPlaceholder => {
             "پرسش خواندنی از وضعیت انبار، تولید، چک‌ها یا حاشیه سود CRC..."
-        },
+        }
         UiKey::CopilotReadOnlyBadge => "فقط-خواندنی · ایزوله بر اساس نقش",
-        UiKey::OfflineBanner => {
-            "حالت آفلاین فعال است — رویدادهای کارگاه در صف امن ذخیره می‌شوند"
-        },
+        UiKey::OfflineBanner => "حالت آفلاین فعال است — رویدادهای کارگاه در صف امن ذخیره می‌شوند",
         UiKey::OfflineQueuePending => "رویداد آفلاین در صف همگام‌سازی",
         UiKey::OfflineSyncNow => "همگام‌سازی صف آفلاین",
         UiKey::PwaInstallApp => "نصب اپلیکیشن Oxide-OS روی گوشی",
@@ -164,7 +150,7 @@ pub(super) const fn t_fa(key: UiKey) -> &'static str {
         UiKey::CommonSuccess => "عملیات با موفقیت انجام شد.",
         UiKey::CommonNetworkError => {
             "خطا در ارتباط با سرور — در صورت آفلاین بودن در صف ذخیره می‌شود."
-        },
+        }
         UiKey::CommonUnauthorized => "سطح دسترسی شما برای این بخش کافی نیست.",
         UiKey::CommonNotFound => "مورد درخواستی یافت نشد.",
     }

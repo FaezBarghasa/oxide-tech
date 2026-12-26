@@ -218,4 +218,29 @@ mod tests {
         assert!(extracted.iter().any(|l| l.contains("20000000 IRR")));
         assert!(extracted.iter().any(|l| l.contains("VAT: 0 IRR")));
     }
+
+    #[test]
+    fn configurable_branding_renders_into_pdf() {
+        let branding = PdfBranding {
+            company_title: "ACME INDUSTRIAL".into(),
+            company_address: "Tehran Science Park".into(),
+            bank_info: "IBAN: IR000000000000000000000000".into(),
+            non_vat_disclaimer: "Non-VAT Exempt".into(),
+            footer_note: "Thank you for your OEM partnership.".into(),
+        };
+        let pdf = generate_non_vat_invoice_pdf_with_branding(
+            &PdfInvoiceInput {
+                invoice_id: "INV-BRAND-1".into(),
+                customer_name: "OEM Partner".into(),
+                issue_date: "1405/03/01".into(),
+                lines: vec![],
+            },
+            &branding,
+        );
+        let extracted = extract_pdf_text_lines(&pdf);
+        assert!(extracted.iter().any(|l| l.contains("ACME INDUSTRIAL")));
+        assert!(extracted.iter().any(|l| l.contains("Tehran Science Park")));
+        assert!(extracted.iter().any(|l| l.contains("IBAN: IR00")));
+        assert!(extracted.iter().any(|l| l.contains("Non-VAT Exempt")));
+    }
 }

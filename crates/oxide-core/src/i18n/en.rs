@@ -24,7 +24,7 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::HeroTitle => "Next-Generation Embedded & Industrial Systems",
         UiKey::HeroSubtitle => {
             "Combining 23+ years of hardware co-design with Rust's memory safety for 24/7 mission-critical industrial operation."
-        },
+        }
         UiKey::HeroCtaPrimary => "Explore Solutions",
         UiKey::HeroCtaSecondary => "Request OEM Quote",
         UiKey::PillarVerticalOwnership => "Complete Vertical Ownership",
@@ -34,39 +34,29 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::PillarSovereignHmi => "Sovereign Microkernel & Slint HMI",
         UiKey::PillarEmiEmcSafety => "EMI/EMC Compliance & Functional Safety",
         UiKey::Mod01LaminarName => "Laminar Airflow Control Unit",
-        UiKey::Mod01LaminarSpecs => {
-            "Latency: < 500us | STM32F407 | Interlocked Safety Relays"
-        },
+        UiKey::Mod01LaminarSpecs => "Latency: < 500us | STM32F407 | Interlocked Safety Relays",
         UiKey::Mod02MixerName => "Precision Lab Mixer Rotator",
-        UiKey::Mod02MixerSpecs => {
-            "Speed Accuracy: ±0.1 RPM | Brushless FOC | 60 FPS HMI"
-        },
+        UiKey::Mod02MixerSpecs => "Speed Accuracy: ±0.1 RPM | Brushless FOC | 60 FPS HMI",
         UiKey::Mod03ThermalMpcName => "State-Space MPC Thermal Controller",
         UiKey::Mod03ThermalMpcSpecs => {
             "Temp Stability: ±0.01°C | Multi-MCU Sync < 1us | Dual PT1000"
-        },
+        }
         UiKey::Mod04IncubatorOvenName => "High-Uniformity Incubator Oven Controller",
         UiKey::Mod04IncubatorOvenSpecs => {
             "Range: +5°C to 250°C | Uniformity ±0.3°C | Dual Limiters"
-        },
+        }
         UiKey::Mod05RefrigeratedIncubatorName => "Refrigerated Biological Incubator",
         UiKey::Mod05RefrigeratedIncubatorSpecs => {
             "Range: -10°C to +60°C | Inverter Compressor | Anti-Freeze Lock"
-        },
+        }
         UiKey::Mod06AutoclaveName => "Safety-Critical Autoclave Controller",
-        UiKey::Mod06AutoclaveSpecs => {
-            "Pressure: 4.5 Bar | Dual Transducers | Audited Cycle Logs"
-        },
+        UiKey::Mod06AutoclaveSpecs => "Pressure: 4.5 Bar | Dual Transducers | Audited Cycle Logs",
         UiKey::Mod07EdgeVisionName => "Smart Edge AI Vision Node",
-        UiKey::Mod07EdgeVisionSpecs => {
-            "6 TOPS NPU | Real-Time Visual QA | Zero Cloud Dependency"
-        },
+        UiKey::Mod07EdgeVisionSpecs => "6 TOPS NPU | Real-Time Visual QA | Zero Cloud Dependency",
         UiKey::Mod08TelemetryMeshName => "Wireless Industrial Telemetry Mesh",
         UiKey::Mod08TelemetryMeshSpecs => "Latency < 20ms | Heap-Free MQTT | TLS 1.3",
         UiKey::Mod09DiagnosticSlmName => "On-Device Diagnostic Core",
-        UiKey::Mod09DiagnosticSlmSpecs => {
-            "100% On-Premise Diagnostics | Zero Data Leakage"
-        },
+        UiKey::Mod09DiagnosticSlmSpecs => "100% On-Premise Diagnostics | Zero Data Leakage",
         UiKey::AuthSignIn => "Sign In",
         UiKey::AuthSignOut => "Sign Out",
         UiKey::AuthPasskey => "Sign In with Passkey",
@@ -81,9 +71,7 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::MesStopTimer => "Stop & Log Output",
         UiKey::MesLogFault => "Log QA Fault (Requires Ops Approval)",
         UiKey::MesFaultPhotoNote => "Fault Description & Defect Photo Reference",
-        UiKey::MesPendingStrikeApprovals => {
-            "Pending Ops Strike Approvals (Faez / Monib)"
-        },
+        UiKey::MesPendingStrikeApprovals => "Pending Ops Strike Approvals (Faez / Monib)",
         UiKey::MesApproveStrike => "Approve Fault & Record Strike",
         UiKey::MesRejectStrike => "Reject Fault Report",
         UiKey::MesStationPickPlace => "Hand SMD Pick-and-Place (Fatemeh / Marjan)",
@@ -97,13 +85,9 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::WmsReorderThreshold => "Safety Reorder Point",
         UiKey::WmsApprovedSubstitutes => "Approved Substitutes",
         UiKey::WmsAltiumImport => "Import Altium CSV & Archive Prior ECO",
-        UiKey::WmsFirmwareNotesTextOnly => {
-            "Text-Only Firmware Notes (.hex Binary Blocked)"
-        },
+        UiKey::WmsFirmwareNotesTextOnly => "Text-Only Firmware Notes (.hex Binary Blocked)",
         UiKey::WmsEcoArchivedReadOnly => "Prior PCB Revisions Archived Read-Only",
-        UiKey::WmsFreightLandedCost => {
-            "Inbound Freight IRR (Capitalized into Landed Cost)"
-        },
+        UiKey::WmsFreightLandedCost => "Inbound Freight IRR (Capitalized into Landed Cost)",
         UiKey::WmsCompletePaidRma => "Complete Paid RMA & Post Atomic GL",
         UiKey::WmsBuffer100Boards => "100 Boards/Mo MTS Buffer (Sub-Assembly - OX)",
         UiKey::WmsPackRange100To500 => "100–500 Pack Purchasing Draft",
@@ -115,9 +99,7 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::SlaPausedForSlip => "SLA Clock Paused (Slip Pending Verification)",
         UiKey::SlaUploadBankSlip => "Upload Bank Transfer Slip",
         UiKey::SlaVerifyBankSlip => "Verify Slip & Confirm Payment",
-        UiKey::SlaJalaliHolidaySkipped => {
-            "Jalali/Nowruz Holidays Excluded from SLA Clock"
-        },
+        UiKey::SlaJalaliHolidaySkipped => "Jalali/Nowruz Holidays Excluded from SLA Clock",
         UiKey::SlaVipStoreCredit => "VIP Store Credit (GL 2010)",
         UiKey::PriceIndexGold => "18K Gold Index",
         UiKey::PriceIndexUsd => "USD/IRR Exchange Index",
@@ -125,15 +107,13 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::PriceIndexCustom => "Custom Executive Index",
         UiKey::PriceCheaperBuyMargin => {
             "Cheaper-Buy Procurement Margin (GL 4300 — Board Price Protected)"
-        },
-        UiKey::PriceOverRefCascade => {
-            "Over-Reference Cost Hike — Atomic BOM Upward Cascade"
-        },
+        }
+        UiKey::PriceOverRefCascade => "Over-Reference Cost Hike — Atomic BOM Upward Cascade",
         UiKey::PriceReferenceHikeAlert => "Reference Price Hike Alert & Fateh To-Do",
         UiKey::AccBalancedJournal => "Balanced Double-Entry Journal (Integer IRR)",
         UiKey::AccUnbalancedError => {
             "Unbalanced journal: total debits must exactly equal total credits."
-        },
+        }
         UiKey::AccCrcRealMargin => "CRC Real Replacement Margin",
         UiKey::AccHistoricalProfit => "Historical Book Profit",
         UiKey::AccInflationErosion => "Inflation Erosion of Book Profit",
@@ -151,7 +131,7 @@ pub(super) const fn t_en(key: UiKey) -> &'static str {
         UiKey::TelemetryLoadStep => "Dispatch Load Step",
         UiKey::CopilotReadOnlyPlaceholder => {
             "Ask read-only query on stock, MES, checks, or CRC margin..."
-        },
+        }
         UiKey::CopilotReadOnlyBadge => "Read-Only · RBAC Isolated",
         UiKey::OfflineBanner => "Offline Mode Active — Workshop Events Queued Safely",
         UiKey::OfflineQueuePending => "Offline Events Queued for Sync",

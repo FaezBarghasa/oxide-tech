@@ -17,9 +17,7 @@ fn main() {
                 .json()
                 .init();
         } else {
-            tracing_subscriber::fmt()
-                .with_env_filter(env_filter)
-                .init();
+            tracing_subscriber::fmt().with_env_filter(env_filter).init();
         }
 
         if std::env::var("OXIDE_ENV")
