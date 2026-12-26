@@ -4,12 +4,14 @@ use dioxus::prelude::*;
 pub mod auth_exec;
 pub mod crm_admin_ops;
 pub mod finance_pricing;
+pub mod ops_comms_hr;
 pub mod webauthn_users;
 pub mod wms_plm;
 
 pub use auth_exec::*;
 pub use crm_admin_ops::*;
 pub use finance_pricing::*;
+pub use ops_comms_hr::*;
 pub use webauthn_users::*;
 pub use wms_plm::*;
 
