@@ -1,4 +1,6 @@
-use crate::server_fns::{graduate_lead_action, list_oem_leads_action};
+use crate::server_fns::{
+    graduate_lead_action, list_oem_leads_action, submit_public_oem_lead_action,
+};
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
 
@@ -8,6 +10,11 @@ pub fn CrmVip() -> Element {
     let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
+    let mut lead_company = use_signal(String::new);
+    let mut lead_contact = use_signal(String::new);
+    let mut lead_phone = use_signal(String::new);
+    let mut lead_email = use_signal(String::new);
+    let mut lead_fleet = use_signal(String::new);
 
     let content = match has_session {
         false => {
@@ -22,7 +29,7 @@ pub fn CrmVip() -> Element {
             let mut leads = use_server_future(list_oem_leads_action)?;
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "CRM v2 و سرنخ‌های OEM" } else { "CRM v2 & OEM Leads" } }
-                p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "۷ پروفایل اصلی OEM و ارتقای یک‌کلیک سرنخ‌ها به حساب VIP." } else { "7 flagship OEM profiles and 1-click lead graduation to VIP accounts." } }
+                p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "۷ پروفایل اصلی OEM، ثبت درخواست قیمت بدون نمایش قیمت عمومی و ارتقای یک‌کلیک به حساب VIP." } else { "7 flagship OEM profiles, zero-public-price OEM quote intake, and 1-click lead graduation to VIP." } }
                 if let Some((ok, msg)) = feedback.read().as_ref() {
                     div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
                 }
@@ -32,6 +39,48 @@ pub fn CrmVip() -> Element {
                         for oem in ["Shakibaei", "Tashakor", "Monzavi", "Kermani", "Shimaz", "Hastaran", "Badraqnezhad"] {
                             span { class: "ox-badge ox-badge-accent", "{oem}" }
                         }
+                    }
+                }
+                div { class: "ox-card", style: "margin-bottom:16px;",
+                    h3 { style: "margin:0 0 12px;", if is_fa { "ثبت سرنخ جدید OEM" } else { "Register OEM Quote Lead" } }
+                    div { class: "ox-grid-auto", style: "gap:12px;",
+                        div { class: "ox-field",
+                            label { r#for: "lead-comp", class: "ox-label", if is_fa { "نام کارخانه / شرکت" } else { "Company" } }
+                            input { id: "lead-comp", class: "ox-input", value: "{lead_company}", oninput: move |e| lead_company.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "lead-cont", class: "ox-label", if is_fa { "نام رابط" } else { "Contact Name" } }
+                            input { id: "lead-cont", class: "ox-input", value: "{lead_contact}", oninput: move |e| lead_contact.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "lead-phone", class: "ox-label", if is_fa { "تلفن" } else { "Phone" } }
+                            input { id: "lead-phone", class: "ox-input", value: "{lead_phone}", oninput: move |e| lead_phone.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "lead-email", class: "ox-label", if is_fa { "ایمیل" } else { "Email" } }
+                            input { id: "lead-email", class: "ox-input", value: "{lead_email}", oninput: move |e| lead_email.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "lead-fleet", class: "ox-label", if is_fa { "توضیح ناوگان دستگاه" } else { "Machine Fleet Note" } }
+                            input { id: "lead-fleet", class: "ox-input", value: "{lead_fleet}", oninput: move |e| lead_fleet.set(e.value()) }
+                        }
+                    }
+                    button {
+                        class: "ox-btn ox-btn-primary", style: "margin-top:12px;", r#type: "button",
+                        onclick: move |_| {
+                            let c = lead_company.read().clone();
+                            let p = lead_contact.read().clone();
+                            let ph = lead_phone.read().clone();
+                            let em = lead_email.read().clone();
+                            let fl = lead_fleet.read().clone();
+                            spawn(async move {
+                                match submit_public_oem_lead_action(c, p, ph, em, fl).await {
+                                    Ok(id) => { feedback.set(Some((true, id))); leads.restart(); }
+                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                                }
+                            });
+                        },
+                        if is_fa { "ثبت درخواست" } else { "Submit Lead" }
                     }
                 }
                 match &*leads.read() {

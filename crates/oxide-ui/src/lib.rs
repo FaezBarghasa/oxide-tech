@@ -103,10 +103,23 @@ pub fn App() -> Element {
     });
 
     let css = use_memo(build_stylesheet);
+    let manifest_asset = asset!("/assets/manifest.webmanifest");
+    let apple_icon_asset = asset!("/assets/apple-touch-icon.png");
+    let _pwa_192 = asset!("/assets/pwa-192x192.png");
+    let _pwa_512 = asset!("/assets/pwa-512x512.png");
+    let _pwa_mask = asset!("/assets/pwa-maskable-512x512.png");
+    let sw_asset = asset!("/assets/sw.js");
+    let sw_reg = format!(
+        "if ('serviceWorker' in navigator) {{ window.addEventListener('load', () => navigator.serviceWorker.register('{sw_asset}').catch(() => {{}})); }}"
+    );
 
     rsx! {
         document::Title { "اکساید تک | نسل جدید سیستم‌های نهفته و صنعتی با Rust" }
+        document::Meta { name: "theme-color", content: "#c97a3a" }
+        document::Link { rel: "manifest", href: manifest_asset }
+        document::Link { rel: "apple-touch-icon", href: apple_icon_asset }
         document::Style { "{css}" }
+        document::Script { "{sw_reg}" }
         Router::<Route> {}
     }
 }

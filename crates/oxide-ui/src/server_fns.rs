@@ -269,9 +269,14 @@ pub async fn get_bootstrap_status() -> Result<BootstrapInfo, ServerFnError> {
         let st = oxide_services::auth::bootstrap_status(&ctx)
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
+        let sms_required = oxide_services::settings::get_setting_bool(
+            &ctx,
+            "require_sms_verification",
+            false,
+        );
         Ok(BootstrapInfo {
             admin_claim_required: st.admin_claim_required,
-            sms_required: false,
+            sms_required,
         })
     }
     #[cfg(not(feature = "server"))]
@@ -1328,6 +1333,94 @@ pub async fn get_executive_bi_action() -> Result<ExecutiveBiDto, ServerFnError> 
             crm_leads_new: bi.crm_leads_new,
             crm_leads_graduated: bi.crm_leads_graduated,
         })
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+// ---------- Sprint B: System Settings Editor & Public OEM Lead Intake ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemSettingDto {
+    pub key: String,
+    pub value: String,
+    pub value_type: String,
+    pub category: String,
+    pub label_fa: String,
+    pub label_en: String,
+}
+
+#[server]
+pub async fn list_system_settings_action() -> Result<Vec<SystemSettingDto>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Admin).await?;
+        let rows = oxide_services::settings::list_settings(&ctx);
+        Ok(rows
+            .into_iter()
+            .map(|r| SystemSettingDto {
+                key: r.key,
+                value: r.value,
+                value_type: r.value_type,
+                category: r.category,
+                label_fa: r.label_fa,
+                label_en: r.label_en,
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn update_system_setting_action(
+    key: String,
+    value: String,
+) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Admin).await?;
+        let rec = oxide_services::settings::update_setting(&ctx, &user, &key, &value)
+            .await
+            .map_err(service_err)?;
+        Ok(format!("{} = {}", rec.key, rec.value))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn submit_public_oem_lead_action(
+    company_name: String,
+    contact_name: String,
+    phone: String,
+    email: String,
+    machine_fleet_note: String,
+) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let ctx = crate::server_ctx::get_context()
+            .await
+            .map_err(ServerFnError::new)?;
+        let lead = oxide_services::crm::submit_public_oem_lead(
+            &ctx,
+            oxide_services::crm::PublicLeadInput {
+                company_name,
+                contact_name,
+                phone,
+                email,
+                machine_fleet_note,
+            },
+        )
+        .await
+        .map_err(service_err)?;
+        Ok(lead.lead_id)
     }
     #[cfg(not(feature = "server"))]
     {
