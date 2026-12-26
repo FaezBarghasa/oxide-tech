@@ -2,13 +2,12 @@ name: Oxide-OS Pure-Rust CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
-    branches: [main]
+    branches: [master, main]
 
 env:
   CARGO_TERM_COLOR: always
-  OXIDE_EMBED_ASSETS: "0"
 
 jobs:
   rust-workspace-qa:
@@ -17,8 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust toolchain from rust-toolchain.toml
-        uses: dtolnay/rust-toolchain@master
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -29,17 +30,17 @@ jobs:
       - name: Run Clippy with zero warnings
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run all workspace unit, golden math parity (500 vectors), and security tests
+      - name: Run workspace unit, golden math parity (500 vectors), and SurrealDB auth tests
         run: cargo test --workspace --all-targets
 
   wasm-mobile-budget:
-    name: Dioxus WASM Build & Brotli Mobile Size Budget (< 1.2 MB)
+    name: Oxide-OS WASM Build & Brotli Mobile Size Budget (< 1.2 MB)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust toolchain & wasm32 target
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
@@ -49,8 +50,8 @@ jobs:
       - name: Install binaryen (wasm-opt) and brotli
         run: sudo apt-get update && sudo apt-get install -y binaryen brotli
 
-      - name: Compile Dioxus frontend to wasm32-unknown-unknown
-        run: cargo build -p oxide-dioxus-frontend --target wasm32-unknown-unknown --profile wasm-release
+      - name: Compile Oxide-OS web client to wasm32-unknown-unknown
+        run: cargo build -p oxide-os --no-default-features --features web --target wasm32-unknown-unknown --profile wasm-release
 
       - name: Optimize WASM with wasm-opt -Oz and verify Brotli < 1.2 MB budget
         run: |

@@ -1,6 +1,8 @@
+pub mod audit;
 pub mod auth;
 pub mod error;
 pub mod security;
+pub mod settings;
 pub mod users;
 
 pub use error::{ServiceError, ServiceResult};

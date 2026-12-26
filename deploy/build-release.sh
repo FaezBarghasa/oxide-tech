@@ -105,31 +105,15 @@ precompress_dir() {
 EMBED_DIR=""
 case "$FRONTEND" in
   dioxus)
-    command -v dx >/dev/null 2>&1 || err "Dioxus CLI ('dx') not found. Install once on desktop: cargo install dioxus-cli --version '^0.6' --locked"
+    command -v dx >/dev/null 2>&1 || err "Dioxus CLI ('dx') not found. Install once on desktop: cargo install dioxus-cli --version 0.7.10 --locked"
     if (( OFFLINE_BUILD == 0 )); then
       rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
     fi
-    log "Building Dioxus 0.6 Rust WASM frontend (release)..."
-    (cd "$ROOT_DIR/frontend-dioxus" && dx build --release --platform web)
+    log "Building Oxide-OS v2.0 Dioxus 0.7 Fullstack monolith (release)..."
+    dx build --fullstack --platform web --release --force-sequential
 
-    if [[ -d "$ROOT_DIR/target/dx/oxide-dioxus-frontend/release/web/public" ]]; then
-      EMBED_DIR="$ROOT_DIR/target/dx/oxide-dioxus-frontend/release/web/public"
-    elif [[ -d "$ROOT_DIR/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public" ]]; then
-      EMBED_DIR="$ROOT_DIR/frontend-dioxus/target/dx/oxide-dioxus-frontend/release/web/public"
-    elif [[ -d "$ROOT_DIR/frontend-dioxus/dist" ]]; then
-      EMBED_DIR="$ROOT_DIR/frontend-dioxus/dist"
-    else
-      err "Could not locate Dioxus build output."
-    fi
-
-    # Bundle static WebP product photography & minimal Service Worker (zero 3D JS bloat)
-    mkdir -p "$EMBED_DIR/assets"
-    if [[ -f "$ROOT_DIR/frontend-dioxus/assets/sw.js" ]]; then
-      cp -f "$ROOT_DIR/frontend-dioxus/assets/sw.js" "$EMBED_DIR/assets/sw.js"
-    fi
-    if [[ -d "$ROOT_DIR/assets" ]]; then
-      find "$ROOT_DIR/assets" -maxdepth 2 -type f -name '*.webp' -exec cp -f {} "$EMBED_DIR/assets/" \;
-    fi
+    EMBED_DIR="$ROOT_DIR/target/dx/oxide-os/release/web/public"
+    [[ -d "$EMBED_DIR" ]] || err "Could not locate Dioxus fullstack public output at $EMBED_DIR."
 
     if command -v wasm-opt >/dev/null 2>&1; then
       log "Running wasm-opt -Oz on WASM artifacts..."
@@ -142,41 +126,26 @@ case "$FRONTEND" in
     precompress_dir "$EMBED_DIR"
     ;;
   react)
-    err "Legacy React frontend was archived to legacy/v1-ts-react/. Oxide-Tech v2.0 builds Dioxus WASM only."
+    err "Legacy React frontend was archived to legacy/v1-ts-react/. Oxide-Tech v2.0 builds Dioxus Fullstack only."
     ;;
   *)
     err "Invalid --frontend='$FRONTEND'. Allowed: dioxus"
     ;;
 esac
 
-log "Compiling single self-contained binary 'oxide-os' from workspace (opt-level=3, fat LTO, target-cpu=${TARGET_CPU})..."
-export OXIDE_EMBED_DIST_DIR="$EMBED_DIR"
-export OXIDE_EMBED_ASSETS="1"
-export RUSTFLAGS="-C target-cpu=${TARGET_CPU} ${RUSTFLAGS:-}"
-
-CARGO_ARGS=(build --release -p oxide-actix-backend "${CARGO_OFFLINE_FLAGS[@]}")
-BIN_PATH="$ROOT_DIR/target/release/oxide-os"
-if [[ -n "$TARGET" ]]; then
-  if (( OFFLINE_BUILD == 0 )); then
-    rustup target add "$TARGET" >/dev/null 2>&1 || true
-  fi
-  CARGO_ARGS+=(--target "$TARGET")
-  BIN_PATH="$ROOT_DIR/target/${TARGET}/release/oxide-os"
-fi
-
-cargo "${CARGO_ARGS[@]}"
-
+BIN_PATH="$ROOT_DIR/target/dx/oxide-os/release/web/server"
 if (( SKIP_TESTS == 0 )) && [[ -z "$TARGET" ]]; then
-  log "Running Rust workspace unit, money, Jalali, RBAC & crypto tests..."
-  cargo test -p oxide-shared -p oxide-actix-backend "${CARGO_OFFLINE_FLAGS[@]}"
+  log "Running Rust workspace unit, golden math parity, and SurrealDB auth tests..."
+  cargo test --workspace "${CARGO_OFFLINE_FLAGS[@]}"
 fi
 
-[[ -x "$BIN_PATH" ]] || err "Compiled binary not found at $BIN_PATH"
+[[ -x "$BIN_PATH" ]] || err "Compiled server binary not found at $BIN_PATH"
 
 mkdir -p "$ROOT_DIR/$OUT_DIR"
 rm -rf "${ROOT_DIR:?}/${OUT_DIR:?}/"*
-cp -f "$BIN_PATH" "$ROOT_DIR/$OUT_DIR/oxide-os"
-chmod 755 "$ROOT_DIR/$OUT_DIR/oxide-os"
+cp -f "$BIN_PATH" "$ROOT_DIR/$OUT_DIR/server"
+chmod 755 "$ROOT_DIR/$OUT_DIR/server"
+cp -a "$EMBED_DIR" "$ROOT_DIR/$OUT_DIR/public"
 cp -f "$ROOT_DIR/.env.example" "$ROOT_DIR/$OUT_DIR/oxide-os.env"
 cp -f "$ROOT_DIR/deploy/systemd/oxide-rust.service" "$ROOT_DIR/$OUT_DIR/oxide-os.service"
 cp -f "$ROOT_DIR/deploy/deploy.sh" "$ROOT_DIR/$OUT_DIR/deploy-vps.sh"

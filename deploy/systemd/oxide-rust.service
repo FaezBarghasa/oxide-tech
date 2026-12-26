@@ -1,5 +1,5 @@
 [Unit]
-Description=Oxide-OS High-Performance Rust Actix-Web + SurrealDB Backend
+Description=Oxide-OS v2.0 Pure-Rust Dioxus Fullstack + SurrealDB Monolith
 After=network-online.target
 Wants=network-online.target
 
@@ -7,16 +7,20 @@ Wants=network-online.target
 Type=simple
 User=oxide
 Group=oxide
-WorkingDirectory=/opt/oxide-tech
+WorkingDirectory=/opt/oxide-tech/current
 EnvironmentFile=-/opt/oxide-tech/.env
-Environment=HOST=127.0.0.1
+Environment=IP=127.0.0.1
 Environment=PORT=8080
-Environment=DIST_DIR=/opt/oxide-tech/dist
+Environment=SURREALDB_URL=surrealkv:///opt/oxide-tech/data/oxide-os.surrealkv
+Environment=SURREALDB_NS=oxide
+Environment=SURREALDB_DB=erp
+Environment=OXIDE_COOKIE_SECURE=true
 Environment=RUST_LOG=info
-ExecStart=/opt/oxide-tech/backend-rust/target/release/oxide-actix-backend
+ExecStart=/opt/oxide-tech/current/server
 Restart=always
 RestartSec=2
 LimitNOFILE=65535
+MemoryMax=2G
 
 # Systemd sandboxing
 NoNewPrivileges=true

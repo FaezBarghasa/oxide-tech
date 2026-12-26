@@ -15,3 +15,5 @@ oxide-wal
 oxide-shm
 target/
 .oxide/
+.idea/
+.evolver/
