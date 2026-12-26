@@ -313,7 +313,7 @@ async fn surrealdb_stateful_conservation_60_steps() {
     let mut triage_ok = 0usize;
     let mut rma_ok = 0usize;
 
-    for step in 0..60 {
+    for step in 0..250 {
         match rng.range(7) {
             0 => {
                 let amt = (rng.range(10) as i64 + 1) * 1_000_000;

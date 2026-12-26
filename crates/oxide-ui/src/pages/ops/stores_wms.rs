@@ -1,5 +1,7 @@
 use crate::server_fns::{
-    PartSummary, WarehouseBalanceDto, adjust_part_stock_action, transfer_stock_action,
+    PartSummary, WarehouseBalanceDto, adjust_part_stock_action, dispatch_order_shipment_action,
+    export_stores_inventory_csv_action, list_comms_thread_action, post_comms_note_action,
+    transfer_stock_action,
 };
 use dioxus::prelude::*;
 
@@ -12,13 +14,27 @@ pub fn StoresTab(
     let mut query = use_signal(String::new);
     let q = query.read().trim().to_ascii_lowercase();
     rsx! {
-        div { class: "ox-field", style: "max-width:380px;margin-bottom:16px;",
-            label { r#for: "ops-search", class: "ox-label", if is_fa { "جستجوی کد قطعه، نام یا تأمین‌کننده" } else { "Search part code, name or supplier" } }
-            input {
-                id: "ops-search", class: "ox-input", r#type: "search",
-                placeholder: if is_fa { "مثلاً STM32 یا CAP" } else { "e.g. STM32 or CAP" },
-                value: "{query}",
-                oninput: move |e| query.set(e.value()),
+        div { style: "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:16px;",
+            div { class: "ox-field", style: "max-width:380px;flex:1;margin:0;",
+                label { r#for: "ops-search", class: "ox-label", if is_fa { "جستجوی کد قطعه، نام یا تأمین‌کننده" } else { "Search part code, name or supplier" } }
+                input {
+                    id: "ops-search", class: "ox-input", r#type: "search",
+                    placeholder: if is_fa { "مثلاً STM32 یا CAP" } else { "e.g. STM32 or CAP" },
+                    value: "{query}",
+                    oninput: move |e| query.set(e.value()),
+                }
+            }
+            button {
+                class: "ox-btn ox-btn-sm", r#type: "button",
+                onclick: move |_| {
+                    spawn(async move {
+                        match export_stores_inventory_csv_action().await {
+                            Ok(c) => feedback.set(Some((true, format!("CSV ready: {} ({} rows, {} bytes)", c.filename, c.row_count, c.content_utf8_bom.len())))),
+                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                        }
+                    });
+                },
+                if is_fa { "خروجی CSV انبار" } else { "Export Inventory CSV" }
             }
         }
         match &*parts.read() {
@@ -101,6 +117,13 @@ pub fn WmsTransferTab(
     let mut trf_to = use_signal(|| "Sub-Assembly".to_string());
     let mut trf_code = use_signal(String::new);
     let mut trf_qty = use_signal(|| "10".to_string());
+    let mut shp_order = use_signal(String::new);
+    let mut shp_client = use_signal(String::new);
+    let mut shp_carrier = use_signal(|| "Tipax".to_string());
+    let mut shp_waybill = use_signal(String::new);
+    let mut shp_cost = use_signal(|| "0".to_string());
+    let mut note_ref = use_signal(String::new);
+    let mut note_body = use_signal(String::new);
 
     rsx! {
         div { class: "ox-card", style: "margin-bottom:16px;",
@@ -168,6 +191,73 @@ pub fn WmsTransferTab(
             },
             Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
             None => rsx! { div { class: "ox-card", "..." } },
+        }
+        div { class: "ox-grid-2", style: "gap:14px;margin-top:16px;",
+            div { class: "ox-card",
+                h3 { style: "margin:0 0 10px;", if is_fa { "ثبت مرسوله و بارنامه (Tipax / Chapar / Barbari / Peyk)" } else { "Dispatch Waybill & Logistics" } }
+                div { class: "ox-grid-auto", style: "gap:8px;",
+                    input { class: "ox-input", "aria-label": "Order ID", placeholder: "ORD-...", value: "{shp_order}", oninput: move |e| shp_order.set(e.value()) }
+                    input { class: "ox-input", "aria-label": "Client", placeholder: if is_fa { "مشتری" } else { "Client" }, value: "{shp_client}", oninput: move |e| shp_client.set(e.value()) }
+                    select { class: "ox-input", "aria-label": "Carrier", value: "{shp_carrier}", onchange: move |e| shp_carrier.set(e.value()),
+                        for c in ["Tipax", "Chapar", "Barbari", "Tehran Peyk"] { option { value: "{c}", "{c}" } }
+                    }
+                    input { class: "ox-input", "aria-label": "Waybill", placeholder: if is_fa { "شماره بارنامه" } else { "Waybill #" }, value: "{shp_waybill}", oninput: move |e| shp_waybill.set(e.value()) }
+                    input { class: "ox-input", "aria-label": "Shipping Cost IRR", r#type: "number", placeholder: "IRR", value: "{shp_cost}", oninput: move |e| shp_cost.set(e.value()) }
+                }
+                button {
+                    class: "ox-btn ox-btn-primary ox-btn-sm", style: "margin-top:10px;", r#type: "button",
+                    onclick: move |_| {
+                        let oid = shp_order.read().clone();
+                        let cl = shp_client.read().clone();
+                        let cr = shp_carrier.read().clone();
+                        let wb = shp_waybill.read().clone();
+                        let cost = shp_cost.read().trim().parse::<i64>().unwrap_or(0);
+                        spawn(async move {
+                            match dispatch_order_shipment_action(oid, cl, cr, wb, cost).await {
+                                Ok(s) => feedback.set(Some((true, format!("Dispatched {} ({} #{})", s.shipment_id, s.carrier, s.waybill_number)))),
+                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                            }
+                        });
+                    },
+                    if is_fa { "ثبت ارسال" } else { "Dispatch Shipment" }
+                }
+            }
+            div { class: "ox-card",
+                h3 { style: "margin:0 0 10px;", if is_fa { "یادداشت داخلی سفارش / RMA (@mention)" } else { "Internal Order/RMA Note (@mention)" } }
+                div { class: "ox-grid-auto", style: "gap:8px;",
+                    input { class: "ox-input", "aria-label": "Target Ref", placeholder: "ORD-... / RMA-...", value: "{note_ref}", oninput: move |e| note_ref.set(e.value()) }
+                    input { class: "ox-input", "aria-label": "Note Body", placeholder: if is_fa { "@faez متن یادداشت..." } else { "@faez note..." }, value: "{note_body}", oninput: move |e| note_body.set(e.value()) }
+                }
+                div { style: "display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;",
+                    button {
+                        class: "ox-btn ox-btn-primary ox-btn-sm", r#type: "button",
+                        onclick: move |_| {
+                            let tref = note_ref.read().clone();
+                            let body = note_body.read().clone();
+                            spawn(async move {
+                                match post_comms_note_action(tref, "team".into(), body).await {
+                                    Ok(m) => { note_body.set(String::new()); feedback.set(Some((true, format!("Note posted: {}", m.msg_id)))); }
+                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                                }
+                            });
+                        },
+                        if is_fa { "ارسال یادداشت" } else { "Post Note" }
+                    }
+                    button {
+                        class: "ox-btn ox-btn-sm", r#type: "button",
+                        onclick: move |_| {
+                            let tref = note_ref.read().clone();
+                            spawn(async move {
+                                match list_comms_thread_action(tref).await {
+                                    Ok(rows) => feedback.set(Some((true, format!("{} notes in thread.", rows.len())))),
+                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                                }
+                            });
+                        },
+                        if is_fa { "مشاهده تعداد" } else { "Check Thread" }
+                    }
+                }
+            }
         }
     }
 }
