@@ -452,6 +452,16 @@ pub async fn register_sayadi_check(
     })
 }
 
+fn jline(code: &str, name: &str, party: &str, dr: i64, cr: i64) -> JournalLineInput {
+    JournalLineInput {
+        account_code: code.into(),
+        account_name: name.into(),
+        party_name: Some(party.into()),
+        debit_irr: dr,
+        credit_irr: cr,
+    }
+}
+
 /// Transitions a Sayadi check to `CLEARED` or `BOUNCED`.
 /// - `CLEARED`: posts balanced GL settlement entry.
 /// - `BOUNCED`: posts automatic reversal GL entry and injects an urgent To-Do alert.
@@ -509,60 +519,23 @@ pub async fn transition_sayadi_check(
         return Err(ServiceError::NotFound("Check update failed.".into()));
     }
 
-    let amt = chk.amount_irr;
+    let (amt, party) = (chk.amount_irr, chk.party_name.as_str());
     let lines = if status == "CLEARED" {
         if chk.direction == "RECEIVABLE" {
             vec![
-                JournalLineInput {
-                    account_code: "1010".into(),
-                    account_name: "Bank Mellat Checking".into(),
-                    party_name: Some(chk.party_name.clone()),
-                    debit_irr: amt,
-                    credit_irr: 0,
-                },
-                JournalLineInput {
-                    account_code: "1150".into(),
-                    account_name: "Sayadi Checks Receivable".into(),
-                    party_name: Some(chk.party_name.clone()),
-                    debit_irr: 0,
-                    credit_irr: amt,
-                },
+                jline("1010", "Bank Mellat Checking", party, amt, 0),
+                jline("1150", "Sayadi Checks Receivable", party, 0, amt),
             ]
         } else {
             vec![
-                JournalLineInput {
-                    account_code: "2150".into(),
-                    account_name: "Sayadi Checks Payable".into(),
-                    party_name: Some(chk.party_name.clone()),
-                    debit_irr: amt,
-                    credit_irr: 0,
-                },
-                JournalLineInput {
-                    account_code: "1010".into(),
-                    account_name: "Bank Mellat Checking".into(),
-                    party_name: Some(chk.party_name.clone()),
-                    debit_irr: 0,
-                    credit_irr: amt,
-                },
+                jline("2150", "Sayadi Checks Payable", party, amt, 0),
+                jline("1010", "Bank Mellat Checking", party, 0, amt),
             ]
         }
     } else {
-        // Automatic reversal on bounce
         vec![
-            JournalLineInput {
-                account_code: "1200".into(),
-                account_name: "Accounts Receivable".into(),
-                party_name: Some(chk.party_name.clone()),
-                debit_irr: amt,
-                credit_irr: 0,
-            },
-            JournalLineInput {
-                account_code: "1150".into(),
-                account_name: "Sayadi Checks Receivable".into(),
-                party_name: Some(chk.party_name.clone()),
-                debit_irr: 0,
-                credit_irr: amt,
-            },
+            jline("1200", "Accounts Receivable", party, amt, 0),
+            jline("1150", "Sayadi Checks Receivable", party, 0, amt),
         ]
     };
 
