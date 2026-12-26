@@ -93,7 +93,7 @@ impl ErpSimState {
 }
 
 #[test]
-fn conservation_simulator_10000_steps() {
+fn domain_model_invariants_10000_steps() {
     let mut rng = Rng(0x0DE1_1405_2026_0001);
     let mut st = ErpSimState {
         stores_stock: NonNegativeQty(500),
@@ -240,4 +240,249 @@ fn conservation_simulator_10000_steps() {
     assert_eq!(st.steps_executed, 10_000);
     assert!(st.total_debit > 0);
     assert_eq!(st.total_debit, st.total_credit);
+}
+
+#[tokio::test]
+async fn surrealdb_stateful_conservation_60_steps() {
+    use oxide_db::{DbConfig, OxideDb, UserRecord};
+    use oxide_services::accounting::{
+        get_trial_balance, post_journal_entry, register_sayadi_check, run_worker_payroll,
+        transition_sayadi_check, JournalEntryInput, JournalLineInput, PayrollInput,
+        RegisterSayadiInput,
+    };
+    use oxide_services::mes::{record_triage, TriageInput};
+    use oxide_services::pricing::{
+        evaluate_purchase_against_reference, set_part_reference_price, PurchaseEvaluationInput,
+    };
+    use oxide_services::rma::{create_paid_rma_repair, RmaPartUsage, RmaRepairInput};
+    use oxide_services::sales::{mark_awaiting_balance, place_vip_order, PlaceOrderInput};
+    use oxide_services::sla_worker::run_sla_sweep;
+    use oxide_services::OxideContext;
+
+    let cfg = DbConfig {
+        url: "mem://".to_string(),
+        namespace: "oxide".to_string(),
+        database: format!("cons_real_{}", uuid::Uuid::new_v4().simple()),
+        user: None,
+        pass: None,
+        fixtures_dir: None,
+    };
+    let db = OxideDb::connect(cfg).await.expect("connect mem db");
+    let ctx = OxideContext::init(db).await.expect("init ctx");
+    let actor = UserRecord {
+        id: "USR-SIM-ADMIN".into(),
+        username: "sim_admin".into(),
+        full_name_fa: "ادمین تست".into(),
+        full_name_en: "Sim Admin".into(),
+        email: "sim@oxide-tech.local".into(),
+        role: "super_admin".into(),
+        department_fa: "مدیریت".into(),
+        department_en: "Executive".into(),
+        employee_code: "EMP-SIM".into(),
+        phone: None,
+        phone_verified: false,
+        phone_verified_by: None,
+        custom_permissions: None,
+        status: "active".into(),
+        password_hash: None,
+        created_at: "2026-01-01T00:00:00Z".into(),
+        last_login_at: None,
+    };
+
+    ctx.db
+        .inner
+        .query("CREATE stores_parts CONTENT { part_code: 'SIM-PART-1', name_fa: 'قطعه تست', stock_qty: 200 };")
+        .await
+        .expect("seed part");
+    set_part_reference_price(&ctx, "SIM-PART-1", 500_000)
+        .await
+        .expect("set ref price");
+
+    let mut rng = Rng(0xC05E_501D_1405_0060);
+    let mut check_ids: Vec<String> = Vec::new();
+    let mut prior_debt = 0i64;
+    let mut triage_ok = 0usize;
+    let mut rma_ok = 0usize;
+
+    for step in 0..60 {
+        match rng.range(7) {
+            0 => {
+                let amt = (rng.range(10) as i64 + 1) * 1_000_000;
+                post_journal_entry(
+                    &ctx,
+                    &actor,
+                    JournalEntryInput {
+                        description: format!("sim je {step}"),
+                        reference_id: format!("SIM-{step}"),
+                        period_key: "1405-02".into(),
+                        lines: vec![
+                            JournalLineInput {
+                                account_code: "1010".into(),
+                                account_name: "Bank".into(),
+                                party_name: Some("SimOEM".into()),
+                                debit_irr: amt,
+                                credit_irr: 0,
+                            },
+                            JournalLineInput {
+                                account_code: "4000".into(),
+                                account_name: "Sales".into(),
+                                party_name: Some("SimOEM".into()),
+                                debit_irr: 0,
+                                credit_irr: amt,
+                            },
+                        ],
+                    },
+                )
+                .await
+                .expect("balanced je");
+            }
+            1 => {
+                let sid = format!("{:016}", 1_000_000_000_000_000u64 + (step as u64));
+                let chk = register_sayadi_check(
+                    &ctx,
+                    &actor,
+                    RegisterSayadiInput {
+                        sayadi_id: sid,
+                        direction: "RECEIVABLE".into(),
+                        party_name: "SimOEM".into(),
+                        bank_name: "Mellat".into(),
+                        amount_irr: 2_000_000,
+                        due_date: "1405-04-01".into(),
+                    },
+                )
+                .await
+                .expect("register sayadi");
+                check_ids.push(chk.id);
+            }
+            2 => {
+                if let Some(cid) = check_ids.pop() {
+                    let next = if rng.range(2) == 0 { "CLEARED" } else { "BOUNCED" };
+                    transition_sayadi_check(&ctx, &actor, &cid, next, "1405-04")
+                        .await
+                        .expect("transition sayadi");
+                }
+            }
+            3 => {
+                let ord = place_vip_order(
+                    &ctx,
+                    &actor,
+                    PlaceOrderInput {
+                        client_name: "SimOEM".into(),
+                        kit_code: "OX-LAM-PRO".into(),
+                        variant_label: "Std".into(),
+                        qty: 1,
+                        unit_price_irr: 10_000_000,
+                        created_at_override: Some("2026-05-01T10:00:00Z".into()),
+                    },
+                )
+                .await
+                .expect("place order");
+                mark_awaiting_balance(&ctx, &ord.order_id, 5_000_000, "2026-05-01T10:00:00Z")
+                    .await
+                    .expect("mark balance");
+                let now = "2026-05-20T10:00:00Z".parse().unwrap();
+                let _ = run_sla_sweep(&ctx, now).await.expect("sla sweep");
+            }
+            4 => {
+                match record_triage(
+                    &ctx,
+                    &actor,
+                    TriageInput {
+                        workorder_id: format!("WO-{step}"),
+                        worker_id: "USR-KAREN".into(),
+                        outcome: "fixable".into(),
+                        qty: 1,
+                        spare_part_code: Some("SIM-PART-1".into()),
+                        spare_part_qty: Some(1),
+                        fault_note: Some("rework".into()),
+                    },
+                )
+                .await
+                {
+                    Ok(_) => triage_ok += 1,
+                    Err(oxide_services::ServiceError::Conflict(_)) => {}
+                    Err(e) => panic!("step {step}: unexpected triage error: {e}"),
+                }
+            }
+            5 => {
+                match create_paid_rma_repair(
+                    &ctx,
+                    &actor,
+                    RmaRepairInput {
+                        customer_name: "SimOEM".into(),
+                        device_model: "Laminar V2".into(),
+                        fault_summary: "sim fault".into(),
+                        parts: vec![RmaPartUsage {
+                            part_code: "SIM-PART-1".into(),
+                            qty: 1,
+                            unit_price_irr: 500_000,
+                        }],
+                        labor_hours: 1,
+                        hourly_rate_irr: 400_000,
+                    },
+                )
+                .await
+                {
+                    Ok(_) => rma_ok += 1,
+                    Err(oxide_services::ServiceError::Conflict(_)) => {}
+                    Err(e) => panic!("step {step}: unexpected RMA error: {e}"),
+                }
+            }
+            _ => {
+                let run = run_worker_payroll(
+                    &ctx,
+                    &actor,
+                    PayrollInput {
+                        worker_id: "USR-KAREN".into(),
+                        worker_name: "Karen".into(),
+                        period_key: "1405-02".into(),
+                        earned_piecework_irr: 3_000_000,
+                        penalties_irr: 0,
+                        prior_debt_irr: prior_debt,
+                        new_advance_irr: 2_000_000,
+                    },
+                )
+                .await
+                .expect("payroll");
+                prior_debt = run.next_debt_rollover_irr;
+                let buy = 400_000 + (rng.range(200_000) as i64);
+                let _ = evaluate_purchase_against_reference(
+                    &ctx,
+                    &actor,
+                    PurchaseEvaluationInput {
+                        part_code: "SIM-PART-1".into(),
+                        qty: 2,
+                        buy_unit_irr: buy,
+                        period_key: "1405-02".into(),
+                        crc_buffer_pct: 15.0,
+                        margin_pct: 30.0,
+                        notify_user_id: Some(actor.id.clone()),
+                    },
+                )
+                .await
+                .expect("pricing eval");
+            }
+        }
+
+        // Real SurrealDB invariant checks after EVERY SINGLE STEP
+        let tb = get_trial_balance(&ctx).await.expect("trial balance");
+        assert!(
+            tb.balanced,
+            "step {step}: SurrealDB trial balance imbalance debit={} credit={}",
+            tb.total_debit_irr, tb.total_credit_irr
+        );
+        let mut s_res = ctx
+            .db
+            .inner
+            .query("SELECT VALUE stock_qty FROM stores_parts WHERE part_code = 'SIM-PART-1' LIMIT 1;")
+            .await
+            .expect("stock query");
+        let stocks: Vec<i64> = s_res.take(0).expect("stock take");
+        assert!(
+            stocks.first().copied().unwrap_or(0) >= 0,
+            "step {step}: negative stock in SurrealDB: {stocks:?}"
+        );
+    }
+    assert!(triage_ok > 0, "expected at least one successful triage");
+    assert!(rma_ok > 0, "expected at least one successful paid RMA");
 }

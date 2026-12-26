@@ -172,22 +172,21 @@ pub async fn webauthn_finish_register_action(
     challenge: String,
     rp_id: String,
     origin: String,
-    credential_id: String,
-    public_key_cbor_b64: String,
-    initial_sign_count: i64,
+    client_data_json_b64: String,
+    attestation_object_b64: String,
 ) -> Result<String, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, user) = require_user().await?;
-        let cred = oxide_services::webauthn::register_credential(
+        let cred = oxide_services::webauthn::register_credential_verified(
             &ctx,
             &user,
             &challenge,
-            &credential_id,
-            &public_key_cbor_b64,
-            initial_sign_count,
             &rp_id,
             &origin,
+            true,
+            &client_data_json_b64,
+            &attestation_object_b64,
         )
         .await
         .map_err(service_err)?;

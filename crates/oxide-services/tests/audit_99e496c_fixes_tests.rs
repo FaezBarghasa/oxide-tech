@@ -390,7 +390,7 @@ async fn vip_portal_orders_and_slip_upload_are_owner_scoped() {
 #[tokio::test]
 async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     use oxide_services::webauthn::{
-        issue_challenge, register_credential, verify_and_bump_sign_count,
+        issue_challenge, register_credential, verify_assertion, WebAuthnAssertion,
     };
 
     let db = OxideDb::connect_memory().await.expect("in-memory db");
@@ -409,15 +409,18 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     let rp = "erp.oxide-tech.com";
     let origin = "https://erp.oxide-tech.com";
 
-    // Build a real CBOR/COSE ES256 (P-256) public key
+    // Build a real CBOR/COSE ES256 (P-256) keypair + assertion signer
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
+    use base64::Engine;
+    use p256::ecdsa::signature::Signer;
+    use p256::ecdsa::{Signature, SigningKey};
+    use sha2::{Digest, Sha256};
+
+    let mut seed = [7u8; 32];
+    seed[0] = 42;
+    let sk = SigningKey::from_slice(&seed).expect("p256 key");
     let real_cose_b64 = {
-        use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
-        use base64::Engine;
         use ciborium::Value as CborValue;
-        use p256::ecdsa::SigningKey;
-        let mut seed = [7u8; 32];
-        seed[0] = 42;
-        let sk = SigningKey::from_slice(&seed).expect("p256 key");
         let pt = sk.verifying_key().to_encoded_point(false);
         let cose_map = CborValue::Map(vec![
             (CborValue::Integer(1.into()), CborValue::Integer(2.into())),
@@ -429,6 +432,29 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
         let mut buf = Vec::new();
         ciborium::into_writer(&cose_map, &mut buf).unwrap();
         B64_URL.encode(&buf)
+    };
+
+    let sign_assertion = |ch_hex: &str, count: u32| -> WebAuthnAssertion {
+        let ch_b64 = B64_URL.encode(hex::decode(ch_hex).unwrap());
+        let client_json = serde_json::json!({
+            "type": "webauthn.get",
+            "challenge": ch_b64,
+            "origin": origin
+        })
+        .to_string();
+        let mut auth_data = Vec::with_capacity(37);
+        auth_data.extend_from_slice(&Sha256::digest(rp.as_bytes()));
+        auth_data.push(0x05); // UP + UV
+        auth_data.extend_from_slice(&count.to_be_bytes());
+        let mut signed = auth_data.clone();
+        signed.extend_from_slice(&Sha256::digest(client_json.as_bytes()));
+        let sig: Signature = sk.sign(&signed);
+        WebAuthnAssertion {
+            credential_id: "cred-fateh-01".into(),
+            client_data_json_b64: B64_URL.encode(client_json.as_bytes()),
+            authenticator_data_b64: B64_URL.encode(&auth_data),
+            signature_b64: B64_URL.encode(sig.to_der().as_bytes()),
+        }
     };
 
     // Registration challenge is single-use
@@ -467,15 +493,30 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     let auth_ch1 = issue_challenge(&ctx, &admin.id, "authenticate", rp, origin)
         .await
         .expect("auth ch 1");
-    let rollback = verify_and_bump_sign_count(&ctx, "cred-fateh-01", &auth_ch1.challenge, 5, origin).await;
+    let rollback = verify_assertion(
+        &ctx,
+        &auth_ch1.challenge,
+        rp,
+        origin,
+        true,
+        &sign_assertion(&auth_ch1.challenge, 5),
+    )
+    .await;
     assert!(matches!(rollback, Err(ServiceError::Unauthorized(_))));
 
-    // Strictly higher counter (got 6 > stored 5) succeeds and advances stored counter
+    // Strictly higher counter (got 6 > stored 5) succeeds with real ES256 signature
     let auth_ch2 = issue_challenge(&ctx, &admin.id, "authenticate", rp, origin)
         .await
         .expect("auth ch 2");
-    let bumped = verify_and_bump_sign_count(&ctx, "cred-fateh-01", &auth_ch2.challenge, 6, origin)
-        .await
-        .expect("bump sign_count");
+    let bumped = verify_assertion(
+        &ctx,
+        &auth_ch2.challenge,
+        rp,
+        origin,
+        true,
+        &sign_assertion(&auth_ch2.challenge, 6),
+    )
+    .await
+    .expect("verify ES256 and bump sign_count");
     assert_eq!(bumped.sign_count, 6);
 }

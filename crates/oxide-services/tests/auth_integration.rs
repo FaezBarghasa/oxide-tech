@@ -345,3 +345,102 @@ async fn webauthn_real_es256_verify_and_negative_security_tests() {
         Err(ServiceError::Unauthorized(_))
     ));
 }
+
+#[tokio::test]
+async fn webauthn_real_attestation_registration_verified() {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
+    use base64::Engine;
+    use ciborium::Value as CborValue;
+    use p256::ecdsa::SigningKey;
+    use sha2::{Digest, Sha256};
+
+    let db = OxideDb::connect_memory().await.expect("in-memory db");
+    let ctx = OxideContext::init(db).await.expect("oxide context");
+
+    claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
+        .await
+        .unwrap();
+    let sess = login(&ctx, "fateh", "StrongPass123!", "id:fateh-att").await.unwrap();
+    let user = verify_session(&ctx, &sess.token).await.unwrap();
+
+    let rp_id = "erp.oxide-tech.com";
+    let origin = "https://erp.oxide-tech.com";
+
+    let mut seed = [9u8; 32];
+    seed[0] = 17;
+    let sk = SigningKey::from_slice(&seed).expect("p256 key");
+    let pt = sk.verifying_key().to_encoded_point(false);
+    let cose_map = CborValue::Map(vec![
+        (CborValue::Integer(1.into()), CborValue::Integer(2.into())),
+        (CborValue::Integer(3.into()), CborValue::Integer((-7).into())),
+        (CborValue::Integer((-1).into()), CborValue::Integer(1.into())),
+        (CborValue::Integer((-2).into()), CborValue::Bytes(pt.x().unwrap().to_vec())),
+        (CborValue::Integer((-3).into()), CborValue::Bytes(pt.y().unwrap().to_vec())),
+    ]);
+    let mut cose_bytes = Vec::new();
+    ciborium::into_writer(&cose_map, &mut cose_bytes).unwrap();
+
+    let build_att = |ch_hex: &str, origin_s: &str, rp_s: &str, flags: u8| {
+        let ch_b64 = B64_URL.encode(hex::decode(ch_hex).unwrap());
+        let client_json = serde_json::json!({
+            "type": "webauthn.create",
+            "challenge": ch_b64,
+            "origin": origin_s
+        })
+        .to_string();
+        let cred_id_raw = b"browser-cred-001";
+        let mut auth_data = Vec::new();
+        auth_data.extend_from_slice(&Sha256::digest(rp_s.as_bytes()));
+        auth_data.push(flags); // 0x45 = UP | UV | AT
+        auth_data.extend_from_slice(&0u32.to_be_bytes()); // sign_count = 0
+        auth_data.extend_from_slice(&[0u8; 16]); // AAGUID
+        auth_data.extend_from_slice(&(cred_id_raw.len() as u16).to_be_bytes());
+        auth_data.extend_from_slice(cred_id_raw);
+        auth_data.extend_from_slice(&cose_bytes);
+        let att_obj = CborValue::Map(vec![
+            (CborValue::Text("fmt".into()), CborValue::Text("none".into())),
+            (CborValue::Text("authData".into()), CborValue::Bytes(auth_data)),
+        ]);
+        let mut att_bytes = Vec::new();
+        ciborium::into_writer(&att_obj, &mut att_bytes).unwrap();
+        (B64_URL.encode(client_json.as_bytes()), B64_URL.encode(&att_bytes))
+    };
+
+    // Valid attestationObject registration succeeds and extracts credential_id + COSE key
+    let ch_ok = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+        .await
+        .unwrap();
+    let (cd_ok, att_ok) = build_att(&ch_ok.challenge, origin, rp_id, 0x45);
+    let reg = oxide_services::webauthn::register_credential_verified(
+        &ctx, &user, &ch_ok.challenge, rp_id, origin, true, &cd_ok, &att_ok,
+    )
+    .await
+    .expect("verified registration");
+    assert_eq!(reg.credential_id, B64_URL.encode(b"browser-cred-001"));
+
+    // Wrong RP_ID hash rejected
+    let ch_bad_rp = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+        .await
+        .unwrap();
+    let (cd_brp, att_brp) = build_att(&ch_bad_rp.challenge, origin, "evil.example.com", 0x45);
+    assert!(matches!(
+        oxide_services::webauthn::register_credential_verified(
+            &ctx, &user, &ch_bad_rp.challenge, rp_id, origin, true, &cd_brp, &att_brp,
+        )
+        .await,
+        Err(ServiceError::Unauthorized(_))
+    ));
+
+    // Missing UP flag rejected
+    let ch_no_up = oxide_services::webauthn::issue_challenge(&ctx, &user.id, "register", rp_id, origin)
+        .await
+        .unwrap();
+    let (cd_nup, att_nup) = build_att(&ch_no_up.challenge, origin, rp_id, 0x40);
+    assert!(matches!(
+        oxide_services::webauthn::register_credential_verified(
+            &ctx, &user, &ch_no_up.challenge, rp_id, origin, true, &cd_nup, &att_nup,
+        )
+        .await,
+        Err(ServiceError::Unauthorized(_))
+    ));
+}

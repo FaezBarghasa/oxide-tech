@@ -64,9 +64,10 @@ oxide-tech/
 4. **[DONE] Auth v2 & Real Cryptographic WebAuthn:** Argon2id password hashing (+ legacy Scrypt verify), `bootstrap_admin_from_env()`, CBOR/COSE ES256/RS256 verification (`p256` + `rsa` + `ciborium`), hashed 6-digit SMS OTP (default `false`), `revoke_all_user_sessions`, Admin UI user lifecycle, and passkey login wired.
 5. **[DONE] Phase 12 Local QA Gate:** 10,000-step deterministic conservation simulator (`conservation_sim_tests.rs`), CI forbidden-pattern gate, `bash -n deploy/*.sh` syntax check, zero stale paths.
 6. **[OPEN] Deferred / Requires Explicit Approval:**
-   * Replace remaining `f64` fields in non-ledger structs (`pricing.rs`, `mrp.rs`, `predictions.rs`, `wms.rs`, `dto.rs`, `jalali.rs`) where strict integer math is desired.
+   * Non-ledger percentage/forecasting ratios still use `f64` (`oxide-calculators/src/lib.rs`, `pricing.rs`, `mrp.rs`, `predictions.rs`, `wms.rs`, `dto.rs`, `jalali.rs`). Ledger balances (`Rial(i64)` / `RialSum(i128)`) are strictly integer.
    * Upgrade `browser_bridge.rs` offline stopwatch queue from `localStorage` to `IndexedDB`.
    * Install `brotli`/`wasm-opt`/`twiggy` on build host to measure exact `.wasm.br` (already `0.78 MB` with `gzip -9`).
+   * Run Playwright E2E specs (`tests/e2e/`) against a live local HTTPS build for browser WebAuthn & mobile RTL verification.
    * Complete Phase 12 remote VPS cutover, live `surreal export` restore drill, git tag `legacy-ts-oracle-v1`, and `legacy/v1-ts-react/` removal only after explicit approval.
 
 ### 3.1 Mandatory Diagnostic Commands (Run First!)

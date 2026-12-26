@@ -1,7 +1,8 @@
 use crate::server_fns::{
     admin_verify_phone_action, create_user_action, list_audit_logs_action, list_cms_entries_action,
     list_system_settings_action, list_users_action, revoke_user_sessions_action,
-    run_sla_sweep_now_action, set_user_status_action, update_system_setting_action, CreateUserDto,
+    run_sla_sweep_now_action, set_user_status_action, update_system_setting_action,
+    webauthn_begin_register_action, webauthn_finish_register_action, CreateUserDto,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -43,17 +44,45 @@ pub fn Admin() -> Element {
                         h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "مرکز کنترل سیستم، تنظیمات و CMS" } else { "System Control Center, Settings & CMS" } }
                         p { style: "margin:0;color:var(--text-muted);", if is_fa { "تنظیمات پویا (SMS، SLA، ۳-اخطار)، لاگ ممیزی، پایش SLA و CMS دوزبانه." } else { "Dynamic settings (SMS, SLA, 3-strike), audit log, SLA sweep, and bilingual CMS." } }
                     }
-                    button {
-                        class: "ox-btn ox-btn-primary", r#type: "button",
-                        onclick: move |_| {
-                            spawn(async move {
-                                match run_sla_sweep_now_action().await {
-                                    Ok(m) => feedback.set(Some((true, m))),
-                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                    div { style: "display:flex;gap:8px;flex-wrap:wrap;",
+                        button {
+                            class: "ox-btn ox-btn-outline", r#type: "button",
+                            onclick: move |_| {
+                                let sess = state.session.read().clone();
+                                let Some(s) = sess else { return; };
+                                if !crate::browser_bridge::webauthn_supported() {
+                                    feedback.set(Some((false, "WebAuthn requires HTTPS and a supported browser.".into())));
+                                    return;
                                 }
-                            });
-                        },
-                        if is_fa { "اجرای پایش SLA" } else { "Run SLA Sweep Now" }
+                                spawn(async move {
+                                    let (rp_id, origin) = current_rp_origin();
+                                    let ch = match webauthn_begin_register_action(rp_id.clone(), origin.clone()).await {
+                                        Ok(c) => c,
+                                        Err(e) => { feedback.set(Some((false, e.to_string()))); return; }
+                                    };
+                                    match crate::browser_bridge::webauthn_create_credential(&ch.challenge, &ch.rp_id, &s.user_id, &s.username).await {
+                                        Ok(reg) => match webauthn_finish_register_action(ch.challenge, rp_id, origin, reg.client_data_json_b64, reg.attestation_object_b64).await {
+                                            Ok(cid) => feedback.set(Some((true, format!("Passkey registered: {cid}")))),
+                                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                                        },
+                                        Err(e) => feedback.set(Some((false, e))),
+                                    }
+                                });
+                            },
+                            if is_fa { "ثبت اثر انگشت / Passkey" } else { "Register Passkey" }
+                        }
+                        button {
+                            class: "ox-btn ox-btn-primary", r#type: "button",
+                            onclick: move |_| {
+                                spawn(async move {
+                                    match run_sla_sweep_now_action().await {
+                                        Ok(m) => feedback.set(Some((true, m))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "اجرای پایش SLA" } else { "Run SLA Sweep Now" }
+                        }
                     }
                 }
                 if let Some((ok, msg)) = feedback.read().as_ref() {
@@ -163,8 +192,10 @@ pub fn Admin() -> Element {
                                                             onclick: move |_| {
                                                                 let id = uid.clone();
                                                                 spawn(async move {
-                                                                    let _ = admin_verify_phone_action(id, !verified).await;
-                                                                    users_list.restart();
+                                                                    match admin_verify_phone_action(id, !verified).await {
+                                                                        Ok(()) => { feedback.set(Some((true, "Phone verification updated.".into()))); users_list.restart(); }
+                                                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                    }
                                                                 });
                                                             },
                                                             if verified { "Unverify" } else { "Verify Phone" }
@@ -174,8 +205,10 @@ pub fn Admin() -> Element {
                                                             onclick: move |_| {
                                                                 let id = uid2.clone();
                                                                 spawn(async move {
-                                                                    let _ = set_user_status_action(id, !is_active).await;
-                                                                    users_list.restart();
+                                                                    match set_user_status_action(id, !is_active).await {
+                                                                        Ok(()) => { feedback.set(Some((true, "User status updated.".into()))); users_list.restart(); }
+                                                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                    }
                                                                 });
                                                             },
                                                             if is_active { "Suspend" } else { "Activate" }
@@ -185,8 +218,10 @@ pub fn Admin() -> Element {
                                                             onclick: move |_| {
                                                                 let id = uid3.clone();
                                                                 spawn(async move {
-                                                                    let _ = revoke_user_sessions_action(id).await;
-                                                                    feedback.set(Some((true, "All sessions revoked.".into())));
+                                                                    match revoke_user_sessions_action(id).await {
+                                                                        Ok(()) => feedback.set(Some((true, "All sessions revoked.".into()))),
+                                                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                    }
                                                                 });
                                                             },
                                                             "Revoke Sessions"
@@ -276,4 +311,16 @@ pub fn Admin() -> Element {
     };
 
     rsx! { WorkspaceChrome { active: Route::Admin {}, {content} } }
+}
+
+fn current_rp_origin() -> (String, String) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(loc) = web_sys::window().map(|w| w.location()) {
+            let host = loc.hostname().unwrap_or_else(|_| "localhost".into());
+            let origin = loc.origin().unwrap_or_else(|_| format!("https://{host}"));
+            return (host, origin);
+        }
+    }
+    ("erp.oxide-tech.com".into(), "https://erp.oxide-tech.com".into())
 }

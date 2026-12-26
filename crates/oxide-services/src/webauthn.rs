@@ -422,6 +422,102 @@ async fn consume_challenge(
     Ok(ch)
 }
 
+/// Extracts `authData` bytes from a CBOR-encoded WebAuthn `attestationObject` map.
+fn extract_auth_data_from_attestation(attestation_bytes: &[u8]) -> ServiceResult<Vec<u8>> {
+    let val: CborValue = ciborium::from_reader(attestation_bytes)
+        .map_err(|_| ServiceError::BadRequest("Invalid CBOR attestationObject.".into()))?;
+    let CborValue::Map(entries) = val else {
+        return Err(ServiceError::BadRequest("attestationObject must be a CBOR map.".into()));
+    };
+    for (k, v) in entries {
+        if let CborValue::Text(key) = k
+            && key == "authData"
+            && let CborValue::Bytes(b) = v
+        {
+            return Ok(b);
+        }
+    }
+    Err(ServiceError::BadRequest(
+        "attestationObject missing 'authData' byte string.".into(),
+    ))
+}
+
+/// Full W3C WebAuthn registration verification using `clientDataJSON` + CBOR `attestationObject`:
+/// 1. Consumes single-use challenge (`purpose == "register"`, matching `origin` & `actor.id`).
+/// 2. Validates `clientDataJSON` (`type == "webauthn.create"`, `challenge`, `origin`).
+/// 3. Decodes CBOR `attestationObject` -> extracts `authData`.
+/// 4. Validates `SHA256(rp_id)`, `UP` flag, optional `UV` flag, and `AT` attestedCredentialData.
+/// 5. Extracts `credential_id` and CBOR COSE public key directly from `authData`, validates ES256/RS256,
+///    and persists with initial `sign_count`.
+#[allow(clippy::too_many_arguments)]
+pub async fn register_credential_verified(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    challenge: &str,
+    rp_id: &str,
+    origin: &str,
+    require_uv: bool,
+    client_data_json_b64: &str,
+    attestation_object_b64: &str,
+) -> ServiceResult<WebAuthnCredential> {
+    ensure_enabled(ctx)?;
+    let ch = consume_challenge(ctx, challenge, "register", origin).await?;
+    if ch.user_id != actor.id {
+        return Err(ServiceError::Forbidden(
+            "Challenge does not belong to authenticated user.".into(),
+        ));
+    }
+    let client_data = decode_b64_flex(client_data_json_b64)?;
+    verify_client_data(&client_data, "webauthn.create", &ch.challenge, origin)?;
+
+    let att_bytes = decode_b64_flex(attestation_object_b64)?;
+    let auth_data = extract_auth_data_from_attestation(&att_bytes)?;
+    let parsed = parse_and_check_auth_data(&auth_data, rp_id, require_uv)?;
+    let cid_bytes = parsed.attested_credential_id.ok_or_else(|| {
+        ServiceError::BadRequest("WebAuthn registration authData missing attested credential ID.".into())
+    })?;
+    let cose_bytes = parsed.attested_cose_key_bytes.ok_or_else(|| {
+        ServiceError::BadRequest("WebAuthn registration authData missing COSE public key.".into())
+    })?;
+    let _alg = validate_cose_public_key(cose_bytes)?;
+    let cid = B64_URL.encode(&cid_bytes);
+    let now = Utc::now().to_rfc3339();
+    let rec_id = format!("wa-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let init_cnt = i64::from(parsed.sign_count);
+
+    ctx.db
+        .inner
+        .query(
+            "CREATE webauthn_credentials CONTENT {
+                id: $id,
+                credential_id: $cid,
+                user_id: $uid,
+                public_key_cbor_b64: $pk,
+                rp_id: $rp_id,
+                sign_count: $cnt,
+                created_at: $now
+            };",
+        )
+        .bind(("id", rec_id))
+        .bind(("cid", cid.clone()))
+        .bind(("uid", actor.id.clone()))
+        .bind(("pk", B64_URL.encode(cose_bytes)))
+        .bind(("rp_id", rp_id.trim().to_string()))
+        .bind(("cnt", init_cnt))
+        .bind(("now", now.clone()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    Ok(WebAuthnCredential {
+        credential_id: cid,
+        user_id: actor.id.clone(),
+        rp_id: rp_id.trim().to_string(),
+        sign_count: init_cnt,
+        created_at: now,
+    })
+}
+
 /// Consumes a registration challenge, validates the COSE ES256/RS256 public key,
 /// and persists the credential with initial monotonic `sign_count`.
 #[allow(clippy::too_many_arguments)]
@@ -579,73 +675,5 @@ pub async fn verify_assertion(
         rp_id: cred.rp_id,
         sign_count: new_sign_count,
         created_at: cred.created_at,
-    })
-}
-
-/// Consumes an authentication challenge and enforces **strictly monotonic `sign_count`** replay protection.
-pub async fn verify_and_bump_sign_count(
-    ctx: &OxideContext,
-    credential_id: &str,
-    challenge: &str,
-    new_sign_count: i64,
-    origin: &str,
-) -> ServiceResult<WebAuthnCredential> {
-    ensure_enabled(ctx)?;
-    let _ch = consume_challenge(ctx, challenge, "authenticate", origin).await?;
-    let cid = credential_id.trim();
-
-    let mut res = ctx
-        .db
-        .inner
-        .query(
-            "SELECT credential_id, user_id, rp_id, sign_count, created_at \
-             FROM webauthn_credentials WHERE credential_id = $cid LIMIT 1;",
-        )
-        .bind(("cid", cid.to_string()))
-        .await
-        .and_then(|r| r.check())
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let rows: Vec<WebAuthnCredential> = res
-        .take(0)
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let Some(cred) = rows.into_iter().next() else {
-        return Err(ServiceError::Unauthorized(
-            "WebAuthn credential not found.".into(),
-        ));
-    };
-    if new_sign_count <= cred.sign_count {
-        ctx.record_audit(
-            &cred.user_id,
-            "system",
-            "رد تکرار/بازگشت شمارنده WebAuthn",
-            &format!(
-                "WebAuthn sign_count rollback rejected for {cid}: stored={} got={new_sign_count}",
-                cred.sign_count
-            ),
-            cid,
-            "security",
-        )
-        .await;
-        return Err(ServiceError::Unauthorized(
-            "WebAuthn sign_count rollback detected (possible cloned authenticator).".into(),
-        ));
-    }
-
-    ctx.db
-        .inner
-        .query(
-            "UPDATE webauthn_credentials SET sign_count = $new_cnt \
-             WHERE credential_id = $cid AND sign_count = $old_cnt;",
-        )
-        .bind(("new_cnt", new_sign_count))
-        .bind(("cid", cid.to_string()))
-        .bind(("old_cnt", cred.sign_count))
-        .await
-        .and_then(|r| r.check())
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-
-    Ok(WebAuthnCredential {
-        sign_count: new_sign_count,
-        ..cred
     })
 }

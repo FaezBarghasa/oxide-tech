@@ -101,38 +101,16 @@ pub fn Login() -> Element {
                     return;
                 }
             };
-            let opts = serde_json::json!({
-                "publicKey": {
-                    "challenge": ch.challenge,
-                    "rpId": ch.rp_id,
-                    "userVerification": "required",
-                    "timeout": 60000
-                }
-            })
-            .to_string();
-            match crate::browser_bridge::webauthn_get_credential(&opts).await {
-                Ok(raw_json) => {
-                    let parsed: serde_json::Value = match serde_json::from_str(&raw_json) {
-                        Ok(v) => v,
-                        Err(_) => {
-                            status.set(Some((false, "Invalid WebAuthn assertion JSON.".into())));
-                            busy.set(false);
-                            return;
-                        }
-                    };
-                    let cid = parsed.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                    let resp = parsed.get("response");
-                    let client_data = resp.and_then(|r| r.get("clientDataJSON")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                    let auth_data = resp.and_then(|r| r.get("authenticatorData")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                    let sig = resp.and_then(|r| r.get("signature")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            match crate::browser_bridge::webauthn_get_credential(&ch.challenge, &ch.rp_id).await {
+                Ok(a) => {
                     match webauthn_finish_login_action(
                         ch.challenge,
                         rp_id,
                         origin,
-                        cid,
-                        client_data,
-                        auth_data,
-                        sig,
+                        a.credential_id,
+                        a.client_data_json_b64,
+                        a.authenticator_data_b64,
+                        a.signature_b64,
                     )
                     .await
                     {

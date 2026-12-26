@@ -65,14 +65,16 @@ pub fn Workbench() -> Element {
                                 let label = sw_task.read().clone();
                                 let secs = sw_secs.read().trim().parse::<i64>().unwrap_or(0).max(0);
                                 let cid = format!("SW-{label}-{secs}");
-                                crate::browser_bridge::enqueue_stopwatch_event(&crate::browser_bridge::QueuedStopwatchEvent {
+                                match crate::browser_bridge::enqueue_stopwatch_event(&crate::browser_bridge::QueuedStopwatchEvent {
                                     client_event_id: cid.clone(),
                                     task_label: label,
                                     started_at: "2026-12-26T00:00:00Z".into(),
                                     stopped_at: Some("2026-12-26T00:05:00Z".into()),
                                     duration_secs: secs,
-                                });
-                                feedback.set(Some((true, format!("Queued offline: {cid}"))));
+                                }) {
+                                    Ok(()) => feedback.set(Some((true, format!("Queued offline: {cid}")))),
+                                    Err(e) => feedback.set(Some((false, e))),
+                                }
                             },
                             if is_fa { "ذخیره آفلاین" } else { "Queue Offline" }
                         }
