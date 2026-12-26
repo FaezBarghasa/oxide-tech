@@ -115,7 +115,7 @@ pub fn Login() -> Element {
                                 }
                                 div { class: "ox-field",
                                     label { r#for: "claim-phone", class: "ox-label", "شماره موبایل (اختیاری)" }
-                                    input { id: "claim-phone", class: "ox-input", r#type: "tel", dir: "ltr", placeholder: "09123456789", value: "{phone}", oninput: move |e| phone.set(e.value()) }
+                                    input { id: "claim-phone", class: "ox-input", r#type: "tel", dir: "ltr", placeholder: "09xxxxxxxxx", value: "{phone}", oninput: move |e| phone.set(e.value()) }
                                 }
                                 div { class: "ox-field",
                                     label { r#for: "claim-pass", class: "ox-label", "رمز عبور (حداقل ۸ کاراکتر)" }
