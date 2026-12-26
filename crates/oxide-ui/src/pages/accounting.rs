@@ -1,4 +1,5 @@
 use crate::components::charts::{BarChart, ChartDatum, DonutChart};
+use crate::components::drawer::SlideDrawer;
 use crate::components::live_tickers::{analyze_margin_health, InsightModal};
 use crate::server_fns::{
     get_accounting_overview_action, post_simple_voucher_action, transition_sayadi_check_action,
@@ -14,6 +15,7 @@ pub fn Accounting() -> Element {
     let is_fa = *state.lang_fa.read();
     let mut use_toman = use_signal(|| false);
     let mut insight_open = use_signal(|| false);
+    let mut print_drawer_open = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
     let mut v_desc = use_signal(String::new);
     let mut v_period = use_signal(|| "1405-02".to_string());
@@ -45,6 +47,11 @@ pub fn Accounting() -> Element {
                         p { style: "margin:0;color:var(--text-muted);", if is_fa { "تراز آزمایشی صحیح، سود تاریخی در برابر حاشیه واقعی CRC و مدیریت چک صیادی." } else { "Integer double-entry GL, Historical Profit vs CRC Real Margin, and Sayadi checks." } }
                     }
                     div { style: "display:flex;gap:8px;flex-wrap:wrap;",
+                        button {
+                            class: "ox-btn", r#type: "button",
+                            onclick: move |_| print_drawer_open.set(true),
+                            if is_fa { "چاپ صورت‌حساب" } else { "Print Statement" }
+                        }
                         button {
                             class: "ox-btn ox-btn-primary", r#type: "button",
                             onclick: move |_| insight_open.set(true),
@@ -130,6 +137,24 @@ pub fn Accounting() -> Element {
                                 div { style: "display:flex;flex-direction:column;gap:12px;",
                                     div { style: "padding:12px;border-radius:10px;border:1px solid {health_color};color:{health_color};font-weight:600;", "{health_msg}" }
                                     div { class: "ox-mono", style: "font-size:0.86rem;color:var(--text-muted);", "Revenue: {rev} · Historical: {hist} · CRC Real: {crc} · Proc Margin: {pm}" }
+                                }
+                            }
+                            SlideDrawer {
+                                title: (if is_fa { "صورت‌حساب قابل چاپ (گردش حساب)" } else { "Printable Statement (Non-VAT)" }).to_string(),
+                                open: print_drawer_open,
+                                div { style: "display:flex;flex-direction:column;gap:14px;",
+                                    p { style: "margin:0;color:var(--text-muted);font-size:0.86rem;", if is_fa { "خلاصه تراز و نقدینگی برای چاپ مستقیم A4." } else { "Summary balance & liquidity sheet formatted for A4 print." } }
+                                    div { class: "ox-mono", style: "font-size:0.88rem;", "Revenue: {rev}" }
+                                    div { class: "ox-mono", style: "font-size:0.88rem;", "Historical Profit: {hist}" }
+                                    div { class: "ox-mono", style: "font-size:0.88rem;", "CRC Real Margin: {crc}" }
+                                    div { class: "ox-mono", style: "font-size:0.88rem;", "Procurement Margin (4300): {pm}" }
+                                    button {
+                                        class: "ox-btn ox-btn-primary", r#type: "button",
+                                        onclick: move |_| {
+                                            let _ = document::eval("window.print()");
+                                        },
+                                        if is_fa { "چاپ / ذخیره PDF" } else { "Print / Save PDF" }
+                                    }
                                 }
                             }
                             div { class: "ox-grid-auto", style: "gap:12px;margin-bottom:18px;",
