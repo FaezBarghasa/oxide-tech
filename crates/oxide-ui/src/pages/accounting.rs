@@ -1,4 +1,5 @@
 use crate::components::charts::{BarChart, ChartDatum, DonutChart};
+use crate::components::live_tickers::{analyze_margin_health, InsightModal};
 use crate::server_fns::{
     get_accounting_overview_action, post_simple_voucher_action, transition_sayadi_check_action,
 };
@@ -12,6 +13,7 @@ pub fn Accounting() -> Element {
     let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
     let mut use_toman = use_signal(|| false);
+    let mut insight_open = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
     let mut v_desc = use_signal(String::new);
     let mut v_period = use_signal(|| "1405-02".to_string());
@@ -42,18 +44,25 @@ pub fn Accounting() -> Element {
                         h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "حسابداری دوبل و چک صیادی" } else { "Accounting v2 & Sayadi Checks" } }
                         p { style: "margin:0;color:var(--text-muted);", if is_fa { "تراز آزمایشی صحیح، سود تاریخی در برابر حاشیه واقعی CRC و مدیریت چک صیادی." } else { "Integer double-entry GL, Historical Profit vs CRC Real Margin, and Sayadi checks." } }
                     }
-                    button {
-                        class: "ox-btn", r#type: "button",
-                        onclick: move |_| {
-                            let cur = *use_toman.read();
-                            use_toman.set(!cur);
-                        },
-                        if *use_toman.read() {
-                            if is_fa { "نمایش: تومان" } else { "Display: Toman" }
-                        } else if is_fa {
-                            "نمایش: ریال"
-                        } else {
-                            "Display: IRR"
+                    div { style: "display:flex;gap:8px;flex-wrap:wrap;",
+                        button {
+                            class: "ox-btn ox-btn-primary", r#type: "button",
+                            onclick: move |_| insight_open.set(true),
+                            if is_fa { "تحلیل هوشمند سودآوری" } else { "Margin Insight" }
+                        }
+                        button {
+                            class: "ox-btn", r#type: "button",
+                            onclick: move |_| {
+                                let cur = *use_toman.read();
+                                use_toman.set(!cur);
+                            },
+                            if *use_toman.read() {
+                                if is_fa { "نمایش: تومان" } else { "Display: Toman" }
+                            } else if is_fa {
+                                "نمایش: ریال"
+                            } else {
+                                "Display: IRR"
+                            }
                         }
                     }
                 }
@@ -113,7 +122,16 @@ pub fn Accounting() -> Element {
                         let pm = format_money(data.procurement_margin_irr, disp);
                         let hist = format_money(data.historical_profit_irr, disp);
                         let crc = format_money(data.crc_real_margin_irr, disp);
+                        let (health_color, health_msg) = analyze_margin_health(data.revenue_irr, data.crc_real_margin_irr, is_fa);
                         rsx! {
+                            InsightModal {
+                                title: (if is_fa { "تحلیل هوشمند حاشیه سود واقعی CRC" } else { "CRC Real Margin Diagnosis" }).to_string(),
+                                open: insight_open,
+                                div { style: "display:flex;flex-direction:column;gap:12px;",
+                                    div { style: "padding:12px;border-radius:10px;border:1px solid {health_color};color:{health_color};font-weight:600;", "{health_msg}" }
+                                    div { class: "ox-mono", style: "font-size:0.86rem;color:var(--text-muted);", "Revenue: {rev} · Historical: {hist} · CRC Real: {crc} · Proc Margin: {pm}" }
+                                }
+                            }
                             div { class: "ox-grid-auto", style: "gap:12px;margin-bottom:18px;",
                                 div { class: "ox-card",
                                     div { class: "ox-label", if is_fa { "وضعیت تراز" } else { "Trial Balance" } }

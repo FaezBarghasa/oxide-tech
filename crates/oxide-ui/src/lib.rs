@@ -43,6 +43,7 @@ use components::charts::{
     RadialGauge, ScatterPlot, ScatterPoint, Sparkline,
 };
 use components::hologram_viewer::ViewerDevice;
+use components::live_tickers::LiveStopwatchTicker;
 use components::marketing::MarketingSections;
 use components::webgl_cad_viewer::WebGlCadViewer;
 use pages::accounting::Accounting;
@@ -1274,6 +1275,8 @@ fn Workbench() -> Element {
     let mut todo_input = use_signal(String::new);
     let mut sw_task = use_signal(|| "Solder Pot".to_string());
     let mut sw_secs = use_signal(|| "300".to_string());
+    let ticker_secs = use_signal(|| 0i64);
+    let ticker_running = use_signal(|| false);
     let mut trg_wo = use_signal(|| "WO-1".to_string());
     let mut trg_outcome = use_signal(|| "good".to_string());
     let mut trg_qty = use_signal(|| "1".to_string());
@@ -1302,6 +1305,7 @@ fn Workbench() -> Element {
                 }
                 div { class: "ox-card", style: "margin-bottom:16px;",
                     h3 { style: "margin:0 0 10px;", if is_fa { "زمان‌سنج آفلاین (Clockify-Style)" } else { "Offline Stopwatch Queue" } }
+                    LiveStopwatchTicker { is_fa, elapsed_secs: ticker_secs, running: ticker_running }
                     div { class: "ox-grid-auto", style: "gap:10px;",
                         div { class: "ox-field",
                             label { r#for: "sw-task", class: "ox-label", if is_fa { "فعالیت" } else { "Task" } }
