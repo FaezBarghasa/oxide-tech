@@ -28,25 +28,29 @@ oxide-tech/
 
 ---
 
-## 2. Current Baseline Status (Phase 01 Complete — Post-`2158511`)
+## 2. Current Baseline Status (Phases 01–12 Local Complete — Post-`2158511`)
 
 ### 2.1 Active Rust Crates
 * **`src/main.rs`** — Dioxus Fullstack launch entry with fail-closed `OXIDE_ENV=production` `SESSION_SECRET` ($\ge 32$ bytes) guard.
-* **`crates/oxide-core/src/`**: `dto.rs`, `i18n.rs`, `jalali.rs`, `lib.rs`, `money.rs`, `rbac.rs`, `validation.rs`.
-* **`crates/oxide-calculators/`**: `src/lib.rs`, `tests/golden_parity.rs` + `tests/golden_math_vectors.json` (`1.13 MB`).
+* **`crates/oxide-core/src/`**: `dto.rs`, `i18n.rs`, `invariants.rs` (`BasisPoints`, `NonNegativeQty`, `BalancedJournal`, `ApprovedStrike`, `ArchivedBom`), `jalali.rs` (incl. `fiscal_year_bounds` & `is_nowruz_holiday`), `lib.rs`, `money.rs`, `rbac.rs`, `validation.rs` (incl. `normalize_digits_to_ascii`, `is_valid_sayadi_id`, `is_safe_csv_filename`).
+* **`crates/oxide-calculators/`**: `src/lib.rs`, `tests/golden_parity.rs` + `tests/golden_math_vectors.json` (`1.13 MB`, 500/500 vectors green).
 * **`crates/oxide-db/`**:
   * `src/lib.rs`, `src/migrations.rs` (ledger-tracked `000..006`), `src/models.rs`, `src/seed.rs` (`8.4 KB` idempotent external JSON loader, zero silent error swallowing).
-  * `migrations/`: `000_init_schema.surql`, `001_hardening_and_sla.surql`, `002_phase2_wms_tables.surql`, `003_phase3_accounting_pricing.surql`, `004_phase4_crm_vip_sla_cms.surql`, `005_full_schema.surql` (`5,278 B`, frozen at `5123b73`), `006_webauthn_comms_logistics_hr.surql` (forward-only: 5 fixture tables + `webauthn_credentials`, `comms_threads`, `shipments`, `equipment_calibrations`, `attendance_logs`).
-* **`crates/oxide-services/src/`** (27 modules):
-  * Core Stage 1: `accounting.rs`, `altium.rs`, `analytics.rs`, `audit.rs` (with SHA-256 chain verifier), `auth.rs` (incl. `bootstrap_admin_from_env`), `cms.rs`, `crm.rs`, `error.rs`, `lib.rs`, `mes.rs`, `mrp.rs`, `pdf_tools.rs`, `predictions.rs`, `pricing.rs`, `rma.rs`, `sales.rs` (owner-scoped VIP endpoints), `security.rs`, `settings.rs`, `sla_worker.rs`, `timetracker.rs`, `todos.rs`, `users.rs`, `webauthn.rs` (single-use CSPRNG challenge + monotonic `sign_count`), `wms.rs`.
+  * `migrations/`: `000_init_schema.surql`, `001_hardening_and_sla.surql`, `002_phase2_wms_tables.surql`, `003_phase3_accounting_pricing.surql`, `004_phase4_crm_vip_sla_cms.surql`, `005_full_schema.surql` (`5,278 B`, frozen at `5123b73`), `006_webauthn_comms_logistics_hr.surql` (forward-only: 5 fixture tables + `webauthn_credentials`, `comms_threads`, `shipments`, `equipment_calibrations` (`tool_code` unique), `attendance_logs`).
+* **`crates/oxide-services/src/`** (28 modules):
+  * Core Stage 1: `accounting.rs` (16-digit Sayadi validation w/ Persian digits), `altium.rs` (UTF-8 BOM, `,`/`;` delim, multi-designator expansion, read-only ECO guard), `analytics.rs`, `audit.rs` (SHA-256 chain verifier), `auth.rs` (`bootstrap_admin_from_env`, `login_with_webauthn`, hashed 6-digit SMS OTP w/ 5-min TTL & 3-attempt lock), `cms.rs`, `crm.rs`, `error.rs`, `lib.rs` (`revoke_all_user_sessions` handling SurrealDB `RecordId` prefixes), `mes.rs` (Strike `> 3` To-Do alert injection, self-approval lock, `accrue_piecework`), `mrp.rs`, `pdf_tools.rs`, `predictions.rs`, `pricing.rs`, `rma.rs`, `sales.rs` (owner-scoped VIP endpoints), `security.rs` (**Argon2id** `$argon2id$` hashing + legacy Scrypt verify), `settings.rs`, `sla_worker.rs`, `timetracker.rs`, `todos.rs`, `users.rs` (`set_user_status`, `update_user_assignment`, `revoke_all_sessions`), `webauthn.rs` (real CBOR/COSE **ES256/RS256** verification, `RP_ID` hash, `UP`/`UV` flags, monotonic `sign_count`), `wms.rs`.
   * Stage 2/3 foundations: `comms.rs`, `logistics.rs`, `calibration.rs`, `attendance.rs`.
-* **`crates/oxide-services/tests/`** (8 suites):
-  * `accounting_pricing_tests.rs`, `wms_mrp_rma_tests.rs`, `sla_and_security_tests.rs`, `mes_quality_tests.rs`, `analytics_predictions_backup_tests.rs`, `auth_integration.rs`, `audit_99e496c_fixes_tests.rs`, `stage2_stage3_foundations_tests.rs`.
-* **`crates/oxide-ui/`**:
-  * `src/lib.rs` (`5.3 KB`), `src/theme.rs` (`< 25 KB`), `src/browser_bridge.rs` (`localStorage` offline stopwatch queue + WebAuthn hook).
-  * `src/server_fns/{mod,auth_exec,crm_admin_ops,finance_pricing,wms_plm}.rs` (zero `serde_json::Value`).
-  * `src/pages/`: `home.rs`, `login.rs`, `executive.rs`, `ops/{mod,stores_wms,altium_po_rma}.rs`, `workbench.rs`, `accounting.rs`, `pricing.rs`, `crm_vip.rs`, `vip_portal.rs`, `admin.rs`.
-  * `assets/`: `manifest.webmanifest`, `sw.js` (strict `no-store` for API/server functions), self-hosted `.woff2` fonts, `.webp` assets. Release WASM: `2.25 MB` raw / `0.78 MB` `gzip -9`.
+* **`crates/oxide-services/tests/`** (9 suites — all passing offline):
+  * `accounting_pricing_tests.rs` (4/4), `wms_mrp_rma_tests.rs` (4/4), `sla_and_security_tests.rs` (2/2), `mes_quality_tests.rs` (3/3), `analytics_predictions_backup_tests.rs`, `auth_integration.rs` (3/3), `audit_99e496c_fixes_tests.rs` (7/7), `conservation_sim_tests.rs` (10,000-step deterministic conservation proof, 1/1), `stage2_stage3_foundations_tests.rs`.
+* **`crates/oxide-ui/`** (every `.rs` file `< 25 KB`; max `theme.rs` `24,744 B`, `vip_portal.rs` `24,678 B`):
+  * `src/lib.rs` (`5.3 KB`, spawns `sla_worker` once inside `server_ctx::get_context()`), `src/theme.rs`, `src/browser_bridge.rs` (`localStorage` offline stopwatch queue + `pending_stopwatch_count()` + `remove_stopwatch_event()` + WebAuthn JS bridge).
+  * `src/server_fns/{mod,auth_exec,crm_admin_ops,finance_pricing,webauthn_users,wms_plm}.rs` (zero `serde_json::Value`; `OXIDE_COOKIE_SECURE` defaults `true` in `OXIDE_ENV=production`).
+  * `src/pages/`: `home.rs`, `login.rs` (passkey login button), `executive.rs`, `ops/{mod,stores_wms,altium_po_rma}.rs`, `workbench.rs`, `accounting.rs`, `pricing.rs`, `crm_vip.rs`, `vip_portal.rs`, `admin.rs` (user create / verify phone / suspend / revoke sessions).
+  * `src/components/chrome.rs` (live `Offline Queue Pending (N)` badge).
+  * `assets/`: `manifest.webmanifest`, `sw.js` (pre-cache shell `["/", "/login"]` only; strict `no-store` for `/api/`, `/_server`, `/_dioxus/`, `__data`, `application/json`, `application/cbor`; `CLEAR_CACHE` message handler). Release WASM: `2,357,891 B` (`2.25 MB`) raw / `814,264 B` (`0.78 MB`) `gzip -9`.
+* **CI & Offline Crypto (`Cargo.toml`):**
+  * Exact-pinned offline-cached crates: `surrealdb = "=4.1.5"`, `argon2 = "=0.5.3"`, `base64 = "=0.22.1"`, `ciborium = "=0.2.2"`, `p256 = "=0.13.2"`, `rsa = "=0.9.10"`.
+  * `.github/workflows/ci.yml`: includes forbidden-pattern hygiene gate (`serde_json::Value` in `server_fns/`, `Vahid|Zahra|password123` in `fixtures/` & `crates/`) and `--locked` flags.
 * **`fixtures/`** (`140 KB` across 16 JSON files):
   * Populated from `/home/jrad/WebstormProjects/ERPNext/erpnext-config/fixtures/` and `fine-writed-docs/datasets/sources/board_costs_1401..1405.json` (`stores_parts.json` 40 items, `bom_revisions.json` 10 BOMs, `bom_items.json` 47 lines, `historical_board_costs.json` 134 rows, `crm_accounts.json` 7 VIP OEMs, plus `warehouses`, `workstations`, `operations`, `suppliers`, `quality_checklists`, `users` scrubbed of secrets/phones).
 
@@ -55,15 +59,15 @@ oxide-tech/
 ## 3. Remediation Status & Remaining Items
 
 1. **[DONE] `seed.rs` (`44.3 KB` → `8.4 KB`) + Real `erpnext-configs` Fixtures (`140 KB`):** All 16 JSON fixtures populated; zero `Vahid`/`Zahra`/`password123` matches; zero silent `let _ = db.query(...)` writes.
-2. **[DONE] Forward-Only Migrations (`000..006`):** `005_full_schema.surql` restored to `5123b73` (`5,278 B`); new tables live in `006_webauthn_comms_logistics_hr.surql`.
-3. **[DONE] UI Monolith Decomposition:** `lib.rs` split (`98.7 KB` → `5.3 KB`), `server_fns/` split into 5 typed modules, `ops.rs` split into `ops/{mod,stores_wms,altium_po_rma}.rs`, `vip_portal.rs` owner-scoped.
-4. **[DONE] `.env` Bootstrap Admin Guard:** `auth::bootstrap_admin_from_env()` enforces `BOOTSTRAP_ADMIN_PHONE` / `BOOTSTRAP_ADMIN_PASSWORD` on first boot and rejects weak secrets in `OXIDE_ENV=production`.
-5. **[OPEN] Remaining Hardening:**
+2. **[DONE] Forward-Only Migrations (`000..006`):** `005_full_schema.surql` restored to `5123b73` (`5,278 B`); new tables live in `006_webauthn_comms_logistics_hr.surql` (upgraded `tool_code` unique index).
+3. **[DONE] UI Monolith Decomposition & RBAC:** `lib.rs` split (`98.7 KB` → `5.3 KB`), `server_fns/` split into 6 typed modules, `ops.rs` split into `ops/{mod,stores_wms,altium_po_rma}.rs`, all files `< 25 KB`, `clippy --workspace --all-targets -- -D warnings` clean.
+4. **[DONE] Auth v2 & Real Cryptographic WebAuthn:** Argon2id password hashing (+ legacy Scrypt verify), `bootstrap_admin_from_env()`, CBOR/COSE ES256/RS256 verification (`p256` + `rsa` + `ciborium`), hashed 6-digit SMS OTP (default `false`), `revoke_all_user_sessions`, Admin UI user lifecycle, and passkey login wired.
+5. **[DONE] Phase 12 Local QA Gate:** 10,000-step deterministic conservation simulator (`conservation_sim_tests.rs`), CI forbidden-pattern gate, `bash -n deploy/*.sh` syntax check, zero stale paths.
+6. **[OPEN] Deferred / Requires Explicit Approval:**
    * Replace remaining `f64` fields in non-ledger structs (`pricing.rs`, `mrp.rs`, `predictions.rs`, `wms.rs`, `dto.rs`, `jalali.rs`) where strict integer math is desired.
-   * Add `webauthn-rs` crate for real COSE/ECDSA signature verification at TLS `RP_ID` deployment.
    * Upgrade `browser_bridge.rs` offline stopwatch queue from `localStorage` to `IndexedDB`.
-   * Password hashing currently uses `scrypt = "0.12"` (see `Cargo.toml`).
-   * Complete Phase 12 remote VPS cutover & `legacy/v1-ts-react/` removal only after explicit approval.
+   * Install `brotli`/`wasm-opt`/`twiggy` on build host to measure exact `.wasm.br` (already `0.78 MB` with `gzip -9`).
+   * Complete Phase 12 remote VPS cutover, live `surreal export` restore drill, git tag `legacy-ts-oracle-v1`, and `legacy/v1-ts-react/` removal only after explicit approval.
 
 ### 3.1 Mandatory Diagnostic Commands (Run First!)
 ```bash
