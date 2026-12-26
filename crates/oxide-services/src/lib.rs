@@ -1,11 +1,15 @@
 pub mod accounting;
 pub mod altium;
 pub mod analytics;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
+pub mod calibration;
 pub mod cms;
+pub mod comms;
 pub mod crm;
 pub mod error;
+pub mod logistics;
 pub mod mes;
 pub mod mrp;
 pub mod pdf_tools;

@@ -50,3 +50,56 @@ pub async fn list_recent(ctx: &OxideContext, limit: usize) -> ServiceResult<Vec<
         })
         .collect())
 }
+
+/// Deterministic SHA-256 link for tamper-evident audit log hash chains (Phase 22).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChainedAuditRecord {
+    pub id: String,
+    pub timestamp: String,
+    pub actor_name: String,
+    pub action_en: String,
+    pub target: String,
+    pub prev_hash: String,
+    pub entry_hash: String,
+}
+
+pub fn compute_chain_hash(
+    prev_hash: &str,
+    id: &str,
+    timestamp: &str,
+    actor_name: &str,
+    action_en: &str,
+    target: &str,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for field in [prev_hash, id, timestamp, actor_name, action_en, target] {
+        hasher.update(field.as_bytes());
+        hasher.update(b"|");
+    }
+    hex::encode(hasher.finalize())
+}
+
+/// Verifies every link in a sequential `audit_logs` hash chain.
+/// Returns `Err(record_id)` on the first tampered or broken link.
+pub fn verify_hash_chain(chain: &[ChainedAuditRecord]) -> Result<(), String> {
+    let mut expected_prev = "GENESIS".to_string();
+    for rec in chain {
+        if rec.prev_hash != expected_prev {
+            return Err(rec.id.clone());
+        }
+        let recomputed = compute_chain_hash(
+            &rec.prev_hash,
+            &rec.id,
+            &rec.timestamp,
+            &rec.actor_name,
+            &rec.action_en,
+            &rec.target,
+        );
+        if rec.entry_hash != recomputed {
+            return Err(rec.id.clone());
+        }
+        expected_prev = rec.entry_hash.clone();
+    }
+    Ok(())
+}
