@@ -70,6 +70,7 @@ pub fn WorkspaceChrome(active: Route, children: Element) -> Element {
     let sess = state.session.read().clone();
     let is_fa = *state.lang_fa.read();
     let mut drawer_open = use_signal(|| false);
+    let pending_offline = crate::browser_bridge::pending_stopwatch_count();
 
     let on_logout = move |_| {
         spawn(async move {
@@ -87,6 +88,11 @@ pub fn WorkspaceChrome(active: Route, children: Element) -> Element {
                     span { "oxide-" span { class: "ox-brand-accent", "tech" } }
                 }
                 div { style: "display:flex;align-items:center;gap:8px;",
+                    if pending_offline > 0 {
+                        span { class: "ox-badge ox-badge-accent",
+                            if is_fa { "صف آفلاین ({pending_offline})" } else { "Offline Queue ({pending_offline})" }
+                        }
+                    }
                     button {
                         class: "ox-lang-btn", r#type: "button",
                         onclick: move |_| state.lang_fa.set(!is_fa),
@@ -141,6 +147,11 @@ pub fn WorkspaceChrome(active: Route, children: Element) -> Element {
                     Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
                 }
                 div { style: "margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border-subtle);padding-top:14px;",
+                    if pending_offline > 0 {
+                        span { class: "ox-badge ox-badge-accent",
+                            if is_fa { "صف آفلاین ({pending_offline})" } else { "Offline Queue Pending ({pending_offline})" }
+                        }
+                    }
                     if let Some(s) = sess {
                         div { style: "font-size:0.84rem;",
                             div { style: "font-weight:600;", if is_fa { "{s.full_name_fa}" } else { "{s.full_name_en}" } }

@@ -3,8 +3,16 @@
 // - /api/* and authenticated RPC/server-fn endpoints: strict network-only (no-store)
 // - HTML navigations: network-first with offline shell fallback
 const CACHE_NAME = "oxide-os-v2-static";
-const SHELL_URLS = ["/", "/login", "/workbench"];
+const SHELL_URLS = ["/", "/login"];
 const STATIC_EXT = /\.(?:wasm|js|css|woff2|webp|svg|png|ico)$/i;
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_CACHE") {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    );
+  }
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,8 +40,10 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/_server") ||
+    url.pathname.startsWith("/_dioxus/") ||
     url.searchParams.has("__data") ||
-    req.headers.get("accept")?.includes("application/json")
+    req.headers.get("accept")?.includes("application/json") ||
+    req.headers.get("accept")?.includes("application/cbor")
   ) {
     event.respondWith(fetch(req, { cache: "no-store" }));
     return;

@@ -56,6 +56,30 @@ pub fn clear_stopwatch_queue() {
     }
 }
 
+/// Returns the number of queued offline stopwatch events awaiting reconnect sync.
+pub fn pending_stopwatch_count() -> usize {
+    load_stopwatch_queue().len()
+}
+
+/// Removes a single confirmed event from the offline stopwatch queue by `client_event_id`.
+pub fn remove_stopwatch_event(client_event_id: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            let mut items = load_stopwatch_queue();
+            let before = items.len();
+            items.retain(|x| x.client_event_id != client_event_id);
+            if items.len() != before
+                && let Ok(json) = serde_json::to_string(&items)
+            {
+                let _ = storage.set_item(QUEUE_KEY, &json);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = client_event_id;
+}
+
 /// Returns true if WebAuthn platform credentials API is available in the current browser.
 pub fn webauthn_supported() -> bool {
     #[cfg(target_arch = "wasm32")]
