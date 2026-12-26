@@ -392,7 +392,7 @@ pub async fn upload_bank_slip_action(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MyVipPortalDto {
     pub store_credit_irr: i64,
     pub orders: Vec<VipOrderDto>,
