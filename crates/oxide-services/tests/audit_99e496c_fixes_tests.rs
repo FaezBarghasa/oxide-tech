@@ -2,8 +2,10 @@ use chrono::{Duration, Utc};
 use oxide_db::OxideDb;
 use oxide_services::auth::{bootstrap_status, claim_super_admin, login, verify_session};
 use oxide_services::pdf_tools::{generate_non_vat_invoice_pdf, PdfInvoiceInput, PdfInvoiceLine};
-use oxide_services::sales::{create_vip_order, VipOrderInput};
-use oxide_services::settings::set_setting;
+use oxide_services::sales::{
+    list_vip_orders_for_client, place_vip_order, upload_bank_slip_for_client, PlaceOrderInput,
+};
+use oxide_services::settings::update_setting;
 use oxide_services::sla_worker::run_sla_sweep;
 use oxide_services::users::{create_user, CreateUserInput};
 use oxide_services::{OxideContext, ServiceError};
@@ -60,7 +62,7 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
     // Confirm zero plaintext password hashes in seeded fixture users
     let mut pw_res = db
         .inner
-        .query("SELECT id FROM users WHERE role != 'super_admin' AND password_hash != NONE;")
+        .query("SELECT id FROM users WHERE role != 'super_admin' AND password_hash IS NOT NULL AND password_hash IS NOT NONE;")
         .await
         .expect("check fixture passwords");
     let with_pw: Vec<serde_json::Value> = pw_res.take(0).unwrap_or_default();
@@ -178,7 +180,7 @@ fn non_vat_invoice_pdf_is_valid_pdf_1_4() {
     });
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.starts_with("%PDF-1.4\n"), "must start with PDF-1.4 header");
-    assert!(text.contains("VAT: 0 IRR (Non-VAT)"), "must mark Non-VAT");
+    assert!(text.contains(r"VAT: 0 IRR \(Non-VAT\)"), "must mark Non-VAT");
     assert!(text.contains("TOTAL DUE: 310000000 IRR"), "exact integer total");
     assert!(text.contains("xref\n"), "must include xref table");
     assert!(text.trim_end().ends_with("%%EOF"), "must end with %%EOF");
@@ -200,19 +202,20 @@ async fn sla_worker_honors_dynamic_settings_deadline() {
         .expect("verify admin");
 
     // Configure dynamic prepayment deadline to 2 business days via system_settings
-    set_setting(&ctx, &admin, "prepayment_deadline_days", "2")
+    update_setting(&ctx, &admin, "prepayment_deadline_days", "2")
         .await
         .expect("set prepayment_deadline_days");
 
-    let order = create_vip_order(
+    let order = place_vip_order(
         &ctx,
         &admin,
-        VipOrderInput {
-            client_id: "oem-shakibaei".into(),
+        PlaceOrderInput {
             client_name: "Shakibaei OEM".into(),
             kit_code: "OX-LAM-PRO".into(),
+            variant_label: "LED 7-Seg | NTC 75cm | Triac 16A".into(),
             qty: 10,
             unit_price_irr: 10_000_000,
+            created_at_override: None,
         },
     )
     .await
@@ -225,4 +228,95 @@ async fn sla_worker_honors_dynamic_settings_deadline() {
         summary.step1_cancelled.contains(&order.order_id),
         "order should cancel under dynamic 2-day deadline"
     );
+}
+
+#[tokio::test]
+async fn vip_portal_orders_and_slip_upload_are_owner_scoped() {
+    let db = OxideDb::connect_memory().await.expect("in-memory db");
+    let ctx = OxideContext::init(db).await.expect("oxide context");
+
+    claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
+        .await
+        .expect("claim super_admin");
+    let admin_sess = login(&ctx, "fateh", "StrongPass123!", "test")
+        .await
+        .expect("admin login");
+    let admin = verify_session(&ctx, &admin_sess.token)
+        .await
+        .expect("verify admin");
+
+    for (u, name, code) in [
+        ("vip.shakibaei", "Shakibaei OEM", "VIP-A"),
+        ("vip.tashakor", "Tashakor OEM", "VIP-B"),
+    ] {
+        create_user(
+            &ctx,
+            &admin,
+            CreateUserInput {
+                username: u.into(),
+                full_name_fa: name.into(),
+                full_name_en: name.into(),
+                email: format!("{u}@example.com"),
+                role: "vip_client".into(),
+                phone: None,
+                department_fa: "OEM".into(),
+                department_en: "OEM".into(),
+                employee_code: code.into(),
+                password: "VipPass123!".into(),
+            },
+        )
+        .await
+        .expect("create vip");
+    }
+
+    let order_a = place_vip_order(
+        &ctx,
+        &admin,
+        PlaceOrderInput {
+            client_name: "Shakibaei OEM".into(),
+            kit_code: "OX-LAM-PRO".into(),
+            variant_label: "LED".into(),
+            qty: 10,
+            unit_price_irr: 10_000_000,
+            created_at_override: None,
+        },
+    )
+    .await
+    .expect("order A");
+    let order_b = place_vip_order(
+        &ctx,
+        &admin,
+        PlaceOrderInput {
+            client_name: "Tashakor OEM".into(),
+            kit_code: "OX-LAM-PRO".into(),
+            variant_label: "OLED".into(),
+            qty: 5,
+            unit_price_irr: 10_000_000,
+            created_at_override: None,
+        },
+    )
+    .await
+    .expect("order B");
+
+    let a_orders = list_vip_orders_for_client(&ctx, "Shakibaei OEM")
+        .await
+        .expect("list A");
+    assert_eq!(a_orders.len(), 1);
+    assert_eq!(a_orders[0].order_id, order_a.order_id);
+
+    let vip_a_sess = login(&ctx, "vip.shakibaei", "VipPass123!", "phone-a")
+        .await
+        .expect("vip A login");
+    let vip_a = verify_session(&ctx, &vip_a_sess.token)
+        .await
+        .expect("verify vip A");
+
+    // Cross-OEM slip upload MUST be rejected (403 Forbidden)
+    let idor = upload_bank_slip_for_client(&ctx, &vip_a, &order_b.order_id, "SLIP-HACK").await;
+    assert!(matches!(idor, Err(ServiceError::Forbidden(_))));
+
+    // Owner slip upload succeeds
+    upload_bank_slip_for_client(&ctx, &vip_a, &order_a.order_id, "SLIP-A-001")
+        .await
+        .expect("owner slip upload");
 }

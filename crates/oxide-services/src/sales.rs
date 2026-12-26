@@ -264,3 +264,59 @@ pub async fn list_vip_orders(ctx: &OxideContext) -> ServiceResult<Vec<VipOrder>>
     res.take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))
 }
+
+/// Strictly client-scoped order listing for the VIP OEM Portal (blocks cross-OEM IDOR).
+pub async fn list_vip_orders_for_client(
+    ctx: &OxideContext,
+    client_name: &str,
+) -> ServiceResult<Vec<VipOrder>> {
+    let mut res = ctx
+        .db
+        .inner
+        .query(
+            "SELECT order_id, client_name, kit_code, variant_label, qty, total_irr, \
+             prepayment_required_irr, store_credit_applied_irr, deposit_paid_irr, \
+             status, slip_pending_review, slip_ref, created_at, delivery_due_at \
+             FROM orders WHERE client_name = $client AND order_id != NONE AND order_id != NULL \
+             ORDER BY created_at DESC LIMIT 100;",
+        )
+        .bind(("client", client_name.trim().to_string()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    res.take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))
+}
+
+/// Strictly owner-scoped bank-slip upload for `vip_client` users (prevents pausing another OEM's SLA).
+pub async fn upload_bank_slip_for_client(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    order_id: &str,
+    slip_ref: &str,
+) -> ServiceResult<()> {
+    let client = actor.full_name_en.trim();
+    let mut res = ctx
+        .db
+        .inner
+        .query(
+            "SELECT order_id, client_name FROM orders \
+             WHERE order_id = $oid LIMIT 1;",
+        )
+        .bind(("oid", order_id.trim().to_string()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
+    let Some(row) = rows.first() else {
+        return Err(ServiceError::NotFound(format!("Order '{order_id}' not found.")));
+    };
+    let owner = row
+        .get("client_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if actor.role == "vip_client" && owner != client {
+        return Err(ServiceError::Forbidden(
+            "Cannot upload bank slip for another OEM's order.".into(),
+        ));
+    }
+    upload_bank_slip(ctx, actor, order_id, slip_ref).await
+}

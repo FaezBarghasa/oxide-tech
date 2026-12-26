@@ -1,7 +1,8 @@
 use crate::components::chrome::WorkspaceChrome;
 use crate::server_fns::{
-    list_kits_action, list_vip_orders_action, submit_public_oem_lead_action,
-    upload_bank_slip_action,
+    generate_my_invoice_pdf_action, get_my_vip_portal_action, list_kits_action,
+    place_my_vip_orders_action, submit_public_oem_lead_action, upload_my_bank_slip_action,
+    PlaceVipOrderLineRequest,
 };
 use crate::theme::IMG_VIP_BANNER;
 use crate::{AppState, Route};
@@ -11,7 +12,6 @@ use oxide_core::money::{format_money, CurrencyDisplay};
 #[derive(Clone, PartialEq)]
 struct CartLine {
     kit_code: String,
-    name: String,
     variant: String,
     qty: i64,
     unit_price_irr: i64,
@@ -26,13 +26,13 @@ pub fn VipPortal() -> Element {
     let mut currency = use_signal(|| CurrencyDisplay::Toman);
     let mut active_tab = use_signal(|| "catalog".to_string());
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
+    let mut cart = use_signal(Vec::<CartLine>::new);
 
-    // Option-B variant configurator + cart
+    // Option-B variant configurator
     let mut sel_display = use_signal(|| "LED 7-Seg".to_string());
     let mut sel_sensor = use_signal(|| "NTC 75cm".to_string());
     let mut sel_power = use_signal(|| "Triac 16A".to_string());
     let mut sel_standoff = use_signal(|| "10mm Brass".to_string());
-    let mut cart = use_signal(Vec::<CartLine>::new);
 
     // Public zero-price OEM account request
     let mut req_company = use_signal(String::new);
@@ -40,12 +40,7 @@ pub fn VipPortal() -> Element {
     let mut req_phone = use_signal(String::new);
     let mut req_fleet = use_signal(String::new);
 
-    // Bank-slip reference input
-    let mut slip_ref = use_signal(String::new);
-
     let kits = use_server_future(list_kits_action)?;
-    let mut orders = use_server_future(list_vip_orders_action)?;
-
     let cur = *currency.read();
     let tab = active_tab.read().clone();
     let cart_total_irr: i64 = cart
@@ -59,7 +54,7 @@ pub fn VipPortal() -> Element {
                 img { src: IMG_VIP_BANNER, alt: "OEM VIP Portal" }
                 div {
                     h1 { style: "margin:0 0 4px;font-size:1.75rem;", if is_fa { "پرتال مشتریان OEM" } else { "OEM Partner Portal" } }
-                    p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "کاتالوگ رسمی بردها، پیکربندی Option-B، سفارش مجدد یک‌کلیک و آپلود فیش بانکی." } else { "Official controller catalog, Option-B configurator, 1-click reorder, and bank-slip SLA pause." } }
+                    p { style: "margin:0;color:var(--text-muted);font-size:0.9rem;", if is_fa { "کاتالوگ رسمی، پیکربندی Option-B، ثبت سفارش، اعتبار خرید و فیش بانکی." } else { "Official catalog, Option-B configurator, checkout, store credit, and bank-slip SLA pause." } }
                 }
             }
             div { style: "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px;",
@@ -67,7 +62,7 @@ pub fn VipPortal() -> Element {
                     for (id, fa, en) in [
                         ("catalog", "کاتالوگ و پیکربندی", "Catalog & Config"),
                         ("cart", "سبد سفارش", "Order Cart"),
-                        ("orders", "سفارش‌ها و فیش", "Orders & Slip"),
+                        ("orders", "سفارش‌ها، اعتبار و PDF", "Orders, Credit & PDF"),
                     ] {
                         {
                             let tid = id.to_string();
@@ -138,7 +133,6 @@ pub fn VipPortal() -> Element {
                             for k in rows {
                                 {
                                     let code = k.code.clone();
-                                    let nm = if is_fa { k.name_fa.clone() } else { k.name_en.clone() };
                                     let price = k.sale_price_irr;
                                     rsx! {
                                         div { class: "ox-card",
@@ -159,7 +153,6 @@ pub fn VipPortal() -> Element {
                                                                 let variant = format!("{} | {} | {} | {}", sel_display.read(), sel_sensor.read(), sel_power.read(), sel_standoff.read());
                                                                 cart.write().push(CartLine {
                                                                     kit_code: code.clone(),
-                                                                    name: nm.clone(),
                                                                     variant,
                                                                     qty: 10,
                                                                     unit_price_irr: price,
@@ -179,7 +172,7 @@ pub fn VipPortal() -> Element {
                             }
                         }
                     },
-                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", if is_fa { "خطا: {e}" } else { "Error: {e}" } } },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
                     None => rsx! { div { class: "ox-card", if is_fa { "در حال بارگذاری..." } else { "Loading..." } } },
                 }
                 if !is_auth {
@@ -224,11 +217,7 @@ pub fn VipPortal() -> Element {
                                         td { class: "ox-mono", "{line.qty}" }
                                         td { class: "ox-mono", "{format_money(line.unit_price_irr.saturating_mul(line.qty), cur)}" }
                                         td {
-                                            button {
-                                                class: "ox-lang-btn", r#type: "button",
-                                                onclick: move |_| { cart.write().remove(idx); },
-                                                if is_fa { "حذف" } else { "Remove" }
-                                            }
+                                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| { cart.write().remove(idx); }, if is_fa { "حذف" } else { "Remove" } }
                                         }
                                     }
                                 }
@@ -237,83 +226,135 @@ pub fn VipPortal() -> Element {
                     }
                     div { class: "ox-card", style: "margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;",
                         span { class: "ox-mono", style: "font-weight:700;color:var(--success);", if is_fa { "جمع کل (بدون ارزش‌افزوده): {format_money(cart_total_irr, cur)}" } else { "Total (Non-VAT): {format_money(cart_total_irr, cur)}" } }
-                        button {
-                            class: "ox-lang-btn", r#type: "button",
-                            onclick: move |_| cart.write().clear(),
-                            if is_fa { "پاک کردن سبد" } else { "Clear Cart" }
+                        div { style: "display:flex;gap:8px;",
+                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| cart.write().clear(), if is_fa { "پاک کردن سبد" } else { "Clear Cart" } }
+                            button {
+                                class: "ox-btn ox-btn-primary", r#type: "button",
+                                onclick: move |_| {
+                                    let lines: Vec<PlaceVipOrderLineRequest> = cart
+                                        .read()
+                                        .iter()
+                                        .map(|l| PlaceVipOrderLineRequest {
+                                            kit_code: l.kit_code.clone(),
+                                            variant_label: l.variant.clone(),
+                                            qty: l.qty,
+                                        })
+                                        .collect();
+                                    spawn(async move {
+                                        match place_my_vip_orders_action(lines).await {
+                                            Ok(ids) => {
+                                                cart.write().clear();
+                                                feedback.set(Some((true, format!("Orders created: {}", ids.join(", ")))));
+                                                active_tab.set("orders".to_string());
+                                            }
+                                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                                        }
+                                    });
+                                },
+                                if is_fa { "ثبت نهایی سفارش" } else { "Place Order" }
+                            }
                         }
                     }
                 }
+            } else if !is_auth {
+                div { class: "ox-card", Link { to: Route::Login {}, class: "ox-btn ox-btn-primary", if is_fa { "ورود برای مشاهده سفارش‌ها" } else { "Sign in to view orders" } } }
             } else {
-                if !is_auth {
-                    div { class: "ox-card", Link { to: Route::Login {}, class: "ox-btn ox-btn-primary", if is_fa { "ورود برای مشاهده سفارش‌ها" } else { "Sign in to view orders" } } }
-                } else {
-                    div { class: "ox-field", style: "max-width:360px;margin-bottom:12px;",
-                        label { class: "ox-label", if is_fa { "کد پیگیری فیش بانکی" } else { "Bank Slip Reference" } }
-                        input { class: "ox-input", placeholder: "SLIP-1405-001", value: "{slip_ref}", oninput: move |e| slip_ref.set(e.value()) }
-                    }
-                    match &*orders.read() {
-                        Some(Ok(rows)) => rsx! {
-                            div { class: "ox-table-wrap",
-                                table { class: "ox-table",
-                                    thead { tr { th { "Order" } th { "Kit" } th { "Qty" } th { "Total" } th { "Status" } th { "Actions" } } }
-                                    tbody {
-                                        for o in rows {
-                                            {
-                                                let oid = o.order_id.clone();
-                                                let kcode = o.kit_code.clone();
-                                                let oqty = o.qty;
-                                                let paused = o.slip_pending_review;
-                                                let can_slip = o.status == "AWAITING_PREPAYMENT" && !paused;
-                                                let unit = if oqty > 0 { o.total_irr / oqty } else { 0 };
-                                                rsx! {
-                                                    tr {
-                                                        td { class: "ox-mono", "{o.order_id}" }
-                                                        td { class: "ox-mono", "{o.kit_code}" }
-                                                        td { class: "ox-mono", "{o.qty}" }
-                                                        td { class: "ox-mono", "{format_money(o.total_irr, cur)}" }
-                                                        td {
-                                                            if paused {
-                                                                span { class: "ox-badge ox-badge-accent", if is_fa { "SLA متوقف (فیش)" } else { "SLA PAUSED (SLIP)" } }
-                                                            } else {
-                                                                "{o.status}"
+                VipAuthenticatedOrders { is_fa, cur, cart, active_tab, feedback }
+            }
+        }
+    }
+}
+
+#[component]
+fn VipAuthenticatedOrders(
+    is_fa: bool,
+    cur: CurrencyDisplay,
+    mut cart: Signal<Vec<CartLine>>,
+    mut active_tab: Signal<String>,
+    mut feedback: Signal<Option<(bool, String)>>,
+) -> Element {
+    let mut slip_ref = use_signal(String::new);
+    let mut portal = use_server_future(get_my_vip_portal_action)?;
+
+    match &*portal.read() {
+        Some(Ok(data)) => rsx! {
+            div { class: "ox-card", style: "margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;",
+                span { if is_fa { "اعتبار خرید VIP (Store Credit)" } else { "Available VIP Store Credit" } }
+                span { class: "ox-mono", style: "color:var(--success);font-weight:700;", "{format_money(data.store_credit_irr, cur)}" }
+            }
+            div { class: "ox-field", style: "max-width:360px;margin-bottom:12px;",
+                label { class: "ox-label", if is_fa { "کد پیگیری فیش بانکی" } else { "Bank Slip Reference" } }
+                input { class: "ox-input", placeholder: "SLIP-1405-001", value: "{slip_ref}", oninput: move |e| slip_ref.set(e.value()) }
+            }
+            div { class: "ox-table-wrap",
+                table { class: "ox-table",
+                    thead { tr { th { "Order" } th { "Kit" } th { "Qty" } th { "Total" } th { "Status" } th { "Actions" } } }
+                    tbody {
+                        for o in &data.orders {
+                            {
+                                let oid = o.order_id.clone();
+                                let oid_pdf = o.order_id.clone();
+                                let kcode = o.kit_code.clone();
+                                let oqty = o.qty;
+                                let paused = o.slip_pending_review;
+                                let can_slip = o.status == "AWAITING_PREPAYMENT" && !paused;
+                                let unit = if oqty > 0 { o.total_irr / oqty } else { 0 };
+                                rsx! {
+                                    tr {
+                                        td { class: "ox-mono", "{o.order_id}" }
+                                        td { class: "ox-mono", "{o.kit_code}" }
+                                        td { class: "ox-mono", "{o.qty}" }
+                                        td { class: "ox-mono", "{format_money(o.total_irr, cur)}" }
+                                        td {
+                                            if paused {
+                                                span { class: "ox-badge ox-badge-accent", if is_fa { "SLA متوقف (فیش)" } else { "SLA PAUSED (SLIP)" } }
+                                            } else {
+                                                "{o.status}"
+                                            }
+                                        }
+                                        td {
+                                            div { style: "display:inline-flex;gap:6px;flex-wrap:wrap;",
+                                                button {
+                                                    class: "ox-lang-btn", r#type: "button",
+                                                    onclick: move |_| {
+                                                        cart.write().push(CartLine {
+                                                            kit_code: kcode.clone(),
+                                                            variant: "Reorder".to_string(),
+                                                            qty: oqty,
+                                                            unit_price_irr: unit,
+                                                        });
+                                                        active_tab.set("cart".to_string());
+                                                    },
+                                                    if is_fa { "سفارش مجدد" } else { "Reorder" }
+                                                }
+                                                button {
+                                                    class: "ox-lang-btn", r#type: "button",
+                                                    onclick: move |_| {
+                                                        let id = oid_pdf.clone();
+                                                        spawn(async move {
+                                                            match generate_my_invoice_pdf_action(id.clone()).await {
+                                                                Ok(bytes) => feedback.set(Some((true, format!("Non-VAT PDF ready for {id} ({} bytes)", bytes.len())))),
+                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
                                                             }
-                                                        }
-                                                        td {
-                                                            div { style: "display:inline-flex;gap:6px;flex-wrap:wrap;",
-                                                                button {
-                                                                    class: "ox-lang-btn", r#type: "button",
-                                                                    onclick: move |_| {
-                                                                        cart.write().push(CartLine {
-                                                                            kit_code: kcode.clone(),
-                                                                            name: kcode.clone(),
-                                                                            variant: "Reorder".to_string(),
-                                                                            qty: oqty,
-                                                                            unit_price_irr: unit,
-                                                                        });
-                                                                        active_tab.set("cart".to_string());
-                                                                    },
-                                                                    if is_fa { "سفارش مجدد" } else { "Reorder" }
+                                                        });
+                                                    },
+                                                    "PDF"
+                                                }
+                                                if can_slip {
+                                                    button {
+                                                        class: "ox-lang-btn", r#type: "button",
+                                                        onclick: move |_| {
+                                                            let id = oid.clone();
+                                                            let r = slip_ref.read().trim().to_string();
+                                                            let ref_code = if r.is_empty() { format!("SLIP-{id}") } else { r };
+                                                            spawn(async move {
+                                                                match upload_my_bank_slip_action(id.clone(), ref_code).await {
+                                                                    Ok(()) => { feedback.set(Some((true, format!("{id}: SLA paused for review")))); portal.restart(); }
+                                                                    Err(e) => feedback.set(Some((false, e.to_string()))),
                                                                 }
-                                                                if can_slip {
-                                                                    button {
-                                                                        class: "ox-lang-btn", r#type: "button",
-                                                                        onclick: move |_| {
-                                                                            let id = oid.clone();
-                                                                            let r = slip_ref.read().trim().to_string();
-                                                                            let ref_code = if r.is_empty() { format!("SLIP-{id}") } else { r };
-                                                                            spawn(async move {
-                                                                                match upload_bank_slip_action(id.clone(), ref_code).await {
-                                                                                    Ok(()) => { feedback.set(Some((true, format!("{id}: SLA paused for review")))); orders.restart(); }
-                                                                                    Err(e) => feedback.set(Some((false, e.to_string()))),
-                                                                                }
-                                                                            });
-                                                                        },
-                                                                        if is_fa { "ارسال فیش" } else { "Upload Slip" }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
+                                                            });
+                                                        },
+                                                        if is_fa { "ارسال فیش" } else { "Upload Slip" }
                                                     }
                                                 }
                                             }
@@ -321,12 +362,12 @@ pub fn VipPortal() -> Element {
                                     }
                                 }
                             }
-                        },
-                        Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
-                        None => rsx! { div { class: "ox-card", "..." } },
+                        }
                     }
                 }
             }
-        }
+        },
+        Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
+        None => rsx! { div { class: "ox-card", "..." } },
     }
 }

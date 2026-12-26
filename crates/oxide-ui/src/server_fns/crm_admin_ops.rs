@@ -392,6 +392,185 @@ pub async fn upload_bank_slip_action(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MyVipPortalDto {
+    pub store_credit_irr: i64,
+    pub orders: Vec<VipOrderDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PlaceVipOrderLineRequest {
+    pub kit_code: String,
+    pub variant_label: String,
+    pub qty: i64,
+}
+
+#[server]
+pub async fn get_my_vip_portal_action() -> Result<MyVipPortalDto, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::VipPortal).await?;
+        let client_name = user.full_name_en.trim().to_string();
+        let (orders, credit) = if user.role == "vip_client" {
+            let rows = oxide_services::sales::list_vip_orders_for_client(&ctx, &client_name)
+                .await
+                .map_err(service_err)?;
+            let c = oxide_services::sales::get_vip_store_credit(&ctx, &client_name)
+                .await
+                .unwrap_or(0);
+            (rows, c)
+        } else {
+            let rows = oxide_services::sales::list_vip_orders(&ctx)
+                .await
+                .map_err(service_err)?;
+            (rows, 0)
+        };
+        Ok(MyVipPortalDto {
+            store_credit_irr: credit,
+            orders: orders
+                .into_iter()
+                .map(|o| VipOrderDto {
+                    order_id: o.order_id,
+                    client_name: o.client_name,
+                    kit_code: o.kit_code,
+                    qty: o.qty,
+                    total_irr: o.total_irr,
+                    status: o.status,
+                    slip_pending_review: o.slip_pending_review,
+                })
+                .collect(),
+        })
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+/// Places orders from the VIP cart using authoritative server-side kit prices from SurrealDB.
+#[server]
+pub async fn place_my_vip_orders_action(
+    lines: Vec<PlaceVipOrderLineRequest>,
+) -> Result<Vec<String>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        if lines.is_empty() {
+            return Err(super::http_err(400, "Cart is empty."));
+        }
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::VipPortal).await?;
+        let client_name = user.full_name_en.trim().to_string();
+        let mut created = Vec::with_capacity(lines.len());
+        for line in lines {
+            if line.qty <= 0 {
+                return Err(super::http_err(400, "Order quantity must be > 0."));
+            }
+            let mut res = ctx
+                .db
+                .inner
+                .query(
+                    "SELECT code, name_fa, name_en, category, sale_price_irr, stock_qty, spec_summary \
+                     FROM kits WHERE code = $code LIMIT 1;",
+                )
+                .bind(("code", line.kit_code.trim().to_string()))
+                .await
+                .map_err(|e| super::http_err(500, e.to_string()))?;
+            let rows: Vec<oxide_db::KitRow> = res.take(0).unwrap_or_default();
+            let Some(kit) = rows.first() else {
+                return Err(super::http_err(
+                    404,
+                    format!("Kit '{}' not found.", line.kit_code),
+                ));
+            };
+            if kit.sale_price_irr <= 0 {
+                return Err(super::http_err(
+                    400,
+                    format!("Kit '{}' has no published VIP price.", kit.code),
+                ));
+            }
+            let order = oxide_services::sales::place_vip_order(
+                &ctx,
+                &user,
+                oxide_services::sales::PlaceOrderInput {
+                    client_name: client_name.clone(),
+                    kit_code: kit.code.clone(),
+                    variant_label: line.variant_label,
+                    qty: line.qty,
+                    unit_price_irr: kit.sale_price_irr,
+                    created_at_override: None,
+                },
+            )
+            .await
+            .map_err(service_err)?;
+            created.push(order.order_id);
+        }
+        Ok(created)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn upload_my_bank_slip_action(
+    order_id: String,
+    slip_ref: String,
+) -> Result<(), ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::VipPortal).await?;
+        oxide_services::sales::upload_bank_slip_for_client(&ctx, &user, &order_id, &slip_ref)
+            .await
+            .map_err(service_err)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn generate_my_invoice_pdf_action(order_id: String) -> Result<Vec<u8>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::VipPortal).await?;
+        let orders = if user.role == "vip_client" {
+            oxide_services::sales::list_vip_orders_for_client(&ctx, user.full_name_en.trim())
+                .await
+                .map_err(service_err)?
+        } else {
+            oxide_services::sales::list_vip_orders(&ctx)
+                .await
+                .map_err(service_err)?
+        };
+        let Some(order) = orders.into_iter().find(|o| o.order_id == order_id.trim()) else {
+            return Err(super::http_err(404, "Order not found."));
+        };
+        let unit = if order.qty > 0 {
+            order.total_irr / order.qty
+        } else {
+            0
+        };
+        let pdf = oxide_services::pdf_tools::generate_non_vat_invoice_pdf(
+            &oxide_services::pdf_tools::PdfInvoiceInput {
+                invoice_id: format!("INV-{}", order.order_id),
+                customer_name: order.client_name,
+                issue_date: order.created_at.chars().take(10).collect(),
+                lines: vec![oxide_services::pdf_tools::PdfInvoiceLine {
+                    description: format!("{} ({})", order.kit_code, order.variant_label),
+                    qty: order.qty,
+                    unit_price_irr: unit,
+                }],
+            },
+        );
+        Ok(pdf)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
 #[server]
 pub async fn record_triage_action(
     workorder_id: String,
