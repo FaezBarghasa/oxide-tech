@@ -154,7 +154,13 @@ pub fn export_sayadi_checks_csv(rows: &[SayadiCheck]) -> CsvExportPayload {
 pub fn export_stores_inventory_csv(rows: &[StockBalance]) -> CsvExportPayload {
     build_csv_bom(
         "oxide-stores-inventory.csv",
-        &["warehouse", "item_code", "qty", "reserved_qty", "updated_at"],
+        &[
+            "warehouse",
+            "item_code",
+            "qty",
+            "reserved_qty",
+            "updated_at",
+        ],
         rows.iter()
             .map(|r| {
                 vec![

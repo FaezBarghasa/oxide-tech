@@ -97,7 +97,7 @@ pub async fn export_sayadi_checks_csv_action() -> Result<CsvExportView, ServerFn
 #[server]
 pub async fn export_stores_inventory_csv_action() -> Result<CsvExportView, ServerFnError> {
     let (ctx, _) = super::require_route_access(AppRoute::Operations).await?;
-    let rows = oxide_services::wms::list_balances(&ctx)
+    let rows = oxide_services::wms::list_warehouse_balances(&ctx, None)
         .await
         .map_err(super::service_err)?;
     let p = oxide_services::exports::export_stores_inventory_csv(&rows);
