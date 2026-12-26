@@ -1,0 +1,58 @@
+[
+  {
+    "code": "Stores - OX",
+    "name_fa": "انبار مرکزی قطعات خام",
+    "name_en": "Main Raw Component Stores",
+    "warehouse_type": "raw_materials",
+    "allow_negative_stock": false,
+    "rack_prefix": "A"
+  },
+  {
+    "code": "Sub-Assembly - OX",
+    "name_fa": "انبار بردهای نیمه‌ساخته (بافر ۱۰۰ عددی)",
+    "name_en": "Sub-Assembly PCBA Buffer (100-board target)",
+    "warehouse_type": "sub_assembly",
+    "allow_negative_stock": false,
+    "rack_prefix": "B"
+  },
+  {
+    "code": "WIP - OX",
+    "name_fa": "انبار کار در جریان",
+    "name_en": "Work In Progress",
+    "warehouse_type": "wip",
+    "allow_negative_stock": false,
+    "rack_prefix": "W"
+  },
+  {
+    "code": "Finished Goods - OX",
+    "name_fa": "انبار کیت‌های آماده ارسال OEM",
+    "name_en": "Finished OEM Kits",
+    "warehouse_type": "finished_goods",
+    "allow_negative_stock": false,
+    "rack_prefix": "F"
+  },
+  {
+    "code": "R&D - OX",
+    "name_fa": "انبار تحقیق و توسعه و نمونه‌ها",
+    "name_en": "R&D Prototypes & Samples",
+    "warehouse_type": "rnd",
+    "allow_negative_stock": false,
+    "rack_prefix": "R"
+  },
+  {
+    "code": "Scrapped Items - OX",
+    "name_fa": "انبار ضایعات و بردهای معیوب",
+    "name_en": "Scrapped & Dead Boards",
+    "warehouse_type": "scrap",
+    "allow_negative_stock": false,
+    "rack_prefix": "S"
+  },
+  {
+    "code": "RMA Repairs - OX",
+    "name_fa": "انبار تعمیرات مشتریان (RMA)",
+    "name_en": "Customer Field Repairs (RMA)",
+    "warehouse_type": "rma",
+    "allow_negative_stock": false,
+    "rack_prefix": "M"
+  }
+]

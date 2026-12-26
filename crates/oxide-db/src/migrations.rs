@@ -36,6 +36,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "Phase 4 OEM leads, VIP persistent carts, engineering samples, CMS slugs, and order indexes",
         surql: include_str!("../migrations/004_phase4_crm_vip_sla_cms.surql"),
     },
+    Migration {
+        version: "005_full_schema",
+        description: "Full enterprise ERP/MES/CRM/Accounting/RMA/SLA schema tables and indexes",
+        surql: include_str!("../migrations/005_full_schema.surql"),
+    },
 ];
 
 /// Runs all unapplied versioned SurrealQL migrations transactionally on startup.

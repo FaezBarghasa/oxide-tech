@@ -1,0 +1,34 @@
+[
+  {
+    "code": "WS-PICK-PLACE",
+    "name_fa": "چیدمان دستی قطعات SMD",
+    "name_en": "Hand SMD Pick & Place",
+    "operators": ["fatemeh", "marjan"],
+    "pay_model": "piece_rate",
+    "default_warehouse": "WIP - OX"
+  },
+  {
+    "code": "WS-SENSOR-PREP",
+    "name_fa": "آماده‌سازی و پاتینگ سنسورها",
+    "name_en": "Sensor Assembly & Potting",
+    "operators": ["fatemeh", "marjan"],
+    "pay_model": "piece_rate",
+    "default_warehouse": "WIP - OX"
+  },
+  {
+    "code": "WS-BOARD-SOLDER",
+    "name_fa": "لحیم‌کاری وان قلع و بک‌پیکینگ",
+    "name_en": "Solder Pot Dipping & Back Picking",
+    "operators": ["karen"],
+    "pay_model": "piece_rate",
+    "default_warehouse": "WIP - OX"
+  },
+  {
+    "code": "WS-FINAL-TEST",
+    "name_fa": "تست نهایی، های‌پات و کالیبراسیون",
+    "name_en": "Final Test, Hipot & Calibration",
+    "operators": ["karen"],
+    "pay_model": "piece_rate",
+    "default_warehouse": "Sub-Assembly - OX"
+  }
+]

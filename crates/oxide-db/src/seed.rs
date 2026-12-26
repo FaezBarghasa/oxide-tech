@@ -4,9 +4,7 @@ use surrealdb::engine::any::Any;
 use surrealdb::Surreal;
 
 pub async fn define_full_schema(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
-    db.query(include_str!("../migrations/005_full_schema.surql"))
-        .await?;
-    Ok(())
+    crate::migrations::run_pending_migrations(db).await
 }
 
 fn resolve_fixtures_dir() -> Option<PathBuf> {
@@ -183,6 +181,11 @@ pub async fn seed_enterprise_fixtures(db: &Surreal<Any>) -> Result<(), surrealdb
         ("bom_items.json", "bom_items"),
         ("historical_board_costs.json", "historical_board_costs"),
         ("sops.json", "sops"),
+        ("warehouses.json", "warehouses"),
+        ("workstations.json", "workstations"),
+        ("operations.json", "operations"),
+        ("suppliers.json", "suppliers"),
+        ("quality_checklists.json", "quality_checklists"),
         ("users.json", "users"),
     ];
 

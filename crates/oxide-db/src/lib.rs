@@ -77,7 +77,6 @@ impl OxideDb {
             .await?;
 
         define_core_schema(&db).await?;
-        seed::define_full_schema(&db).await?;
         migrations::run_pending_migrations(&db).await?;
         seed::seed_defaults(&db).await?;
         seed::seed_enterprise_fixtures(&db).await?;

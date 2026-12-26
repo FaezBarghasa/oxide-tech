@@ -1,0 +1,32 @@
+[
+  {
+    "code": "SUP-ROBOCHIP",
+    "name_fa": "روبوچیپ",
+    "name_en": "RoboChip",
+    "category": "semiconductors_mcu",
+    "preferred_pack_moq": 100,
+    "lead_time_days": 5,
+    "website": "https://robochip.ir",
+    "is_active": true
+  },
+  {
+    "code": "SUP-NEGARI",
+    "name_fa": "الکترونیک نگاری",
+    "name_en": "Negari Electronics",
+    "category": "passives_power",
+    "preferred_pack_moq": 200,
+    "lead_time_days": 4,
+    "website": null,
+    "is_active": true
+  },
+  {
+    "code": "SUP-POL-ELEC",
+    "name_fa": "پل الکترونیک",
+    "name_en": "Pol Electronic",
+    "category": "connectors_sensors",
+    "preferred_pack_moq": 100,
+    "lead_time_days": 6,
+    "website": null,
+    "is_active": true
+  }
+]

@@ -81,6 +81,7 @@ pub struct AuditLogSummary {
 }
 
 
+#[cfg(feature = "server")]
 use super::{http_err, read_session_cookie, require_route_access, service_err, set_session_cookie};
 #[cfg(feature = "server")]
 use oxide_db::{AuditLogRow, CountRow, KitRow, PartRow, WorkorderRow};

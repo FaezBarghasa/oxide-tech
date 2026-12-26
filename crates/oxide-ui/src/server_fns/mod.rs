@@ -1,3 +1,4 @@
+#[cfg(feature = "server")]
 use dioxus::prelude::*;
 
 pub mod auth_exec;

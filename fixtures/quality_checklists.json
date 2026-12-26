@@ -1,0 +1,46 @@
+[
+  {
+    "code": "QI-FINAL-BOARD",
+    "workstation": "WS-FINAL-TEST",
+    "name_fa": "چک‌لیست تست نهایی برد کنترلر",
+    "name_en": "Final Controller Board QC Checklist",
+    "strike_warning_limit": 3,
+    "checks": [
+      {
+        "code": "HIPOT-1500V",
+        "label_fa": "تست های‌پات ۱۵۰۰ ولت AC (۱ دقیقه)",
+        "label_en": "1500V AC Hipot Dielectric Test",
+        "required": true,
+        "target": "PASS (no arc/breakdown)"
+      },
+      {
+        "code": "INSUL-500V",
+        "label_fa": "تست مقاومت عایقی ۵۰۰ ولت DC",
+        "label_en": "500V DC Insulation Resistance",
+        "required": true,
+        "target": ">= 100 MOhm"
+      },
+      {
+        "code": "CAL-37C",
+        "label_fa": "کالیبراسیون نقطه ۳۷ درجه سانتی‌گراد",
+        "label_en": "37C Calibration Check",
+        "required": true,
+        "target": "37.0 +/- 0.2 C"
+      },
+      {
+        "code": "CAL-100C",
+        "label_fa": "کالیبراسیون نقطه ۱۰۰ درجه سانتی‌گراد",
+        "label_en": "100C Calibration Check",
+        "required": true,
+        "target": "100.0 +/- 0.5 C"
+      },
+      {
+        "code": "MCU-CONFIG",
+        "label_fa": "بررسی تنظیمات و کانفیگ میکروکنترلر",
+        "label_en": "MCU Configuration Verification",
+        "required": true,
+        "target": "Verified against BOM firmware notes"
+      }
+    ]
+  }
+]

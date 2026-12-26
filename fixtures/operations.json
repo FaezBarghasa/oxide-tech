@@ -1,0 +1,50 @@
+[
+  {
+    "code": "OP-SMD-INSERT",
+    "workstation": "WS-PICK-PLACE",
+    "name_fa": "چیدمان دستی قطعات روی برد",
+    "name_en": "Manual SMD Component Placement",
+    "standard_time_sec": 240,
+    "piecework_rate_irr": 0
+  },
+  {
+    "code": "OP-SENSOR-NTC-75",
+    "workstation": "WS-SENSOR-PREP",
+    "name_fa": "مونتاژ سنسور NTC ۷۵ سانتی‌متر",
+    "name_en": "NTC 75cm Sensor Assembly",
+    "standard_time_sec": 120,
+    "piecework_rate_irr": 0
+  },
+  {
+    "code": "OP-SENSOR-WP-30",
+    "workstation": "WS-SENSOR-PREP",
+    "name_fa": "مونتاژ سنسور ضدآب ۳۰ سانتی‌متر",
+    "name_en": "Waterproof 30cm Sensor Assembly",
+    "standard_time_sec": 150,
+    "piecework_rate_irr": 0
+  },
+  {
+    "code": "OP-SENSOR-HALL-40",
+    "workstation": "WS-SENSOR-PREP",
+    "name_fa": "مونتاژ سنسور هال ۴۰ سانتی‌متر",
+    "name_en": "Hall 40cm Sensor Assembly",
+    "standard_time_sec": 135,
+    "piecework_rate_irr": 0
+  },
+  {
+    "code": "OP-SOLDER-DIP",
+    "workstation": "WS-BOARD-SOLDER",
+    "name_fa": "وان قلع و تکمیل قطعات دیپ",
+    "name_en": "Solder Pot Dipping & Through-Hole Back Picking",
+    "standard_time_sec": 180,
+    "piecework_rate_irr": 0
+  },
+  {
+    "code": "OP-FINAL-HIPOT-CAL",
+    "workstation": "WS-FINAL-TEST",
+    "name_fa": "تست های‌پات ۱۵۰۰ ولت، عایق ۵۰۰ ولت و کالیبراسیون",
+    "name_en": "1500V Hipot, 500V Insulation & 37C/100C Calibration",
+    "standard_time_sec": 210,
+    "piecework_rate_irr": 0
+  }
+]
