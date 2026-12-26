@@ -22,7 +22,7 @@ pub async fn list_for_user(ctx: &OxideContext, owner_id: &str) -> ServiceResult<
         .db
         .inner
         .query(
-            "SELECT id, owner_id, title, source, priority, done, created_at \
+            "SELECT type::string(id) AS id, owner_id, title, source, priority, done, created_at \
              FROM todos WHERE owner_id = $uid \
              ORDER BY done ASC, created_at DESC LIMIT 100;",
         )
@@ -64,8 +64,9 @@ pub async fn toggle_done(
         .inner
         .query(
             "UPDATE todos SET done = $done \
-             WHERE id = $id AND owner_id = $uid \
-             RETURN id, owner_id, title, source, priority, done, created_at;",
+             WHERE (type::string(id) = $id OR id = type::record('todos', $id) OR string::contains(type::string(id), $id)) \
+             AND owner_id = $uid \
+             RETURN type::string(id) AS id, owner_id, title, source, priority, done, created_at;",
         )
         .bind(("id", todo_id.trim().to_string()))
         .bind(("uid", actor.id.clone()))

@@ -152,7 +152,7 @@ pub async fn list_wallets(ctx: &OxideContext) -> ServiceResult<Vec<BankWallet>> 
         .db
         .inner
         .query(
-            "SELECT id, name_fa, name_en, wallet_type, account_code, balance_irr, iban, updated_at \
+            "SELECT type::string(id) AS id, name_fa, name_en, wallet_type, account_code, balance_irr, iban, updated_at \
              FROM bank_petty_wallets ORDER BY id ASC;",
         )
         .await
@@ -376,7 +376,7 @@ pub async fn list_sayadi_checks(ctx: &OxideContext) -> ServiceResult<Vec<SayadiC
         .db
         .inner
         .query(
-            "SELECT id, sayadi_id, direction, party_name, bank_name, amount_irr, due_date, status, created_at \
+            "SELECT type::string(id) AS id, sayadi_id, direction, party_name, bank_name, amount_irr, due_date, status, created_at \
              FROM sayadi_checks ORDER BY due_date ASC LIMIT 200;",
         )
         .await
@@ -467,8 +467,8 @@ pub async fn transition_sayadi_check(
         .db
         .inner
         .query(
-            "SELECT id, sayadi_id, direction, party_name, bank_name, amount_irr, due_date, status, created_at \
-             FROM sayadi_checks WHERE id = $id LIMIT 1;",
+            "SELECT type::string(id) AS id, sayadi_id, direction, party_name, bank_name, amount_irr, due_date, status, created_at \
+             FROM sayadi_checks WHERE type::string(id) = $id OR id = type::record('sayadi_checks', $id) OR string::contains(type::string(id), $id) LIMIT 1;",
         )
         .bind(("id", check_id.trim().to_string()))
         .await
@@ -491,7 +491,7 @@ pub async fn transition_sayadi_check(
     let mut upd = ctx
         .db
         .inner
-        .query("UPDATE sayadi_checks SET status = $st WHERE id = $id RETURN VALUE id;")
+        .query("UPDATE sayadi_checks SET status = $st WHERE type::string(id) = $id RETURN VALUE type::string(id);")
         .bind(("st", status.clone()))
         .bind(("id", chk.id.clone()))
         .await

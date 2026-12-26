@@ -421,7 +421,7 @@ pub async fn list_price_proposals(ctx: &OxideContext) -> ServiceResult<Vec<Price
         .db
         .inner
         .query(
-            "SELECT id, kit_id, kit_name, trigger_reason, old_price_irr, \
+            "SELECT type::string(id) AS id, kit_id, kit_name, trigger_reason, old_price_irr, \
              proposed_price_irr, crc_buffer_pct, status, created_by, created_at \
              FROM price_proposals ORDER BY created_at DESC LIMIT 100;",
         )
