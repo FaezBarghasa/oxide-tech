@@ -2,7 +2,8 @@ use crate::server_fns::{
     CreateUserDto, admin_verify_phone_action, create_user_action, list_audit_logs_action,
     list_cms_entries_action, list_system_settings_action, list_users_action,
     revoke_user_sessions_action, run_sla_sweep_now_action, set_user_status_action,
-    update_system_setting_action, webauthn_begin_register_action, webauthn_finish_register_action,
+    update_system_setting_action, verify_audit_chain_action, webauthn_begin_register_action,
+    webauthn_finish_register_action,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -70,6 +71,19 @@ pub fn Admin() -> Element {
                                 });
                             },
                             if is_fa { "ثبت اثر انگشت / Passkey" } else { "Register Passkey" }
+                        }
+                        button {
+                            class: "ox-btn ox-btn-outline", r#type: "button",
+                            onclick: move |_| {
+                                spawn(async move {
+                                    match verify_audit_chain_action().await {
+                                        Ok(r) if r.ok => feedback.set(Some((true, format!("Audit chain verified: {}/{} rows chained OK", r.chained_rows, r.total_rows)))),
+                                        Ok(r) => feedback.set(Some((false, format!("Audit chain BROKEN at {:?} ({}/{})", r.broken_at_id, r.chained_rows, r.total_rows)))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "راستی‌آزمایی زنجیره ممیزی" } else { "Verify Audit Chain" }
                         }
                         button {
                             class: "ox-btn ox-btn-primary", r#type: "button",

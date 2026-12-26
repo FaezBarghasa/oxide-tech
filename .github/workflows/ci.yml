@@ -27,10 +27,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Forbidden-pattern hygiene gate
+      - name: Forbidden-pattern & file-size hygiene gate (< 25 KB)
         run: |
           ! grep -rnE "serde_json::Value" crates/oxide-ui/src/server_fns/
           ! grep -rnE "Vahid|Zahra|password123" fixtures/ crates/
+          OVERSIZED=$(find crates/ -name '*.rs' -size +25000c -not -path '*/tests/*')
+          test -z "$OVERSIZED" || (echo "Oversized files (>25KB): $OVERSIZED" && exit 1)
 
       - name: Run Clippy with zero warnings
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

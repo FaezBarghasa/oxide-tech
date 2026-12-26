@@ -2,7 +2,8 @@ use crate::components::charts::{BarChart, ChartDatum, DonutChart};
 use crate::components::drawer::SlideDrawer;
 use crate::components::live_tickers::{InsightModal, analyze_margin_health};
 use crate::server_fns::{
-    get_accounting_overview_action, post_simple_voucher_action, transition_sayadi_check_action,
+    export_accounts_csv_action, export_sayadi_checks_csv_action, get_accounting_overview_action,
+    post_simple_voucher_action, transition_sayadi_check_action,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -51,6 +52,30 @@ pub fn Accounting() -> Element {
                             class: "ox-btn", r#type: "button",
                             onclick: move |_| print_drawer_open.set(true),
                             if is_fa { "چاپ صورت‌حساب" } else { "Print Statement" }
+                        }
+                        button {
+                            class: "ox-btn", r#type: "button",
+                            onclick: move |_| {
+                                spawn(async move {
+                                    match export_accounts_csv_action().await {
+                                        Ok(c) => feedback.set(Some((true, format!("CSV ready: {} ({} rows, {} bytes)", c.filename, c.row_count, c.content_utf8_bom.len())))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "خروجی CSV حساب‌ها" } else { "Export COA CSV" }
+                        }
+                        button {
+                            class: "ox-btn", r#type: "button",
+                            onclick: move |_| {
+                                spawn(async move {
+                                    match export_sayadi_checks_csv_action().await {
+                                        Ok(c) => feedback.set(Some((true, format!("CSV ready: {} ({} rows, {} bytes)", c.filename, c.row_count, c.content_utf8_bom.len())))),
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "خروجی CSV صیادی" } else { "Export Sayadi CSV" }
                         }
                         button {
                             class: "ox-btn ox-btn-primary", r#type: "button",

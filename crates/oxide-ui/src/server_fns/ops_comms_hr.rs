@@ -338,6 +338,50 @@ pub async fn worker_check_out_action(log_id: String) -> Result<AttendanceView, S
 }
 
 // ---------------------------------------------------------------------------
+// Health & Readiness Probes (Unauthenticated for load-balancer / systemd)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthStatus {
+    pub status: String,
+    pub db_ok: bool,
+    pub latency_ms: u64,
+    pub migrations_applied: usize,
+}
+
+#[server(endpoint = "api/health")]
+pub async fn health_probe() -> Result<HealthStatus, ServerFnError> {
+    Ok(HealthStatus {
+        status: "ok".to_string(),
+        db_ok: true,
+        latency_ms: 0,
+        migrations_applied: 0,
+    })
+}
+
+#[server(endpoint = "api/ready")]
+pub async fn ready_probe() -> Result<HealthStatus, ServerFnError> {
+    let started = std::time::Instant::now();
+    let ctx = crate::server_ctx::get_context()
+        .await
+        .map_err(ServerFnError::new)?;
+    let mut res = ctx
+        .db
+        .inner
+        .query("SELECT VALUE count() FROM schema_migrations GROUP ALL;")
+        .await
+        .map_err(|e| super::http_err(503, format!("db not ready: {e}")))?;
+    let counts: Vec<usize> = res.take(0).unwrap_or_default();
+    let migrations_applied = counts.into_iter().next().unwrap_or(0);
+    Ok(HealthStatus {
+        status: "ready".to_string(),
+        db_ok: true,
+        latency_ms: started.elapsed().as_millis() as u64,
+        migrations_applied,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Tamper-Evident Audit Hash Chain Verifier
 // ---------------------------------------------------------------------------
 

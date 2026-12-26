@@ -1,9 +1,9 @@
 use crate::components::chrome::{AuthRequiredCard, WorkspaceChrome};
 use crate::components::live_tickers::LiveStopwatchTicker;
 use crate::server_fns::{
-    create_todo_action, list_todos_action, list_workorders_action, record_strike_action,
-    record_triage_action, sync_stopwatch_batch_action, toggle_todo_action,
-    update_workorder_progress_action,
+    create_todo_action, list_overdue_calibrations_action, list_todos_action, list_workorders_action,
+    record_strike_action, record_triage_action, sync_stopwatch_batch_action, toggle_todo_action,
+    update_workorder_progress_action, worker_check_in_action, worker_check_out_action,
 };
 use crate::{AppState, Route};
 use dioxus::prelude::*;
@@ -26,6 +26,7 @@ pub fn Workbench() -> Element {
     let mut str_worker = use_signal(|| "USR-KAREN".to_string());
     let mut str_reason = use_signal(String::new);
     let mut str_photo = use_signal(String::new);
+    let mut active_shift_id = use_signal(|| Option::<String>::None);
 
     let content = match has_session {
         false => {
@@ -39,9 +40,57 @@ pub fn Workbench() -> Element {
         true => {
             let mut wos = use_server_future(list_workorders_action)?;
             let mut todos = use_server_future(list_todos_action)?;
+            let overdue_cal = use_server_future(list_overdue_calibrations_action)?;
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
                 p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "دستور کارها، زمان‌سنج آفلاین و لیست کارهای هوشمند." } else { "Active workorders, offline stopwatch queue, and Smart To-Do Hub." } }
+                div { class: "ox-card", style: "margin-bottom:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;",
+                    div { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;",
+                        if let Some(lid) = active_shift_id.read().clone() {
+                            span { class: "ox-badge ox-badge-ok", if is_fa { "شیفت فعال: {lid}" } else { "Shift Active: {lid}" } }
+                            button {
+                                class: "ox-btn ox-btn-sm", r#type: "button",
+                                onclick: move |_| {
+                                    let id = lid.clone();
+                                    spawn(async move {
+                                        match worker_check_out_action(id).await {
+                                            Ok(a) => {
+                                                active_shift_id.set(None);
+                                                feedback.set(Some((true, format!("Checked out ({} min logged).", a.worked_minutes))));
+                                            }
+                                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                                        }
+                                    });
+                                },
+                                if is_fa { "پایان شیفت" } else { "Check Out" }
+                            }
+                        } else {
+                            button {
+                                class: "ox-btn ox-btn-primary ox-btn-sm", r#type: "button",
+                                onclick: move |_| {
+                                    spawn(async move {
+                                        match worker_check_in_action("web".into()).await {
+                                            Ok(a) => {
+                                                active_shift_id.set(Some(a.log_id.clone()));
+                                                feedback.set(Some((true, format!("Checked in: {}", a.log_id))));
+                                            }
+                                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                                        }
+                                    });
+                                },
+                                if is_fa { "ثبت ورود به شیفت" } else { "Shift Check-In" }
+                            }
+                        }
+                    }
+                    match &*overdue_cal.read() {
+                        Some(Ok(rows)) if !rows.is_empty() => rsx! {
+                            span { class: "ox-badge ox-badge-accent", if is_fa { "کالیبراسیون عقب‌افتاده: {rows.len()}" } else { "Overdue Calibrations: {rows.len()}" } }
+                        },
+                        _ => rsx! {
+                            span { style: "font-size:0.84rem;color:var(--text-subtle);", if is_fa { "کالیبراسیون ابزار: به‌روز" } else { "Tool Calibration: OK" } }
+                        },
+                    }
+                }
                 if let Some((ok, msg)) = feedback.read().as_ref() {
                     div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
                 }

@@ -1,6 +1,7 @@
 use super::CartLine;
 use crate::server_fns::{
-    generate_my_invoice_pdf_action, get_my_vip_portal_action, upload_my_bank_slip_action,
+    generate_my_invoice_pdf_action, get_my_vip_portal_action, list_order_shipments_action,
+    upload_my_bank_slip_action,
 };
 use dioxus::prelude::*;
 use oxide_core::money::{CurrencyDisplay, format_money};
@@ -34,6 +35,7 @@ pub(super) fn VipAuthenticatedOrders(
                             {
                                 let oid = o.order_id.clone();
                                 let oid_pdf = o.order_id.clone();
+                                let oid_ship = o.order_id.clone();
                                 let kcode = o.kit_code.clone();
                                 let oqty = o.qty;
                                 let paused = o.slip_pending_review;
@@ -79,6 +81,23 @@ pub(super) fn VipAuthenticatedOrders(
                                                         });
                                                     },
                                                     "PDF"
+                                                }
+                                                button {
+                                                    class: "ox-lang-btn", r#type: "button",
+                                                    onclick: move |_| {
+                                                        let id = oid_ship.clone();
+                                                        spawn(async move {
+                                                            match list_order_shipments_action(id.clone()).await {
+                                                                Ok(rows) if rows.is_empty() => feedback.set(Some((true, format!("No shipments dispatched yet for {id}.")))),
+                                                                Ok(rows) => {
+                                                                    let summary = rows.iter().map(|s| format!("{} #{} ({})", s.carrier, s.waybill_number, s.status)).collect::<Vec<_>>().join(" | ");
+                                                                    feedback.set(Some((true, summary)));
+                                                                }
+                                                                Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                            }
+                                                        });
+                                                    },
+                                                    if is_fa { "کد رهگیری" } else { "Track" }
                                                 }
                                                 if can_slip {
                                                     button {
