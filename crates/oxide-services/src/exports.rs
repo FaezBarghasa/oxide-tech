@@ -5,9 +5,9 @@
 //! CSV formula-injection attacks.
 
 use crate::accounting::{AccountNode, PartyStatementLine, SayadiCheck};
-use crate::crm::CrmAccount;
-use crate::sales::VipOrderView;
-use crate::wms::StorePartView;
+use crate::crm::OemLead;
+use crate::sales::VipOrder;
+use crate::wms::StockBalance;
 use serde::{Deserialize, Serialize};
 
 pub const UTF8_BOM: char = '\u{FEFF}';
@@ -151,74 +151,66 @@ pub fn export_sayadi_checks_csv(rows: &[SayadiCheck]) -> CsvExportPayload {
     )
 }
 
-pub fn export_stores_inventory_csv(rows: &[StorePartView]) -> CsvExportPayload {
+pub fn export_stores_inventory_csv(rows: &[StockBalance]) -> CsvExportPayload {
     build_csv_bom(
         "oxide-stores-inventory.csv",
-        &[
-            "part_code",
-            "name_en",
-            "name_fa",
-            "actual_qty",
-            "reorder_level",
-            "unit_price_irr",
-            "bin_code",
-        ],
+        &["warehouse", "item_code", "qty", "reserved_qty", "updated_at"],
         rows.iter()
             .map(|r| {
                 vec![
-                    r.part_code.clone(),
-                    r.name_en.clone(),
-                    r.name_fa.clone(),
-                    r.actual_qty.to_string(),
-                    r.reorder_level.to_string(),
-                    r.unit_price_irr.to_string(),
-                    r.bin_code.clone(),
+                    r.warehouse.clone(),
+                    r.item_code.clone(),
+                    r.qty.to_string(),
+                    r.reserved_qty.to_string(),
+                    r.updated_at.clone(),
                 ]
             })
             .collect(),
     )
 }
 
-pub fn export_crm_accounts_csv(rows: &[CrmAccount]) -> CsvExportPayload {
+pub fn export_crm_accounts_csv(rows: &[OemLead]) -> CsvExportPayload {
     build_csv_bom(
-        "oxide-crm-accounts.csv",
+        "oxide-crm-leads.csv",
         &[
-            "id",
-            "company_name_en",
-            "company_name_fa",
-            "tier",
+            "lead_id",
+            "company_name",
             "contact_name",
             "phone",
-            "machine_fleet",
-            "store_credit_irr",
+            "email",
+            "machine_fleet_note",
+            "status",
+            "created_at",
         ],
         rows.iter()
             .map(|r| {
                 vec![
-                    r.id.clone(),
-                    r.company_name_en.clone(),
-                    r.company_name_fa.clone(),
-                    r.tier.clone(),
+                    r.lead_id.clone(),
+                    r.company_name.clone(),
                     r.contact_name.clone(),
                     r.phone.clone(),
-                    r.machine_fleet.clone(),
-                    r.store_credit_irr.to_string(),
+                    r.email.clone(),
+                    r.machine_fleet_note.clone(),
+                    r.status.clone(),
+                    r.created_at.clone(),
                 ]
             })
             .collect(),
     )
 }
 
-pub fn export_vip_orders_csv(rows: &[VipOrderView]) -> CsvExportPayload {
+pub fn export_vip_orders_csv(rows: &[VipOrder]) -> CsvExportPayload {
     build_csv_bom(
         "oxide-vip-orders.csv",
         &[
             "order_id",
-            "customer_name",
+            "client_name",
             "kit_code",
+            "variant_label",
             "qty",
             "total_irr",
-            "prepayment_irr",
+            "prepayment_required_irr",
+            "deposit_paid_irr",
             "status",
             "slip_pending_review",
         ],
@@ -226,11 +218,13 @@ pub fn export_vip_orders_csv(rows: &[VipOrderView]) -> CsvExportPayload {
             .map(|r| {
                 vec![
                     r.order_id.clone(),
-                    r.customer_name.clone(),
+                    r.client_name.clone(),
                     r.kit_code.clone(),
+                    r.variant_label.clone(),
                     r.qty.to_string(),
                     r.total_irr.to_string(),
-                    r.prepayment_irr.to_string(),
+                    r.prepayment_required_irr.to_string(),
+                    r.deposit_paid_irr.to_string(),
                     r.status.clone(),
                     r.slip_pending_review.to_string(),
                 ]

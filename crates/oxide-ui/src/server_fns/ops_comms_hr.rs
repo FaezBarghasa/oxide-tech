@@ -97,7 +97,7 @@ pub async fn export_sayadi_checks_csv_action() -> Result<CsvExportView, ServerFn
 #[server]
 pub async fn export_stores_inventory_csv_action() -> Result<CsvExportView, ServerFnError> {
     let (ctx, _) = super::require_route_access(AppRoute::Operations).await?;
-    let rows = oxide_services::wms::list_store_parts(&ctx)
+    let rows = oxide_services::wms::list_balances(&ctx)
         .await
         .map_err(super::service_err)?;
     let p = oxide_services::exports::export_stores_inventory_csv(&rows);
@@ -111,7 +111,7 @@ pub async fn export_stores_inventory_csv_action() -> Result<CsvExportView, Serve
 #[server]
 pub async fn export_crm_accounts_csv_action() -> Result<CsvExportView, ServerFnError> {
     let (ctx, _) = super::require_route_access(AppRoute::CrmVip).await?;
-    let rows = oxide_services::crm::list_accounts(&ctx)
+    let rows = oxide_services::crm::list_oem_leads(&ctx)
         .await
         .map_err(super::service_err)?;
     let p = oxide_services::exports::export_crm_accounts_csv(&rows);
@@ -125,7 +125,7 @@ pub async fn export_crm_accounts_csv_action() -> Result<CsvExportView, ServerFnE
 #[server]
 pub async fn export_vip_orders_csv_action() -> Result<CsvExportView, ServerFnError> {
     let (ctx, _) = super::require_route_access(AppRoute::CrmVip).await?;
-    let rows = oxide_services::sales::list_orders(&ctx)
+    let rows = oxide_services::sales::list_vip_orders(&ctx)
         .await
         .map_err(super::service_err)?;
     let p = oxide_services::exports::export_vip_orders_csv(&rows);
