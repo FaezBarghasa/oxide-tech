@@ -15,7 +15,6 @@ pub struct BootstrapInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionInfo {
-    pub token: String,
     pub expires_at: String,
     pub user_id: String,
     pub username: String,
@@ -125,14 +124,34 @@ fn set_session_cookie(token: &str, max_age_secs: Option<u64>) {
     }
 }
 
-/// Verifies a persisted session token on page reload and returns fresh user metadata.
+#[cfg(feature = "server")]
+async fn read_session_cookie() -> Option<String> {
+    let headers: dioxus::fullstack::http::HeaderMap =
+        dioxus::fullstack::FullstackContext::extract().await.ok()?;
+    let raw = headers
+        .get(dioxus::fullstack::http::header::COOKIE)?
+        .to_str()
+        .ok()?;
+    for pair in raw.split(';') {
+        let mut it = pair.trim().splitn(2, '=');
+        if let (Some(k), Some(v)) = (it.next(), it.next())
+            && k.trim() == SESSION_COOKIE_NAME
+            && !v.trim().is_empty()
+        {
+            return Some(v.trim().to_string());
+        }
+    }
+    None
+}
+
+/// Verifies the HttpOnly `oxide_session` cookie and returns fresh user metadata.
 #[server]
-pub async fn get_session_action(token: String) -> Result<SessionInfo, ServerFnError> {
+pub async fn get_session_action() -> Result<SessionInfo, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        if token.trim().is_empty() {
-            return Err(http_err(401, "Unauthorized: missing session token."));
-        }
+        let token = read_session_cookie()
+            .await
+            .ok_or_else(|| http_err(401, "Unauthorized: missing session cookie."))?;
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(ServerFnError::new)?;
@@ -140,7 +159,6 @@ pub async fn get_session_action(token: String) -> Result<SessionInfo, ServerFnEr
             .await
             .map_err(service_err)?;
         Ok(SessionInfo {
-            token,
             expires_at: String::new(),
             user_id: user.id.clone(),
             username: user.username.clone(),
@@ -159,11 +177,11 @@ pub async fn get_session_action(token: String) -> Result<SessionInfo, ServerFnEr
 
 /// Protected: Recent audit logs for Executive view.
 #[server]
-pub async fn list_audit_logs_action(token: String) -> Result<Vec<AuditLogSummary>, ServerFnError> {
+pub async fn list_audit_logs_action() -> Result<Vec<AuditLogSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, _user) =
-            require_route_access(&token, oxide_core::rbac::AppRoute::Executive).await?;
+            require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
         let mut res = ctx
             .db
             .inner
@@ -195,16 +213,15 @@ pub async fn list_audit_logs_action(token: String) -> Result<Vec<AuditLogSummary
 
 #[cfg(feature = "server")]
 async fn require_route_access(
-    token: &str,
     route: oxide_core::rbac::AppRoute,
 ) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
-    if token.trim().is_empty() {
-        return Err(http_err(401, "Unauthorized: authentication required."));
-    }
+    let token = read_session_cookie()
+        .await
+        .ok_or_else(|| http_err(401, "Unauthorized: authentication required."))?;
     let ctx = crate::server_ctx::get_context()
         .await
         .map_err(ServerFnError::new)?;
-    let user = oxide_services::auth::verify_session(&ctx, token)
+    let user = oxide_services::auth::verify_session(&ctx, &token)
         .await
         .map_err(service_err)?;
     if !oxide_core::rbac::can_access_route(
@@ -270,7 +287,6 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
             .map_err(service_err)?;
         set_session_cookie(&s.token, Some(7 * 24 * 3600));
         Ok(SessionInfo {
-            token: s.token,
             expires_at: s.expires_at,
             user_id: s.user_id,
             username: s.username,
@@ -288,23 +304,22 @@ pub async fn login_action(identifier: String, password: String) -> Result<Sessio
 }
 
 #[server]
-pub async fn logout_action(token: String) -> Result<(), ServerFnError> {
+pub async fn logout_action() -> Result<(), ServerFnError> {
     #[cfg(feature = "server")]
     {
-        if token.trim().is_empty() {
-            return Ok(());
+        if let Some(token) = read_session_cookie().await {
+            let ctx = crate::server_ctx::get_context()
+                .await
+                .map_err(ServerFnError::new)?;
+            let hash = oxide_services::security::hash_session_token(&token);
+            ctx.auth_cache.remove(&hash);
+            let _ = ctx
+                .db
+                .inner
+                .query("DELETE sessions WHERE token_hash = $th;")
+                .bind(("th", hash))
+                .await;
         }
-        let ctx = crate::server_ctx::get_context()
-            .await
-            .map_err(ServerFnError::new)?;
-        let hash = oxide_services::security::hash_session_token(&token);
-        ctx.auth_cache.remove(&hash);
-        let _ = ctx
-            .db
-            .inner
-            .query("DELETE sessions WHERE token_hash = $th;")
-            .bind(("th", hash))
-            .await;
         set_session_cookie("", Some(0));
         Ok(())
     }
@@ -337,12 +352,14 @@ pub async fn claim_admin_action(
 
 #[server]
 pub async fn admin_verify_phone_action(
-    token: String,
     target_user_id: String,
     verified: bool,
 ) -> Result<(), ServerFnError> {
     #[cfg(feature = "server")]
     {
+        let token = read_session_cookie()
+            .await
+            .ok_or_else(|| http_err(401, "Unauthorized: authentication required."))?;
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(ServerFnError::new)?;
@@ -361,11 +378,11 @@ pub async fn admin_verify_phone_action(
 
 /// Protected: Executive dashboard summary + system health (never exposed anonymously).
 #[server]
-pub async fn get_executive_summary_action(token: String) -> Result<ExecutiveSummary, ServerFnError> {
+pub async fn get_executive_summary_action() -> Result<ExecutiveSummary, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, _user) =
-            require_route_access(&token, oxide_core::rbac::AppRoute::Executive).await?;
+            require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
         let db_ok = ctx.db.is_healthy().await;
         let mut res = ctx
             .db
@@ -441,10 +458,10 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
 
 /// Protected: Central warehouse inventory (`stores_parts`).
 #[server]
-pub async fn list_parts_action(token: String) -> Result<Vec<PartSummary>, ServerFnError> {
+pub async fn list_parts_action() -> Result<Vec<PartSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, _user) = require_route_access(&token, oxide_core::rbac::AppRoute::Ops).await?;
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Ops).await?;
         let mut res = ctx
             .db
             .inner
@@ -475,11 +492,11 @@ pub async fn list_parts_action(token: String) -> Result<Vec<PartSummary>, Server
 
 /// Protected: Active shop-floor work orders (`workorders`).
 #[server]
-pub async fn list_workorders_action(token: String) -> Result<Vec<WorkorderSummary>, ServerFnError> {
+pub async fn list_workorders_action() -> Result<Vec<WorkorderSummary>, ServerFnError> {
     #[cfg(feature = "server")]
     {
         let (ctx, _user) =
-            require_route_access(&token, oxide_core::rbac::AppRoute::Workbench).await?;
+            require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
         let mut res = ctx
             .db
             .inner
@@ -511,13 +528,12 @@ pub async fn list_workorders_action(token: String) -> Result<Vec<WorkorderSummar
 /// Protected write: adjust `stores_parts.stock_qty` by `delta` and record an audit entry.
 #[server]
 pub async fn adjust_part_stock_action(
-    token: String,
     part_code: String,
     delta: i64,
 ) -> Result<i64, ServerFnError> {
     #[cfg(feature = "server")]
     {
-        let (ctx, user) = require_route_access(&token, oxide_core::rbac::AppRoute::Ops).await?;
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Ops).await?;
         let mut res = ctx
             .db
             .inner
@@ -551,7 +567,6 @@ pub async fn adjust_part_stock_action(
 /// Protected write: update `workorders.qty_done` and `status` and record an audit entry.
 #[server]
 pub async fn update_workorder_progress_action(
-    token: String,
     wo_id: String,
     qty_done: i64,
     status: String,
@@ -559,7 +574,7 @@ pub async fn update_workorder_progress_action(
     #[cfg(feature = "server")]
     {
         let (ctx, user) =
-            require_route_access(&token, oxide_core::rbac::AppRoute::Workbench).await?;
+            require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
         let safe_qty = qty_done.max(0);
         let safe_status = match status.as_str() {
             "IN_PROGRESS" | "DONE" | "PAUSED" => status,

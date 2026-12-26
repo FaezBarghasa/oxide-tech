@@ -84,11 +84,12 @@ input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
 :focus-visible {{ outline: 2px solid var(--accent-bright); outline-offset: 2px; }}
 .ox-pcb-bg {{
   background-image:
-    radial-gradient(circle at 80% 15%, rgba(193,85,44,0.14), transparent 42%),
-    radial-gradient(circle at 12% 70%, rgba(255,127,65,0.06), transparent 36%),
-    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 56px 56px, 56px 56px;
+    radial-gradient(circle at 82% 14%, rgba(193,85,44,0.18), transparent 44%),
+    radial-gradient(circle at 12% 72%, rgba(255,127,65,0.09), transparent 38%),
+    linear-gradient(125deg, transparent 48%, rgba(255,127,65,0.04) 49%, transparent 50%),
+    linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 56px 56px, 56px 56px;
 }}
 
 /* Navbar */
@@ -216,9 +217,10 @@ input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
 .ox-badge-accent {{ color: var(--accent-bright); border-color: rgba(255,127,65,0.35); background: rgba(255,127,65,0.08); }}
 
 /* Auth 50/50 split */
-.ox-auth-split {{ min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); background: var(--bg); }}
-.ox-auth-form-pane {{ display: flex; flex-direction: column; justify-content: space-between; padding: 24px 40px; border-inline-end: 1px solid var(--border-subtle); }}
-.ox-auth-visual {{ position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px; background: #060608; }}
+.ox-grid-auto {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }}
+.ox-auth-split {{ min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); background: var(--bg); }}
+.ox-auth-visual {{ order: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px; background: #060608; }}
+.ox-auth-form-pane {{ order: 2; display: flex; flex-direction: column; justify-content: space-between; padding: 24px 40px; border-inline-start: 1px solid var(--border-subtle); }}
 .ox-auth-visual img.ox-auth-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.58; }}
 .ox-auth-visual::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.65) 0%, rgba(9,9,11,0.32) 38%, rgba(9,9,11,0.95) 100%); }}
 .ox-auth-visual > * {{ position: relative; z-index: 2; }}

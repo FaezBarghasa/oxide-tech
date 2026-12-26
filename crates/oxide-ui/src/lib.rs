@@ -67,61 +67,19 @@ struct AppState {
     lang_fa: Signal<bool>,
 }
 
-#[cfg(target_arch = "wasm32")]
-const SESSION_STORAGE_KEY: &str = "oxide_os_session_token_v1";
-
-fn save_session_token(token: &str) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-            let _ = storage.set_item(SESSION_STORAGE_KEY, token);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = token;
-    }
-}
-
-fn load_session_token() -> Option<String> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        web_sys::window()
-            .and_then(|w| w.local_storage().ok().flatten())
-            .and_then(|s| s.get_item(SESSION_STORAGE_KEY).ok().flatten())
-            .filter(|t| !t.trim().is_empty())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        None
-    }
-}
-
-fn clear_session_token() {
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-            let _ = storage.remove_item(SESSION_STORAGE_KEY);
-        }
-    }
-}
-
 #[component]
 pub fn App() -> Element {
     let mut session = use_signal(|| Option::<SessionInfo>::None);
     let lang_fa = use_signal(|| true);
     use_context_provider(|| AppState { session, lang_fa });
 
-    // Rehydrate persisted session token from localStorage on client boot
+    // Rehydrate session solely from the HttpOnly `oxide_session` cookie (zero localStorage tokens).
     use_effect(move || {
-        if let Some(tok) = load_session_token() {
-            spawn(async move {
-                match get_session_action(tok).await {
-                    Ok(s) => session.set(Some(s)),
-                    Err(_) => clear_session_token(),
-                }
-            });
-        }
+        spawn(async move {
+            if let Ok(s) = get_session_action().await {
+                session.set(Some(s));
+            }
+        });
     });
 
     let css = use_memo(build_stylesheet);
@@ -461,7 +419,6 @@ fn Login() -> Element {
         spawn(async move {
             match login_action(u, p).await {
                 Ok(s) => {
-                    save_session_token(&s.token);
                     state.session.set(Some(s));
                     nav.push(Route::Executive {});
                 }
@@ -477,7 +434,7 @@ fn Login() -> Element {
                 div { style: "display:flex;align-items:center;justify-content:space-between;",
                     button { class: "ox-lang-btn", r#type: "button", onclick: move |_| state.lang_fa.set(!is_fa), if is_fa { "EN" } else { "FA" } }
                     span { style: "font-size:0.78rem;color:var(--text-subtle);display:inline-flex;align-items:center;gap:6px;",
-                        span { class: "ox-mono", "/login" }
+                        span { dir: "ltr", class: "ox-mono", "/login" }
                         span { "·" }
                         span { if is_fa { "ورود مستقیم فعال" } else { "Direct Login" } }
                     }
@@ -594,10 +551,8 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
     let mut drawer_open = use_signal(|| false);
 
     let on_logout = move |_| {
-        let tok = state.session.read().as_ref().map(|s| s.token.clone()).unwrap_or_default();
         spawn(async move {
-            let _ = logout_action(tok).await;
-            clear_session_token();
+            let _ = logout_action().await;
             state.session.set(None);
             nav.push(Route::Login {});
         });
@@ -696,24 +651,17 @@ fn AuthRequiredCard(title: &'static str) -> Element {
 #[component]
 fn Executive() -> Element {
     let state = use_context::<AppState>();
-    let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
 
-    let content = match token {
-        None => {
+    let content = match has_session {
+        false => {
             let guard_title = if is_fa { "داشبورد مدیریت کل" } else { "Executive Dashboard" };
             rsx! { AuthRequiredCard { title: guard_title } }
         }
-        Some(tok) => {
-            let tok_aud = tok.clone();
-            let summary = use_server_future(move || {
-                let t = tok.clone();
-                async move { get_executive_summary_action(t).await }
-            })?;
-            let logs = use_server_future(move || {
-                let t = tok_aud.clone();
-                async move { list_audit_logs_action(t).await }
-            })?;
+        true => {
+            let summary = use_server_future(get_executive_summary_action)?;
+            let logs = use_server_future(list_audit_logs_action)?;
             rsx! {
                 div { class: "ox-banner",
                     img { src: IMG_EXEC_BANNER, alt: "Executive Command" }
@@ -773,19 +721,15 @@ fn Executive() -> Element {
 #[component]
 fn Ops() -> Element {
     let state = use_context::<AppState>();
-    let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
 
     let mut query = use_signal(String::new);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
-    let content = match token {
-        None => rsx! { AuthRequiredCard { title: "عملیات، انبار و تولید" } },
-        Some(tok) => {
-            let tok_mut = tok.clone();
-            let mut parts = use_server_future(move || {
-                let t = tok.clone();
-                async move { list_parts_action(t).await }
-            })?;
+    let content = match has_session {
+        false => rsx! { AuthRequiredCard { title: "عملیات، انبار و تولید" } },
+        true => {
+            let mut parts = use_server_future(list_parts_action)?;
             let q = query.read().trim().to_ascii_lowercase();
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "عملیات، انبار و تولید" } else { "Operations & Inventory" } }
@@ -819,8 +763,6 @@ fn Ops() -> Element {
                                             {
                                                 let code_plus = p.part_code.clone();
                                                 let code_minus = p.part_code.clone();
-                                                let t_plus = tok_mut.clone();
-                                                let t_minus = tok_mut.clone();
                                                 rsx! {
                                                     tr {
                                                         td { class: "ox-mono", style: "color:var(--accent-bright);", "{p.part_code}" }
@@ -834,10 +776,9 @@ fn Ops() -> Element {
                                                                 button {
                                                                     class: "ox-lang-btn", r#type: "button", dir: "ltr",
                                                                     onclick: move |_| {
-                                                                        let t = t_plus.clone();
                                                                         let c = code_plus.clone();
                                                                         spawn(async move {
-                                                                            match adjust_part_stock_action(t, c.clone(), 10).await {
+                                                                            match adjust_part_stock_action(c.clone(), 10).await {
                                                                                 Ok(qty) => { feedback.set(Some((true, format!("{c}: {qty}")))); parts.restart(); }
                                                                                 Err(e) => feedback.set(Some((false, e.to_string()))),
                                                                             }
@@ -848,10 +789,9 @@ fn Ops() -> Element {
                                                                 button {
                                                                     class: "ox-lang-btn", r#type: "button", dir: "ltr",
                                                                     onclick: move |_| {
-                                                                        let t = t_minus.clone();
                                                                         let c = code_minus.clone();
                                                                         spawn(async move {
-                                                                            match adjust_part_stock_action(t, c.clone(), -1).await {
+                                                                            match adjust_part_stock_action(c.clone(), -1).await {
                                                                                 Ok(qty) => { feedback.set(Some((true, format!("{c}: {qty}")))); parts.restart(); }
                                                                                 Err(e) => feedback.set(Some((false, e.to_string()))),
                                                                             }
@@ -883,18 +823,14 @@ fn Ops() -> Element {
 #[component]
 fn Workbench() -> Element {
     let state = use_context::<AppState>();
-    let token = state.session.read().as_ref().map(|s| s.token.clone());
+    let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let content = match token {
-        None => rsx! { AuthRequiredCard { title: "میز کارگاه SMT" } },
-        Some(tok) => {
-            let tok_mut = tok.clone();
-            let mut wos = use_server_future(move || {
-                let t = tok.clone();
-                async move { list_workorders_action(t).await }
-            })?;
+    let content = match has_session {
+        false => rsx! { AuthRequiredCard { title: "میز کارگاه SMT" } },
+        true => {
+            let mut wos = use_server_future(list_workorders_action)?;
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
                 p { style: "margin:0 0 20px;color:var(--text-muted);", if is_fa { "دستور کارهای فعال خط مونتاژ و تست." } else { "Active assembly and test line workorders." } }
@@ -903,13 +839,11 @@ fn Workbench() -> Element {
                 }
                 match &*wos.read() {
                     Some(Ok(rows)) => rsx! {
-                        div { class: "ox-grid-2",
+                        div { class: "ox-grid-auto",
                             for w in rows {
                                 {
                                     let wid_inc = w.id.clone();
                                     let wid_done = w.id.clone();
-                                    let t_inc = tok_mut.clone();
-                                    let t_done = tok_mut.clone();
                                     let next_qty = (w.qty_done + 1).min(w.qty_target);
                                     let next_st = if next_qty >= w.qty_target { "DONE" } else { "IN_PROGRESS" }.to_string();
                                     let target_qty = w.qty_target;
@@ -923,13 +857,12 @@ fn Workbench() -> Element {
                                             div { style: "color:var(--text-muted);font-size:0.88rem;margin-bottom:12px;", "اپراتور: {w.worker_name} · پیشرفت: {w.qty_done}/{w.qty_target}" }
                                             div { style: "display:flex;gap:8px;",
                                                 button {
-                                                    class: "ox-btn ox-btn-sm", r#type: "button",
+                                                    class: "ox-btn ox-btn-sm", r#type: "button", dir: "ltr",
                                                     onclick: move |_| {
-                                                        let t = t_inc.clone();
                                                         let id = wid_inc.clone();
                                                         let st = next_st.clone();
                                                         spawn(async move {
-                                                            match update_workorder_progress_action(t, id, next_qty, st).await {
+                                                            match update_workorder_progress_action(id, next_qty, st).await {
                                                                 Ok(()) => { feedback.set(Some((true, format!("پیشرفت به {next_qty}/{target_qty} بروزرسانی شد.")))); wos.restart(); }
                                                                 Err(e) => feedback.set(Some((false, e.to_string()))),
                                                             }
@@ -940,10 +873,9 @@ fn Workbench() -> Element {
                                                 button {
                                                     class: "ox-btn ox-btn-ghost ox-btn-sm", r#type: "button",
                                                     onclick: move |_| {
-                                                        let t = t_done.clone();
                                                         let id = wid_done.clone();
                                                         spawn(async move {
-                                                            match update_workorder_progress_action(t, id, target_qty, "DONE".into()).await {
+                                                            match update_workorder_progress_action(id, target_qty, "DONE".into()).await {
                                                                 Ok(()) => { feedback.set(Some((true, "دستور کار تکمیل شد.".into()))); wos.restart(); }
                                                                 Err(e) => feedback.set(Some((false, e.to_string()))),
                                                             }
