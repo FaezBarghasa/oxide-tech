@@ -1,0 +1,72 @@
+# Security & Authentication Architecture
+
+Oxide-OS v2.0 enforces fail-closed authentication, role-based access control (RBAC), native HTTP error semantics, and audited mutations inside a single trusted Rust process.
+
+---
+
+## 1. Session Lifecycle (Cookie-Only Authority)
+
+- **Zero `localStorage` tokens:** Client WASM never stores or reads raw session tokens.
+- **Zero token in response JSON:** `SessionInfo` intentionally omits the session token string.
+- **Cookie attributes:** Set on `login_action` via `FullstackContext::add_response_header(SET_COOKIE, ...)`:
+  ```text
+  oxide_session=<64-hex-chars>; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800[; Secure]
+  ```
+  Enable `; Secure` in HTTPS production with `OXIDE_COOKIE_SECURE=true`.
+- **Storage at rest:** Only `SHA-256(token)` is persisted in `sessions.token_hash` (unique index `idx_sessions_hash`).
+- **Cache invalidation:** `logout_action` removes the hash from `OxideContext.auth_cache` (`DashMap`), deletes the row from `sessions`, and overwrites the cookie with `Max-Age=0`.
+- **Account status check:** Both `login()` and `verify_session()` reject users where `status != "active"`.
+
+---
+
+## 2. Password Hashing & Rate Limiting
+
+| Control | Implementation | Location |
+| :--- | :--- | :--- |
+| Password KDF | `scrypt` executed on `tokio::task::spawn_blocking` (never blocks async executor) | [security.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/security.rs), [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
+| Token Entropy | 32 random bytes (`rand`) hex-encoded to 64 chars | `security::generate_session_token()` |
+| Rate Limit Key | Per-identifier key `format!("id:{}", identifier.trim().to_ascii_lowercase())` — prevents one attacker from locking out unrelated users | [server_fns.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/server_fns.rs) |
+| Initial Admin Claim | Atomic conditional update `WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id` — second claim always returns `HTTP 409` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
+| Phone Persistence | Optional admin phone collected on `/login` claim form is persisted on `users.phone` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
+
+---
+
+## 3. Native HTTP Status Code Mapping
+
+Dioxus `#[server]` functions map `ServiceError` directly to `ServerFnError::ServerError { code, message, details: None }`:
+
+| `ServiceError` Variant | HTTP Status | Example Trigger |
+| :--- | :--- | :--- |
+| `BadRequest` | `400` | Invalid workorder status, password `< 8` chars |
+| `Unauthorized` | `401` | Missing/invalid cookie, wrong credentials, inactive user |
+| `Forbidden` | `403` | Authenticated user lacks `AppRoute` permission |
+| `NotFound` | `404` | Unknown `part_code` or `wo_id` on write |
+| `Conflict` | `409` | Double `claim_super_admin` attempt |
+| `RateLimited(s)` | `429` | Brute-force login threshold exceeded |
+| `Internal` | `500` | Unexpected database/runtime error |
+
+---
+
+## 4. Public vs Protected Surface
+
+- **Public endpoints:** `get_health()` (returns `{ status, db_ok }` **only** — engine/version fingerprint stripped), `get_bootstrap_status()`, `list_kits_action()`, `login_action()`, `claim_admin_action()`, `logout_action()`.
+- **Authenticated / RBAC-gated:** Every ERP read/write calls `require_route_access(AppRoute::...)` server-side before querying SurrealDB:
+  - `AppRoute::Executive` → `get_executive_summary_action` (includes engine diagnostics), `list_audit_logs_action`
+  - `AppRoute::Ops` → `list_parts_action`, `adjust_part_stock_action`
+  - `AppRoute::Workbench` → `list_workorders_action`, `update_workorder_progress_action`
+  - `super_admin` only → `admin_verify_phone_action`
+
+---
+
+## 5. Audit Logging Integrity Rule
+
+> **Never log unconfirmed writes.** Every mutation (`adjust_part_stock_action`, `update_workorder_progress_action`, `claim_super_admin`) uses `RETURN VALUE ...` and returns `404`/`409` if zero rows were updated **before** calling `ctx.record_audit(...)`.
+
+---
+
+## 6. Hardening Checklist for Production
+
+- [ ] Set `OXIDE_COOKIE_SECURE=true` behind TLS reverse proxy (Caddy/Nginx).
+- [ ] Run initial `/login` Super Admin claim immediately after first deploy; verify subsequent claims return `HTTP 409`.
+- [ ] Restrict reverse-proxy access to `SURREALDB_*` storage directory (`0700` owned by service user).
+- [ ] Enforce cgroup/memory limits on the host (SurrealKV 4.1.5 logs large default cache/memtable capacities on startup).

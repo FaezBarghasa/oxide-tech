@@ -1,0 +1,89 @@
+# Oxide-OS v2.0 Architecture
+
+Oxide-OS v2.0 is a **single-binary monolithic pure-Rust application** combining a Dioxus 0.7 fullstack UI (SSR + WASM), in-process domain services, deterministic financial/manufacturing calculators, and an embedded SurrealDB 4.1.5 (`SurrealKV`) database.
+
+> **Design Principle:** Zero Node/Bun runtime in production, zero inner HTTP/REST/protobuf hops between UI and business logic, zero external CDN dependencies, and offline-first operation.
+
+---
+
+## 1. Crate Dependency Graph
+
+```mermaid
+flowchart TD
+    APP["oxide-os (src/main.rs)\nSingle Monolithic Binary"] --> UI["oxide-ui\nDioxus 0.7 Fullstack\nSSR + WASM + #[server]"]
+    UI --> CORE["oxide-core\nRial(i64)/i128, Jalali,\nRBAC, i18n, Validation, DTOs"]
+    UI -. "feature = server" .-> SVC["oxide-services\nAuth, Users, Audit,\nSecurity, Rate Limiter"]
+    SVC --> CORE
+    SVC --> DB["oxide-db\nSurrealDB 4.1.5\nMigrations + Seed"]
+    CALC["oxide-calculators\nMRP, Dynamic Pricing,\n500 Golden Vectors"] --> CORE
+```
+
+| Crate | Path | Responsibility | Feature Notes |
+| :--- | :--- | :--- | :--- |
+| **`oxide-os`** | [src/main.rs](file:///home/jrad/WebstormProjects/oxide-tech/src/main.rs) | Initializes `tracing_subscriber` (server only) and calls `dioxus::launch(oxide_ui::App)` | Root binary |
+| **`oxide-core`** | `crates/oxide-core/` | Pure domain primitives: `Rial(i64)`, `RialSum(i128)`, Jalali calendar (1390–1420 verified), RBAC (`AppRoute`, `can_access_route`), bilingual `i18n` (`Lang`, `UiKey`), validation, DTOs | WASM + Server compatible |
+| **`oxide-calculators`** | `crates/oxide-calculators/` | Manufacturing cost, BOM roll-up, MRP, dynamic pricing, asymmetric purchase cascade rule (`EXPENSIVE_BUY_CASCADE_UP`) | Verified against 500 bit-exact golden vectors from `packages/shared/oxideMath.ts` |
+| **`oxide-db`** | `crates/oxide-db/` | Embedded `Surreal<Any>` handle (`surrealkv://` or `mem://`), versioned SQL migrations (`000`, `001`), idempotent default seed fixtures | Server only |
+| **`oxide-services`** | `crates/oxide-services/` | `OxideContext`, Scrypt password hashing, `DashMap` session cache, per-identifier rate limiter, atomic admin claim, user management, audit logger | Server only |
+| **`oxide-ui`** | `crates/oxide-ui/` | Dioxus 0.7 router (`/`, `/login`, `/executive`, `/ops`, `/workbench`, `/vip-portal`, `404`), `asset!()` fonts/images, Obsidian/Copper theme, cookie-only `#[server]` actions | `web` & `server` features |
+
+---
+
+## 2. Request & Data Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser as Browser (WASM)
+    participant Server as oxide-os (Dioxus 0.7 Server)
+    participant Svc as oxide-services
+    participant DB as SurrealDB 4.1.5 (Embedded)
+
+    Browser->>Server: POST /api/login_action (identifier, password)
+    Server->>Svc: auth::login(&ctx, ident, pass, "id:<norm>")
+    Svc->>DB: SELECT user WHERE username/email matches
+    Svc->>Svc: Scrypt verify + generate 32B hex token
+    Svc->>DB: INSERT sessions (token_hash = SHA-256)
+    Server-->>Browser: HTTP 200 + Set-Cookie: oxide_session=<tok>; HttpOnly; SameSite=Lax
+
+    Browser->>Server: POST /api/adjust_part_stock_action (Cookie sent automatically)
+    Server->>Server: read_session_cookie() via FullstackContext::extract::<HeaderMap>
+    Server->>Svc: verify_session(&ctx, token) + RBAC(AppRoute::Ops)
+    Server->>DB: UPDATE stores_parts ... RETURN VALUE stock_qty
+    Server->>Svc: ctx.record_audit(...)
+    Server-->>Browser: HTTP 200 (updated qty)
+```
+
+---
+
+## 3. Core Invariants
+
+1. **Exact Integer Money:** All monetary math uses `Rial(i64)` / `RialSum(i128)` — zero floating-point currency rounding drift.
+2. **Bit-Exact Pricing Oracle:** `crates/oxide-calculators/tests/golden_parity.rs` checks 500 vectors against the frozen TS oracle (`packages/shared/oxideMath.ts`).
+3. **Single Session Authority:** Raw session tokens exist only inside the `HttpOnly` cookie and hashed (`SHA-256`) inside SurrealDB `sessions.token_hash`.
+4. **Offline-First Assets:** All 4 `.woff2` variable fonts, 6 `.webp` images, and 1 `.svg` logo are bundled via Dioxus `asset!()` into `public/assets/` — zero external network requests at runtime.
+5. **Typed Server Errors:** `ServiceError::status_code()` maps directly to `ServerFnError::ServerError { code, message, details: None }` so proxies and clients see real HTTP `400/401/403/404/409/429` codes.
+
+---
+
+## 4. Environment Variables
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `SURREALDB_URL` | `surrealkv://data/oxide-os.surrealkv` | Embedded storage path (`mem://` for ephemeral tests) |
+| `SURREALDB_NS` | `oxide` | SurrealDB namespace |
+| `SURREALDB_DB` | `erp` | SurrealDB database name |
+| `SURREALDB_USER` / `SURREALDB_PASS` | unset | Optional root credentials for remote SurrealDB |
+| `IP` / `PORT` | Dioxus default (`127.0.0.1:8080`) | HTTP listen address and port |
+| `OXIDE_COOKIE_SECURE` | `false` | Set `true` or `1` behind HTTPS to append `; Secure` to `oxide_session` |
+| `RUST_LOG` | `info` | `tracing_subscriber` log filter |
+
+---
+
+## 5. Related Documents
+
+- [Security & Auth Model](SECURITY.md)
+- [Database Schema & SurrealDB Gotchas](DATABASE.md)
+- [Server Functions API Reference](API_SERVER_FNS.md)
+- [Frontend Design System, RTL & i18n](FRONTEND_AND_I18N.md)
+- [Testing & QA Guide](TESTING_AND_QA.md)
+- [Operations Runbook](RUNBOOK.md)
