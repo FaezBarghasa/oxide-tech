@@ -27,11 +27,16 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Run Clippy with zero warnings
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Forbidden-pattern hygiene gate
+        run: |
+          ! grep -rnE "serde_json::Value" crates/oxide-ui/src/server_fns/
+          ! grep -rnE "Vahid|Zahra|password123" fixtures/ crates/
 
-      - name: Run workspace unit, golden math parity (500 vectors), and SurrealDB auth tests
-        run: cargo test --workspace --all-targets
+      - name: Run Clippy with zero warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run workspace unit, golden math parity (500 vectors), conservation sim, and SurrealDB tests
+        run: cargo test --workspace --all-targets --locked
 
   wasm-mobile-budget:
     name: Oxide-OS WASM Build & Brotli Mobile Size Budget (< 1.2 MB)
