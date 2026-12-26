@@ -70,8 +70,8 @@ impl ErpSimState {
             },
         ])
         .expect("every generated journal must balance");
-        self.total_debit += j.total_debit().0 as i128;
-        self.total_credit += j.total_credit().0 as i128;
+        self.total_debit += j.total().0;
+        self.total_credit += j.total().0;
     }
 
     fn assert_invariants(&self, step: usize) {
@@ -84,10 +84,10 @@ impl ErpSimState {
         assert!(self.worker_debt_irr >= 0, "step {step}: negative worker debt");
         // Verify NonNegativeQty invariant implicitly holds (u64 cannot go negative)
         let _ = (
-            self.stores_stock.get(),
-            self.wip_stock.get(),
-            self.fg_stock.get(),
-            self.scrap_stock.get(),
+            self.stores_stock.as_u64(),
+            self.wip_stock.as_u64(),
+            self.fg_stock.as_u64(),
+            self.scrap_stock.as_u64(),
         );
     }
 }
@@ -147,7 +147,7 @@ fn conservation_simulator_10000_steps() {
             // 4: MES triage (good / fixable / dead) with strict NonNegativeQty lock
             4 => {
                 let qty = rng.range(10) + 1;
-                if let Some(rem) = st.stores_stock.checked_sub(qty) {
+                if let Ok(rem) = st.stores_stock.checked_sub(qty) {
                     st.stores_stock = rem;
                     match rng.range(3) {
                         0 => st.fg_stock = st.fg_stock.checked_add(qty).expect("add fg"),
@@ -164,26 +164,27 @@ fn conservation_simulator_10000_steps() {
                 st.worker_strikes += 1;
                 if st.worker_strikes > 3 {
                     let denied = ApprovedStrike::approve(
-                        "USR-KAREN",
                         st.worker_strikes,
+                        "USR-KAREN",
                         Role::Worker,
-                        Rial(150_000),
+                        "Repeated solder fault",
                     );
                     assert!(denied.is_err(), "worker must never self-approve strike > 3");
                     let approved = ApprovedStrike::approve(
-                        "USR-KAREN",
                         st.worker_strikes,
+                        "USR-KAREN",
                         Role::Operations,
-                        Rial(150_000),
+                        "Verified by Faez",
                     )
                     .expect("operations approves strike");
-                    st.post_balanced("2200-AccruedWages", "5210-QualityRecovery", approved.penalty().0);
+                    assert!(approved.wage_deduction_authorized());
+                    st.post_balanced("2200-AccruedWages", "5210-QualityRecovery", 150_000);
                 }
             }
             // 6: Paid Customer RMA (Non-VAT)
             6 => {
                 let part_qty = rng.range(3) + 1;
-                if let Some(rem) = st.stores_stock.checked_sub(part_qty) {
+                if let Ok(rem) = st.stores_stock.checked_sub(part_qty) {
                     st.stores_stock = rem;
                     let total = (part_qty as i64) * 350_000 + 800_000;
                     st.post_balanced("1200-AR", "4200-RmaRevenue", total);
