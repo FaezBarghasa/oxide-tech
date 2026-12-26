@@ -30,4 +30,18 @@ dx build --fullstack --platform web --release --force-sequential
 OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wasm.spec.mjs
 ```
 
-> **Legacy Reference:** The frozen TS/React app lives in `legacy/v1-ts-react/`. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for deployment notes.
+> **Legacy Reference & Honest Scope:** The frozen TS/React app lives in `legacy/v1-ts-react/` (`49,011` LOC across 14 backend route modules; requires `packages/shared/oxideMath.ts` import path fix to build standalone). See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for deployment notes.
+
+## Parity Matrix (vs `legacy/v1-ts-react/`)
+
+| Module / Capability | Status | Notes |
+| :--- | :--- | :--- |
+| Public showcase (`/`) & OEM catalog (`/vip-portal`) | **Shipped** | Local `.woff2` fonts & WebP assets, bilingual FA/EN |
+| Auth & bootstrap (`/login`) | **Shipped** | Scrypt, atomic claim w/ phone, `HttpOnly; SameSite=Lax` cookie-only sessions, native HTTP `401`/`403`/`404`/`409`/`429` |
+| Executive dashboard (`/executive`) & Audit Log | **Shipped** | RBAC-gated KPIs + live SurrealDB audit table |
+| Warehouse inventory (`/ops`) | **Shipped** | Search + live `+10` / `-1` stock adjustments audited in DB |
+| SMT Workbench (`/workbench`) | **Shipped** | Live `+1` / `Complete` workorder progress updates (`RETURN VALUE` verified) |
+| Golden math engine (`oxide-calculators`) | **Shipped** | `500/500` bit-exact vectors matching `packages/shared/oxideMath.ts` |
+| `pricing` UI, `mes` stage transitions | Planned | Next vertical slices (reuse `oxide-calculators`) |
+| `accountingV2`, `crmV2`, `cart`, `logistics` | Planned | Deferred — double-entry & RFQ transactional contracts |
+| `calibrationAttendance`, `cms`, `comms`, `copilot`, `settings`, `sop`, `vendorPortal` | Planned | Deferred |
