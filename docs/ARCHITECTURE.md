@@ -23,9 +23,9 @@ flowchart TD
 | **`oxide-os`** | [src/main.rs](file:///home/jrad/WebstormProjects/oxide-tech/src/main.rs) | Initializes `tracing_subscriber` (server only) and calls `dioxus::launch(oxide_ui::App)` | Root binary |
 | **`oxide-core`** | `crates/oxide-core/` | Pure domain primitives: `Rial(i64)`, `RialSum(i128)`, Jalali calendar (1390–1420 verified), RBAC (`AppRoute`, `can_access_route`), bilingual `i18n` (`Lang`, `UiKey`), validation, DTOs | WASM + Server compatible |
 | **`oxide-calculators`** | `crates/oxide-calculators/` | Manufacturing cost, BOM roll-up, MRP, dynamic pricing, asymmetric purchase cascade rule (`EXPENSIVE_BUY_CASCADE_UP`) | Verified against 500 bit-exact golden vectors from `packages/shared/oxideMath.ts` |
-| **`oxide-db`** | `crates/oxide-db/` | Embedded `Surreal<Any>` handle (`surrealkv://` or `mem://`), versioned SQL migrations (`000`, `001`), idempotent default seed fixtures | Server only |
+| **`oxide-db`** | `crates/oxide-db/` | Embedded `Surreal<Any>` handle (`surrealkv://` or `mem://`), versioned SQL migrations (`000`–`005`), typed `SurrealValue` row models (`models.rs`), and idempotent external JSON fixture loader (`fixtures/*.json` via `seed.rs`, `8.7 KB`) | Server only |
 | **`oxide-services`** | `crates/oxide-services/` | `OxideContext`, Scrypt password hashing, `DashMap` session cache, per-identifier rate limiter, atomic admin claim, user management, audit logger | Server only |
-| **`oxide-ui`** | `crates/oxide-ui/` | Dioxus 0.7 router (`/`, `/login`, `/executive`, `/ops`, `/workbench`, `/vip-portal`, `404`), `asset!()` fonts/images, Obsidian/Copper theme, cookie-only `#[server]` actions | `web` & `server` features |
+| **`oxide-ui`** | `crates/oxide-ui/` | Dioxus 0.7 router (`lib.rs` `5.2 KB`), `components/chrome.rs` + `pages/{home,login,executive,ops,accounting,pricing,crm_vip,admin,workbench,vip_portal}.rs`, modular `server_fns/{mod,auth_exec,wms_plm,finance_pricing,crm_admin_ops}.rs` (`0` `serde_json::Value`), `asset!()` fonts/images, Obsidian/Copper theme, cookie-only `#[server]` actions | `web` & `server` features |
 
 ---
 
@@ -74,6 +74,11 @@ sequenceDiagram
 | `SURREALDB_DB` | `erp` | SurrealDB database name |
 | `SURREALDB_USER` / `SURREALDB_PASS` | unset | Optional root credentials for remote SurrealDB |
 | `IP` / `PORT` | Dioxus default (`127.0.0.1:8080`) | HTTP listen address and port |
+| `OXIDE_ENV` | `development` | Runtime mode (`development` / `staging` / `production`); fail-closed `SESSION_SECRET` guard active in `production` |
+| `SESSION_SECRET` | unset | Required in `production` ($\ge 32$ bytes) |
+| `OXIDE_FIXTURES_DIR` | `fixtures` | Path to external JSON seed fixtures (`./fixtures`, `../../fixtures` fallback) |
+| `OXIDE_AUTO_SEED` | `true` | Toggle automatic fixture loading on empty tables |
+| `OXIDE_SKIP_DEMO_SEED` | `false` | Set `1`/`true` to skip loading optional enterprise fixtures |
 | `OXIDE_COOKIE_SECURE` | `false` | Set `true` or `1` behind HTTPS to append `; Secure` to `oxide_session` |
 | `RUST_LOG` | `info` | `tracing_subscriber` log filter |
 

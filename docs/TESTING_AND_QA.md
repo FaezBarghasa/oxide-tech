@@ -31,6 +31,11 @@ make e2e-release
 | `crates/oxide-calculators` | 1 unit + 1 golden test | **`500/500`** bit-exact parity vectors vs `packages/shared/oxideMath.ts` (incl. `EXPENSIVE_BUY_CASCADE_UP`) |
 | `crates/oxide-services/src/security.rs` | 3 unit tests | Scrypt hash/verify (incl. wrong/None/malformed), 64-hex token generation & SHA-256 hashing, per-key rate-limit isolation |
 | `crates/oxide-services/tests/auth_integration.rs` | 1 full-lifecycle test | Real in-memory SurrealDB: bootstrap status, atomic admin claim + phone persistence, double-claim `409 Conflict`, login `RecordId -> String`, `verify_session`, `list_users`, rate-limit isolation, `change_password`, non-admin denial, inactive user rejection |
+| `crates/oxide-services/tests/sla_and_security_tests.rs` | 2 integration tests | 5-day prepayment auto-cancel, bank-slip pause, Nowruz holiday exclusion, atomic 10-day hold → VIP store credit rollover, CRM lead graduation, samples, health score, CMS & RBAC |
+| `crates/oxide-services/tests/analytics_predictions_backup_tests.rs` | 2 integration tests | Executive BI snapshot, CSV export, SHA-256 backup tamper check, stockout runway & dead-stock alerts |
+| `crates/oxide-services/tests/mes_quality_tests.rs` | 3 integration tests | 3-strike warning + Faez/Monib approval gate, triage Good/Fixable/Dead + negative-stock lock, offline stopwatch idempotency & To-Dos |
+| `crates/oxide-services/tests/wms_mrp_rma_tests.rs` | 4 integration tests | 7-warehouse WMS, negative-stock lock, cycle count, landed-cost PO, Altium CSV + immutable ECO archive, hybrid MTS/MTO MRP, paid Non-VAT RMA + balanced GL |
+| `crates/oxide-services/tests/accounting_pricing_tests.rs` | 4 integration tests | Balanced double-entry GL + fiscal lock, payroll cash-advance rollover, Sayadi check cleared/bounced + reversal + To-Do, asymmetric 3-way pricing + BOM cascade |
 
 ---
 

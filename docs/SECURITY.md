@@ -25,7 +25,11 @@ Oxide-OS v2.0 enforces fail-closed authentication, role-based access control (RB
 | :--- | :--- | :--- |
 | Password KDF | `scrypt` executed on `tokio::task::spawn_blocking` (never blocks async executor) | [security.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/security.rs), [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 | Token Entropy | 32 random bytes (`rand`) hex-encoded to 64 chars | `security::generate_session_token()` |
-| Rate Limit Key | Per-identifier key `format!("id:{}", identifier.trim().to_ascii_lowercase())` — prevents one attacker from locking out unrelated users | [server_fns.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/server_fns.rs) |
+| Rate Limit Key | Per-identifier key `format!("id:{}", identifier.trim().to_ascii_lowercase())` with dynamic `max_login_attempts` (default `10`, clamped `3..=1000` as `u32`) | [server_fns/auth_exec.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/server_fns/auth_exec.rs), [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
+| Dynamic Auth Settings | `require_sms_verification` (default `false`), `allow_webauthn_biometrics` (`true`), `session_ttl_hours` (`12`), `max_login_attempts` (`10`) read live from `system_settings` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
+| Admin User Creation | `create_user(...)` requires `users:manage`, hashes passwords off-thread, audits creation, and works with SMS disabled | [users.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/users.rs) |
+| WebAuthn Browser Bridge | `webauthn_supported`, `webauthn_create_credential`, `webauthn_get_credential` (`navigator.credentials.create`/`get`) | [browser_bridge.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-ui/src/browser_bridge.rs) |
+| Production Env Guard | Fail-closed startup exit if `OXIDE_ENV=production` and `SESSION_SECRET` is missing or `< 32` bytes | [src/main.rs](file:///home/jrad/WebstormProjects/oxide-tech/src/main.rs) |
 | Initial Admin Claim | Atomic conditional update `WHERE role = 'super_admin' AND password_hash IS NONE RETURN type::string(id) AS id` — second claim always returns `HTTP 409` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 | Phone Persistence | Optional admin phone collected on `/login` claim form is persisted on `users.phone` | [auth.rs](file:///home/jrad/WebstormProjects/oxide-tech/crates/oxide-services/src/auth.rs) |
 
@@ -66,6 +70,7 @@ Dioxus `#[server]` functions map `ServiceError` directly to `ServerFnError::Serv
 
 ## 6. Hardening Checklist for Production
 
+- [x] Fail-closed `SESSION_SECRET` ($\ge 32$ bytes) guard active when `OXIDE_ENV=production`.
 - [ ] Set `OXIDE_COOKIE_SECURE=true` behind TLS reverse proxy (Caddy/Nginx).
 - [ ] Run initial `/login` Super Admin claim immediately after first deploy; verify subsequent claims return `HTTP 409`.
 - [ ] Restrict reverse-proxy access to `SURREALDB_*` storage directory (`0700` owned by service user).

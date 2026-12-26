@@ -5,6 +5,25 @@ All notable changes to **Oxide-OS** are documented in this file. Format follows 
 ## [Unreleased]
 
 ### Added
+- **P0 / P1 / P2 & Phase 01–04 Hardening (HEAD `f20f2bb`):**
+  - **External Fixtures (`fixtures/`):** Extracted 11 JSON fixture files (`accounts`, `bom_items`, `bom_revisions`, `crm_accounts`, `historical_board_costs`, `kits`, `macro_indices`, `sops`, `stores_parts`, `system_settings`, `users`) aligned with the real roster (Karen, Fatemeh, Marjan, Faez, Monib, Fateh, 7 VIP OEMs; zero `Vahid`/`Zahra`, zero plaintext passwords).
+  - **Migration `005_full_schema.surql`:** Extracted inline SurrealQL schema DDL from `crates/oxide-db/src/seed.rs` (loaded via `include_str!`), shrinking `seed.rs` from `44.3 KB` → `8.7 KB`.
+  - **Typed DB Row Models (`crates/oxide-db/src/models.rs`):** Added `SurrealValue` structs (`CountRow`, `AuditLogRow`, `KitRow`, `PartRow`, `WorkorderRow`) eliminating all 9 `serde_json::Value` occurrences in `oxide-ui/src/server_fns/`.
+  - **Production Env Guard (`src/main.rs` & `.env.example`):** Added fail-closed `SESSION_SECRET` ($\ge 32$ bytes) validation when `OXIDE_ENV=production` and documented `OXIDE_ENV`, `SESSION_SECRET`, `BOOTSTRAP_ADMIN_*`, `OXIDE_FIXTURES_DIR`, `OXIDE_AUTO_SEED`, `OXIDE_SKIP_DEMO_SEED`, and `OXIDE_COOKIE_SECURE`.
+  - **Admin User Creation (`crates/oxide-services/src/users.rs`):** Added `CreateUserInput` + `create_user(...)` (permission-gated `users:manage`, off-thread password hashing, works with `require_sms_verification = false`).
+  - **WebAuthn Browser Bridge (`crates/oxide-ui/src/browser_bridge.rs`):** Added `webauthn_create_credential` and `webauthn_get_credential` (`navigator.credentials.create`/`get`).
+- **Dynamic SLA & Auth Settings Wiring:**
+  - `crates/oxide-services/src/sla_worker.rs` now reads `prepayment_deadline_days`, `delivery_grace_hold_days`, and `iranian_holidays_extra` from `system_settings` and executes Step 2 cancellation + `vip_store_credits` rollover inside one atomic `BEGIN TRANSACTION; ... COMMIT TRANSACTION;` block.
+  - `crates/oxide-services/src/auth.rs` now wires `require_sms_verification` (default `false`), `allow_webauthn_biometrics`, `max_login_attempts`, and `session_ttl_hours` from `system_settings`.
+- **UI & `server_fns` Modular Decomposition:**
+  - Shrunk `crates/oxide-ui/src/lib.rs` from `110.5 KB` → `5.2 KB` by extracting `components/chrome.rs` (`Navbar`, `WorkspaceChrome`, `AuthRequiredCard`) and `pages/{home,login,executive,ops,workbench,vip_portal}.rs`.
+  - Split `crates/oxide-ui/src/server_fns.rs` (`53.5 KB`) into `crates/oxide-ui/src/server_fns/{mod,auth_exec,wms_plm,finance_pricing,crm_admin_ops}.rs` with `0` `serde_json::Value` and `clippy -p oxide-ui --features server -- -D warnings` green.
+
+### Removed
+- Deleted duplicate root `assets/pics/` (`252 KB`, `.webp` versions live in `crates/oxide-ui/assets/pics/`).
+- Verified via `sha256sum` and deleted 4 duplicate legacy PNGs in `docs/assets/screenshots/legacy/` (`desktop-{executive,ops,vip-portal,workbench}.png`, saving `~2.7 MB`); updated `docs/VISUAL_COMPARISON.md` to reference `desktop-login.png`.
+
+### Added (Prior Phases 1–6 Baseline)
 - **Phases 1–6 pure-Rust ERP, MES, WMS, Accounting v2, Pricing, CRM v2, SLA & BI (5-crate architecture):**
   - **Phase 1 (`oxide-services`):** `mes.rs` (post-test triage & 3-strike approval gate), `timetracker.rs` (idempotent offline stopwatch sync), `todos.rs` (Smart To-Do Hub + factory alerts), `settings.rs`, `audit.rs`. Fixed SurrealDB 4.1.5 `RecordId` projection/filter in `todos.rs`.
   - **Phase 2 (`oxide-services`, migration `002`):** `wms.rs` (7 canonical warehouses, negative-stock-locked transfers, cycle counts, 100-board buffer, substitutes, 100–500 pack PO + freight landed cost), `altium.rs` (CSV BOM parser, `stores_parts` match, read-only ECO archive), `mrp.rs` (hybrid MTS/MTO + 1%–5% scrap + station load), `rma.rs` (paid Non-VAT repair invoice + balanced GL). Added `/ops` bilingual tabs and `wms_mrp_rma_tests.rs`.

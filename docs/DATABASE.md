@@ -39,6 +39,15 @@ Migrations live in `crates/oxide-db/migrations/` and run idempotently on startup
 | `vip_store_credits` | `idx_vsc_client` | OEM VIP account credit ledger |
 | `hardware_telemetry` | `idx_hw_node` | Edge device telemetry snapshots |
 
+### Migrations `002`–`005` & External JSON Fixtures
+
+- `002_phase2_wms_tables.surql` — WMS 7-warehouse tables, Altium BOM revisions, pack PO drafts, paid RMA.
+- `003_phase3_accounting_pricing.surql` — Accounting v2 wallets, Sayadi checks, fiscal locks, dynamic pricing proposals.
+- `004_phase4_crm_vip_sla_cms.surql` — CRM v2 accounts/samples/quotes, VIP orders, SLA & CMS tables.
+- `005_full_schema.surql` — Complete table & index DDL extracted from `crates/oxide-db/src/seed.rs` (loaded via `include_str!`), shrinking `seed.rs` to `8.7 KB`.
+- **External Fixtures (`fixtures/*.json`):** 11 JSON files (`accounts`, `bom_items`, `bom_revisions`, `crm_accounts`, `historical_board_costs`, `kits`, `macro_indices`, `sops`, `stores_parts`, `system_settings`, `users`) loaded idempotently by `seed.rs` from `OXIDE_FIXTURES_DIR`, `./fixtures`, or `../../fixtures`.
+- **Typed `SurrealValue` Row Models (`crates/oxide-db/src/models.rs`):** `CountRow`, `AuditLogRow`, `KitRow`, `PartRow`, `WorkorderRow` used directly by `oxide-ui/src/server_fns/` (`0` untyped `serde_json::Value`).
+
 ---
 
 ## 3. Verified SurrealDB 4.1.5 Gotchas

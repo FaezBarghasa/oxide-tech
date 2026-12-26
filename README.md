@@ -15,9 +15,9 @@ Single-binary pure-Rust application (**Dioxus 0.7 fullstack** + embedded **Surre
 | **`oxide-os` (root)** | Monolithic fullstack entrypoint (`src/main.rs`). |
 | **`crates/oxide-core/`** | Exact integer `Rial(i64)` / `RialSum(i128)` money math, Jalali calendar, RBAC, bilingual FA/EN `i18n`, validation, and DTOs. |
 | **`crates/oxide-calculators/`** | Manufacturing, MRP, dynamic pricing, asymmetric purchase rule, and 500-vector golden parity suite. |
-| **`crates/oxide-db/`** | Embedded SurrealDB 4.1.5 schema, transactional migrations (`migrations/000..004`), and seed fixtures. |
+| **`crates/oxide-db/`** | Embedded SurrealDB 4.1.5 schema, transactional migrations (`migrations/000..005`), typed `SurrealValue` row models, and external JSON fixture loader (`fixtures/*.json`). |
 | **`crates/oxide-services/`** | In-process auth, settings, audit, MES, timetracker, todos, WMS (7 warehouses), Altium BOM, MRP, RMA, Accounting v2, Dynamic Pricing, CRM v2, VIP Sales, SLA Worker, CMS, Analytics BI, and Warehouse Predictions. |
-| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`/`, `/login`, `/executive`, `/ops`, `/accounting`, `/pricing`, `/crm`, `/admin`, `/workbench`, `/vip-portal`), bundled local `.woff2` fonts & WebP assets via `asset!()`. |
+| **`crates/oxide-ui/`** | Dioxus 0.7 fullstack UI (`lib.rs` `5.2 KB`, modular `pages/*`, `components/chrome.rs`, `server_fns/*` with zero `serde_json::Value`), bundled local `.woff2` fonts & WebP assets via `asset!()`. |
 
 ## Quick Start
 
@@ -67,4 +67,8 @@ OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wa
 | Golden math engine (`oxide-calculators`) | **Shipped** | `500/500` bit-exact vectors matching `packages/shared/oxideMath.ts` |
 | `pricing`, `mes`, `wms`, `altium`, `mrp`, `rma` | **Shipped (Phases 1–2 & 3)** | 7 warehouses, negative-stock lock, ECO archive, landed cost PO, paid RMA, Macro-Index & BOM cascade (`/ops`, `/pricing`) |
 | `accountingV2`, `crmV2`, `sales` / `sla_worker`, `cms`, `analytics` | **Shipped (Phases 3–5)** | Balanced integer GL, Sayadi checks, cash-advance rollover, 7 OEMs, 5d/10d Nowruz SLA, store credit, BI & SHA-256 backup (`/accounting`, `/crm`, `/admin`) |
-| `calibrationAttendance`, `comms`, `copilot`, `vendorPortal` | Deferred (Day 31+) | Post-freeze extras per Phase 6 runbook |
+| `oxide-core` | `9/9` unit tests passing (`money`, `jalali`, `i18n`, `rbac`, `validation`) |
+| `oxide-calculators` | `2/2` passing incl. `500/500` bit-exact golden vectors |
+| `oxide-services` | `16/16` integration tests passing (`auth_integration`, `sla_and_security_tests`, `analytics_predictions_backup_tests`, `mes_quality_tests`, `wms_mrp_rma_tests`, `accounting_pricing_tests`) |
+| `oxide-ui` | `cargo clippy -p oxide-ui --features server -- -D warnings` passing (`0` errors, `0` warnings) |
+| `oxide-db` / `oxide-os` | `cargo check -p oxide-db -p oxide-os --features server` passing (`0` errors, `0` warnings) |
