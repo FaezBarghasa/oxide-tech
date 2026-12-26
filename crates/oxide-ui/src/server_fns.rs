@@ -439,6 +439,10 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
         let ctx = crate::server_ctx::get_context()
             .await
             .map_err(ServerFnError::new)?;
+        let authed = match read_session_cookie().await {
+            Some(tok) => oxide_services::auth::verify_session(&ctx, &tok).await.is_ok(),
+            None => false,
+        };
         let mut res = ctx
             .db
             .inner
@@ -455,7 +459,11 @@ pub async fn list_kits_action() -> Result<Vec<KitSummary>, ServerFnError> {
                 name_fa: r.get("name_fa").and_then(|v| v.as_str()).unwrap_or("").into(),
                 name_en: r.get("name_en").and_then(|v| v.as_str()).unwrap_or("").into(),
                 category: r.get("category").and_then(|v| v.as_str()).unwrap_or("").into(),
-                sale_price_irr: r.get("sale_price_irr").and_then(|v| v.as_i64()).unwrap_or(0),
+                sale_price_irr: if authed {
+                    r.get("sale_price_irr").and_then(|v| v.as_i64()).unwrap_or(0)
+                } else {
+                    0
+                },
                 stock_qty: r.get("stock_qty").and_then(|v| v.as_i64()).unwrap_or(0),
                 spec_summary: r.get("spec_summary").and_then(|v| v.as_str()).unwrap_or("").into(),
             })

@@ -80,7 +80,13 @@ html, body {{
 }}
 .ox-shell {{ min-height: 100dvh; background: var(--bg); color: var(--text); }}
 .ox-mono {{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }}
-input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
+input[type="range"] {{ -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; height: 22px; }}
+input[type="range"]::-webkit-slider-runnable-track {{ height: 6px; border-radius: 999px; background: var(--bg-surface-2, #23262e); border: 1px solid var(--border-subtle); }}
+input[type="range"]::-webkit-slider-thumb {{ -webkit-appearance: none; appearance: none; margin-top: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #0b0d11; box-shadow: 0 0 0 2px rgba(201,122,58,0.28); }}
+input[type="range"]::-moz-range-track {{ height: 6px; border-radius: 999px; background: var(--bg-surface-2, #23262e); border: 1px solid var(--border-subtle); }}
+input[type="range"]::-moz-range-thumb {{ width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #0b0d11; }}
+.ox-auth-mobile-brand {{ display: none; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }}
+h1, h2 {{ text-wrap: balance; }}
 :focus-visible {{ outline: 2px solid var(--accent-bright); outline-offset: 2px; }}
 .ox-pcb-bg {{
   background-image:
@@ -222,7 +228,7 @@ input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
 .ox-auth-visual {{ order: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px; background: #060608; }}
 .ox-auth-form-pane {{ order: 2; display: flex; flex-direction: column; justify-content: space-between; padding: 24px 40px; border-inline-start: 1px solid var(--border-subtle); }}
 .ox-auth-visual img.ox-auth-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.58; }}
-.ox-auth-visual::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.65) 0%, rgba(9,9,11,0.32) 38%, rgba(9,9,11,0.95) 100%); }}
+.ox-auth-visual::after {{ content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,9,11,0.72) 0%, rgba(9,9,11,0.48) 38%, rgba(9,9,11,0.97) 100%); }}
 .ox-auth-visual > * {{ position: relative; z-index: 2; }}
 .ox-form-grid-2 {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }}
 .ox-field {{ display: flex; flex-direction: column; gap: 6px; }}
@@ -308,6 +314,8 @@ input[type="range"] {{ accent-color: var(--accent); cursor: pointer; }}
   .ox-form-grid-2 {{ grid-template-columns: 1fr; }}
   .ox-auth-form-pane {{ padding: 20px 18px; border-inline-end: none; }}
   .ox-auth-visual {{ display: none; }}
+  .ox-auth-mobile-brand {{ display: flex; }}
+  .ox-hero-ctas a, .ox-hero-ctas button {{ width: 100%; justify-content: center; }}
   .ox-ws-main {{ padding: 20px 16px; }}
   .ox-showcase-tabs {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
 }}

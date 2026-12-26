@@ -540,8 +540,12 @@ fn Login() -> Element {
                     if let Some((ok, msg)) = status.read().as_ref() {
                         p { style: if *ok { "margin-top:14px;color:var(--success);font-size:0.88rem;" } else { "margin-top:14px;color:var(--danger);font-size:0.88rem;" }, "{msg}" }
                     }
-                    div { style: "margin-top:16px;",
-                        Link { to: Route::Home {}, class: "ox-nav-link", "→ بازگشت به صفحه معرفی" }
+                    div { class: "ox-auth-mobile-brand", style: "margin-top:18px;margin-bottom:0;border-bottom:none;padding-bottom:0;",
+                        div { style: "display:inline-flex;align-items:center;gap:8px;font-weight:700;",
+                            img { src: IMG_LOGO, alt: "Oxide-Tech Logo", style: "width:24px;height:24px;" }
+                            span { "اکساید تک" }
+                        }
+                        Link { to: Route::Home {}, class: "ox-nav-link", if is_fa { "→ صفحه اصلی" } else { "← Home" } }
                     }
                 }
 
@@ -1464,7 +1468,11 @@ fn VipPortal() -> Element {
                                 p { style: "margin:0 0 12px;color:var(--text-muted);font-size:0.85rem;", "{k.spec_summary}" }
                                 div { style: "display:flex;justify-content:space-between;align-items:center;",
                                     span { style: "font-size:0.84rem;color:var(--text-subtle);", if is_fa { "موجودی آماده: {k.stock_qty}" } else { "In Stock: {k.stock_qty}" } }
-                                    span { class: "ox-mono", style: "color:var(--success);font-weight:700;", "{format_money(k.sale_price_irr, CurrencyDisplay::Toman)}" }
+                                    if state.session.read().is_some() && k.sale_price_irr > 0 {
+                                        span { class: "ox-mono", style: "color:var(--success);font-weight:700;", "{format_money(k.sale_price_irr, CurrencyDisplay::Toman)}" }
+                                    } else {
+                                        Link { to: Route::Login {}, class: "ox-badge ox-badge-accent", if is_fa { "تماس برای قیمت / ورود VIP" } else { "Request Quote / VIP Login" } }
+                                    }
                                 }
                             }
                         }
