@@ -98,10 +98,7 @@ async fn invoke_credentials_method(method: &str, options_json: &str) -> Result<S
     if !js_sys::Reflect::has(&window, &"PublicKeyCredential".into()).unwrap_or(false) {
         return Err("WebAuthn is not supported in this browser".into());
     }
-    let creds = window
-        .navigator()
-        .credentials()
-        .map_err(|_| "navigator.credentials unavailable".to_string())?;
+    let creds = window.navigator().credentials();
     let opts = js_sys::JSON::parse(options_json)
         .map_err(|_| "Invalid WebAuthn options JSON".to_string())?;
     let func = js_sys::Reflect::get(&creds, &method.into())

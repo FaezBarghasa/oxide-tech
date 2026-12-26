@@ -112,30 +112,10 @@ pub async fn seed_defaults(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
         .await?;
     let admins: Vec<serde_json::Value> = admin_check.take(0)?;
     if admins.is_empty() {
-        db.query(
-            "CREATE users CONTENT {
-                id: 'usr-fateh-01',
-                username: 'fateh',
-                full_name_fa: 'فاتح برق‌آسا',
-                full_name_en: 'Fateh Barghasa',
-                email: 'fateh@oxide-tech.com',
-                role: 'super_admin',
-                department_fa: 'مدیریت کل و معماری سیستم',
-                department_en: 'Executive & Architecture',
-                employee_code: 'OX-ADM-001',
-                phone: NONE,
-                phone_verified: false,
-                phone_verified_by: NONE,
-                custom_permissions: NONE,
-                password_hash: NONE,
-                status: 'active',
-                created_at: $now,
-                last_login_at: NONE
-            };",
-        )
-        .bind(("now", now.clone()))
-        .await?
-        .check()?;
+        db.query("CREATE users CONTENT { id: 'usr-fateh-01', username: 'fateh', full_name_fa: 'فاتح برق‌آسا', full_name_en: 'Fateh Barghasa', email: 'fateh@oxide-tech.com', role: 'super_admin', department_fa: 'مدیریت کل و معماری سیستم', department_en: 'Executive & Architecture', employee_code: 'OX-ADM-001', phone: NONE, phone_verified: false, phone_verified_by: NONE, custom_permissions: NONE, password_hash: NONE, status: 'active', created_at: $now, last_login_at: NONE };")
+            .bind(("now", now.clone()))
+            .await?
+            .check()?;
     }
 
     if is_table_empty(db, "accounts").await?
