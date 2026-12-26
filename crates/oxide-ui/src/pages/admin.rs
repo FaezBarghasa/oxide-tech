@@ -86,6 +86,123 @@ pub fn Admin() -> Element {
                         if is_fa { "ذخیره تنظیمات" } else { "Save Setting" }
                     }
                 }
+                div { class: "ox-card", style: "margin-bottom:16px;",
+                    h3 { style: "margin:0 0 12px;", if is_fa { "ایجاد کاربر جدید (کارگاه / عملیات / مشتری VIP — بدون نیاز به پیامک)" } else { "Create User (Staff / Operations / VIP OEM — No SMS Required)" } }
+                    div { class: "ox-grid-auto", style: "gap:10px;",
+                        input { class: "ox-input", placeholder: "username", value: "{new_user}", oninput: move |e| new_user.set(e.value()) }
+                        input { class: "ox-input", placeholder: if is_fa { "نام فارسی" } else { "Name (FA)" }, value: "{new_fa}", oninput: move |e| new_fa.set(e.value()) }
+                        input { class: "ox-input", placeholder: "Name (EN)", value: "{new_en}", oninput: move |e| new_en.set(e.value()) }
+                        select { class: "ox-input", value: "{new_role}", oninput: move |e| new_role.set(e.value()),
+                            option { value: "worker", "worker" }
+                            option { value: "operations", "operations" }
+                            option { value: "accountant", "accountant" }
+                            option { value: "vip_client", "vip_client" }
+                        }
+                        input { class: "ox-input", placeholder: if is_fa { "ایستگاه / بخش" } else { "Workstation / Dept" }, value: "{new_dept}", oninput: move |e| new_dept.set(e.value()) }
+                        input { class: "ox-input", placeholder: "EMP-01", value: "{new_code}", oninput: move |e| new_code.set(e.value()) }
+                        input { class: "ox-input", dir: "ltr", placeholder: "09xxxxxxxxx", value: "{new_phone}", oninput: move |e| new_phone.set(e.value()) }
+                        input { class: "ox-input", r#type: "password", placeholder: if is_fa { "رمز عبور (≥۸)" } else { "Password (>=8)" }, value: "{new_pass}", oninput: move |e| new_pass.set(e.value()) }
+                    }
+                    button {
+                        class: "ox-btn ox-btn-primary", style: "margin-top:12px;", r#type: "button",
+                        onclick: move |_| {
+                            let dto = CreateUserDto {
+                                username: new_user.read().clone(),
+                                full_name_fa: new_fa.read().clone(),
+                                full_name_en: new_en.read().clone(),
+                                email: format!("{}@oxide-tech.local", new_user.read().trim()),
+                                role: new_role.read().clone(),
+                                phone: {
+                                    let p = new_phone.read().trim().to_string();
+                                    if p.is_empty() { None } else { Some(p) }
+                                },
+                                department_fa: new_dept.read().clone(),
+                                department_en: new_dept.read().clone(),
+                                employee_code: new_code.read().clone(),
+                                password: new_pass.read().clone(),
+                            };
+                            spawn(async move {
+                                match create_user_action(dto).await {
+                                    Ok(u) => {
+                                        feedback.set(Some((true, format!("Created user '{}'", u.username))));
+                                        new_user.set(String::new());
+                                        new_pass.set(String::new());
+                                        users_list.restart();
+                                    }
+                                    Err(e) => feedback.set(Some((false, e.to_string()))),
+                                }
+                            });
+                        },
+                        if is_fa { "ایجاد حساب کاربری" } else { "Create User" }
+                    }
+                }
+                h2 { style: "font-size:1.15rem;margin:14px 0 8px;", if is_fa { "مدیریت کاربران و نشست‌ها" } else { "Users & Session Security" } }
+                match &*users_list.read() {
+                    Some(Ok(rows)) => rsx! {
+                        div { class: "ox-table-wrap", style: "margin-bottom:18px;",
+                            table { class: "ox-table",
+                                thead { tr { th { "User" } th { "Role" } th { "Dept" } th { "Phone" } th { "Status" } th { "Actions" } } }
+                                tbody {
+                                    for u in rows {
+                                        {
+                                            let uid = u.id.clone();
+                                            let uid2 = u.id.clone();
+                                            let uid3 = u.id.clone();
+                                            let is_active = u.status == "active";
+                                            let verified = u.phone_verified;
+                                            rsx! {
+                                                tr {
+                                                    td { class: "ox-mono", "{u.username}" }
+                                                    td { "{u.role}" }
+                                                    td { "{u.department_fa}" }
+                                                    td { class: "ox-mono", if let Some(p) = &u.phone { "{p}" } else { "-" } }
+                                                    td { "{u.status}" }
+                                                    td { style: "display:flex;gap:6px;flex-wrap:wrap;",
+                                                        button {
+                                                            class: "ox-btn ox-btn-outline", r#type: "button",
+                                                            onclick: move |_| {
+                                                                let id = uid.clone();
+                                                                spawn(async move {
+                                                                    let _ = admin_verify_phone_action(id, !verified).await;
+                                                                    users_list.restart();
+                                                                });
+                                                            },
+                                                            if verified { "Unverify" } else { "Verify Phone" }
+                                                        }
+                                                        button {
+                                                            class: "ox-btn ox-btn-outline", r#type: "button",
+                                                            onclick: move |_| {
+                                                                let id = uid2.clone();
+                                                                spawn(async move {
+                                                                    let _ = set_user_status_action(id, !is_active).await;
+                                                                    users_list.restart();
+                                                                });
+                                                            },
+                                                            if is_active { "Suspend" } else { "Activate" }
+                                                        }
+                                                        button {
+                                                            class: "ox-btn ox-btn-outline", r#type: "button",
+                                                            onclick: move |_| {
+                                                                let id = uid3.clone();
+                                                                spawn(async move {
+                                                                    let _ = revoke_user_sessions_action(id).await;
+                                                                    feedback.set(Some((true, "All sessions revoked.".into())));
+                                                                });
+                                                            },
+                                                            "Revoke Sessions"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
+                    None => rsx! { div { class: "ox-card", "..." } },
+                }
                 h2 { style: "font-size:1.15rem;margin:14px 0 8px;", if is_fa { "تنظیمات فعال سامانه" } else { "Active System Settings" } }
                 match &*settings.read() {
                     Some(Ok(rows)) => rsx! {

@@ -218,6 +218,14 @@ pub fn Login() -> Element {
                             button { r#type: "submit", class: "ox-btn", style: "width:100%;padding:12px;", disabled: *busy.read(),
                                 if *busy.read() { "در حال ورود..." } else { "ورود به سامانه" }
                             }
+                            button {
+                                r#type: "button",
+                                class: "ox-btn ox-btn-outline",
+                                style: "width:100%;padding:10px;",
+                                disabled: *busy.read(),
+                                onclick: on_passkey_login,
+                                if is_fa { "ورود سریع با اثر انگشت / Passkey" } else { "Sign in with Fingerprint / Passkey" }
+                            }
                         }
                     }
 
@@ -265,4 +273,16 @@ pub fn Login() -> Element {
             }
         }
     }
+}
+
+fn current_rp_origin() -> (String, String) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(loc) = web_sys::window().map(|w| w.location()) {
+            let host = loc.hostname().unwrap_or_else(|_| "localhost".into());
+            let origin = loc.origin().unwrap_or_else(|_| format!("https://{host}"));
+            return (host, origin);
+        }
+    }
+    ("erp.oxide-tech.com".into(), "https://erp.oxide-tech.com".into())
 }
