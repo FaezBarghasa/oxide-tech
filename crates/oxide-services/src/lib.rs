@@ -8,6 +8,7 @@ pub mod crm;
 pub mod error;
 pub mod mes;
 pub mod mrp;
+pub mod pdf_tools;
 pub mod predictions;
 pub mod pricing;
 pub mod rma;

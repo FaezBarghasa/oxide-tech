@@ -355,6 +355,29 @@ h1, h2 {{ text-wrap: balance; }}
   animation: ox-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }}
 
+/* Slide-over sub-drawer & Print stylesheet */
+.ox-drawer-backdrop {{
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(5, 6, 8, 0.72); backdrop-filter: blur(4px);
+  display: flex; justify-content: flex-end;
+}}
+.ox-drawer-panel {{
+  width: min(520px, 100vw); height: 100vh;
+  background: var(--bg-surface); border-inline-start: 1px solid var(--border-subtle);
+  display: flex; flex-direction: column; overflow: hidden;
+  animation: ox-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+.ox-drawer-head {{
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid var(--border-subtle);
+}}
+.ox-drawer-body {{ padding: 20px; overflow-y: auto; flex: 1; }}
+@media print {{
+  .ox-nav, .ox-ws-side, .ox-ws-mobile-bar, .ox-ws-drawer, .ox-btn, .ox-lang-btn, .ox-drawer-backdrop {{ display: none !important; }}
+  body, .ox-shell, .ox-ws, .ox-ws-main, .ox-card {{ background: #fff !important; color: #000 !important; box-shadow: none !important; border-color: #ccc !important; }}
+  .ox-ws {{ grid-template-columns: 1fr !important; }}
+}}
+
 /* Responsive */
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; }}

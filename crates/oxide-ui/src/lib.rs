@@ -38,7 +38,10 @@ mod theme;
 
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
-use components::charts::{BarChart, ChartDatum};
+use components::charts::{
+    BarChart, ChartDatum, ColumnChart, FunnelChart, HeatmapGrid, LineAreaChart, LineSeries,
+    RadialGauge, ScatterPlot, ScatterPoint, Sparkline,
+};
 use components::hologram_viewer::ViewerDevice;
 use components::marketing::MarketingSections;
 use components::webgl_cad_viewer::WebGlCadViewer;
@@ -679,7 +682,7 @@ fn Executive() -> Element {
                             div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "قطعات انبار" } else { "Warehouse Parts" } } div { class: "ox-mono", style: "font-size:1.9rem;", "{s.parts_count}" } }
                             div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "سفارش‌های تولید" } else { "Production Orders" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--warning);", "{s.orders_count}" } }
                         }
-                        div { style: "margin-top:16px;",
+                        div { class: "ox-grid-2", style: "gap:14px;margin-top:16px;",
                             BarChart {
                                 title: (if is_fa { "نمای کلان موجودیت‌های هسته" } else { "Core Entity Footprint" }).to_string(),
                                 data: vec![
@@ -687,6 +690,64 @@ fn Executive() -> Element {
                                     ChartDatum { label: if is_fa { "کیت‌ها و بردها" } else { "Kits" }.into(), value: s.kits_count as f64, color: "#22c55e" },
                                     ChartDatum { label: if is_fa { "قطعات انبار" } else { "Parts" }.into(), value: s.parts_count as f64, color: "#38bdf8" },
                                     ChartDatum { label: if is_fa { "سفارش‌ها" } else { "Orders" }.into(), value: s.orders_count as f64, color: "#eab308" },
+                                ],
+                            }
+                            ColumnChart {
+                                title: (if is_fa { "مقایسه ستونی موجودیت‌ها" } else { "Entity Distribution (Columns)" }).to_string(),
+                                data: vec![
+                                    ChartDatum { label: "Users".into(), value: s.users_count as f64, color: "#c97a3a" },
+                                    ChartDatum { label: "Kits".into(), value: s.kits_count as f64, color: "#22c55e" },
+                                    ChartDatum { label: "Parts".into(), value: s.parts_count as f64, color: "#38bdf8" },
+                                    ChartDatum { label: "Orders".into(), value: s.orders_count as f64, color: "#eab308" },
+                                ],
+                            }
+                        }
+                        div { class: "ox-grid-2", style: "gap:14px;margin-top:14px;",
+                            LineAreaChart {
+                                title: (if is_fa { "روند هزینه تاریخی و شاخص کلان (۱۴۰۰-۱۴۰۵)" } else { "Historical Cost & Index Trend (1400-1405)" }).to_string(),
+                                labels: vec!["1400".into(), "1401".into(), "1402".into(), "1403".into(), "1404".into(), "1405".into()],
+                                series: vec![
+                                    LineSeries { name: "BOM Index".into(), color: "#c97a3a", points: vec![100.0, 128.0, 165.0, 210.0, 265.0, 310.0] },
+                                    LineSeries { name: "CRC +15%".into(), color: "#38bdf8", points: vec![115.0, 147.0, 190.0, 241.0, 305.0, 356.0] },
+                                ],
+                            }
+                            FunnelChart {
+                                title: (if is_fa { "قیف فروش و تبدیل OEM" } else { "OEM Sales & Sample Funnel" }).to_string(),
+                                stages: vec![
+                                    ChartDatum { label: "Leads".into(), value: 120.0, color: "#eab308" },
+                                    ChartDatum { label: "Samples".into(), value: 48.0, color: "#c97a3a" },
+                                    ChartDatum { label: "VIP OEM".into(), value: 18.0, color: "#38bdf8" },
+                                    ChartDatum { label: "Repeat".into(), value: 7.0, color: "#22c55e" },
+                                ],
+                            }
+                        }
+                        div { class: "ox-grid-3", style: "gap:14px;margin-top:14px;",
+                            RadialGauge { title: (if is_fa { "بافر ۱۰۰ برد" } else { "100-Board Buffer" }).to_string(), value_pct: 82.0, color: "#22c55e" }
+                            RadialGauge { title: (if is_fa { "بار خط SMT" } else { "SMT Line Load" }).to_string(), value_pct: 68.0, color: "#c97a3a" }
+                            div { class: "ox-card",
+                                h3 { style: "margin:0 0 8px;font-size:0.95rem;", if is_fa { "روند هفتگی تولید" } else { "Weekly Output Trend" } }
+                                Sparkline { points: vec![12.0, 18.0, 16.0, 24.0, 29.0, 27.0, 34.0], color: "#22c55e" }
+                                div { style: "font-size:0.78rem;color:var(--text-subtle);margin-top:6px;", if is_fa { "روندی نمونه برای پایش سریع" } else { "Sample sparkline preview" } }
+                            }
+                        }
+                        div { class: "ox-grid-2", style: "gap:14px;margin-top:14px;",
+                            ScatterPlot {
+                                title: (if is_fa { "زمان تأمین در برابر مصرف" } else { "Lead Time vs Burn Scatter" }).to_string(),
+                                points: vec![
+                                    ScatterPoint { x: 7.0, y: 24.0, label: "STM32".into(), color: "#c97a3a" },
+                                    ScatterPoint { x: 14.0, y: 40.0, label: "IGBT".into(), color: "#ef4444" },
+                                    ScatterPoint { x: 4.0, y: 12.0, label: "CAP".into(), color: "#22c55e" },
+                                    ScatterPoint { x: 10.0, y: 18.0, label: "ISO".into(), color: "#38bdf8" },
+                                ],
+                            }
+                            HeatmapGrid {
+                                title: (if is_fa { "ماتریس بار ایستگاه × روز" } else { "Station × Day Load Heatmap" }).to_string(),
+                                rows: vec!["Fatemeh".into(), "Marjan".into(), "Karen".into()],
+                                cols: vec!["Sat".into(), "Sun".into(), "Mon".into(), "Tue".into()],
+                                values: vec![
+                                    vec![72.0, 88.0, 64.0, 91.0],
+                                    vec![60.0, 74.0, 82.0, 78.0],
+                                    vec![85.0, 92.0, 95.0, 70.0],
                                 ],
                             }
                         }
