@@ -1,3 +1,4 @@
+use crate::components::charts::{BarChart, ChartDatum};
 use crate::server_fns::{get_pricing_overview_action, update_macro_index_action};
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -71,6 +72,27 @@ pub fn Pricing() -> Element {
                 }
                 match &*overview.read() {
                     Some(Ok(data)) => rsx! {
+                        div { class: "ox-grid-2", style: "gap:14px;margin-bottom:18px;",
+                            BarChart {
+                                title: (if is_fa { "درصد تغییر شاخص‌های کلان" } else { "Macro Index Drift (%)" }).to_string(),
+                                data: data.indices.iter().map(|i| {
+                                    let pct = if i.base_value > 0.0 { ((i.current_value - i.base_value) / i.base_value) * 100.0 } else { 0.0 };
+                                    ChartDatum {
+                                        label: i.code.clone(),
+                                        value: pct,
+                                        color: if pct >= 0.0 { "#c97a3a" } else { "#22c55e" },
+                                    }
+                                }).collect(),
+                            }
+                            BarChart {
+                                title: (if is_fa { "پیشنهاد قیمت کیت‌ها (ریال)" } else { "Proposed Kit Prices (IRR)" }).to_string(),
+                                data: data.proposals.iter().take(6).map(|p| ChartDatum {
+                                    label: p.kit_id.clone(),
+                                    value: p.proposed_price_irr as f64,
+                                    color: "#38bdf8",
+                                }).collect(),
+                            }
+                        }
                         h2 { style: "font-size:1.15rem;margin:14px 0 8px;", if is_fa { "شاخص‌های فعال" } else { "Active Macro Indices" } }
                         div { class: "ox-table-wrap", style: "margin-bottom:18px;",
                             table { class: "ox-table",

@@ -31,12 +31,15 @@ pub mod server_ctx {
 }
 
 pub mod browser_bridge;
+mod components;
 mod pages;
 pub mod server_fns;
 mod theme;
 
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
+use components::charts::{BarChart, ChartDatum};
+use components::hologram_viewer::{HologramViewer, ViewerDevice};
 use pages::accounting::Accounting;
 use pages::admin::Admin;
 use pages::crm_vip::CrmVip;
@@ -202,9 +205,7 @@ fn Home() -> Element {
     let is_fa = *state.lang_fa.read();
     let kits = use_server_future(list_kits_action)?;
 
-    let mut device_idx = use_signal(|| 0usize);
-    let mut exploded = use_signal(|| 0i32);
-    let mut angle = use_signal(|| "front");
+    let device_idx = use_signal(|| 0usize);
 
     let devices = [
         ShowcaseDevice { code: "01", title_fa: "محفظه صنعتی لبه (Edge Enclosure)", badge: "IP65 · Anodized Aluminum", short_fa: "01 محفظه لبه", img: IMG_ENCLOSURE },
@@ -214,12 +215,6 @@ fn Home() -> Element {
         ShowcaseDevice { code: "05", title_fa: "بنر تولید انبوه OEM", badge: "Series Production", short_fa: "05 تولید OEM", img: IMG_VIP_BANNER },
     ];
     let active = &devices[*device_idx.read() % devices.len()];
-    let zoom = 1.0 + (*exploded.read() as f32) * 0.004;
-    let rot_y = match *angle.read() {
-        "top" => -12,
-        "cad" => 14,
-        _ => 0,
-    };
 
     rsx! {
         div { class: "ox-shell ox-pcb-bg", dir: if is_fa { "rtl" } else { "ltr" }, lang: if is_fa { "fa" } else { "en" },
@@ -255,66 +250,19 @@ fn Home() -> Element {
                     }
                 }
 
-                div { class: "ox-showcase",
-                    div { class: "ox-showcase-head",
-                        div { style: "font-weight:600;display:flex;align-items:center;gap:8px;",
-                            span { class: "ox-mono", style: "color:var(--accent-bright);", "{active.code}" }
-                            span { "{active.title_fa}" }
-                        }
-                        div { style: "display:flex;gap:6px;",
-                            button {
-                                class: "ox-lang-btn", r#type: "button", aria_label: "قبلی",
-                                onclick: move |_| {
-                                    let cur = *device_idx.read();
-                                    device_idx.set(if cur == 0 { 4 } else { cur - 1 });
-                                },
-                                "‹"
-                            }
-                            button {
-                                class: "ox-lang-btn", r#type: "button", aria_label: "بعدی",
-                                onclick: move |_| {
-                                    let cur = *device_idx.read();
-                                    device_idx.set((cur + 1) % 5);
-                                },
-                                "›"
-                            }
-                        }
-                    }
-                    div { class: "ox-showcase-stage",
-                        img {
-                            src: active.img,
-                            alt: active.title_fa,
-                            style: "transform: scale({zoom}) perspective(900px) rotateY({rot_y}deg);",
-                        }
-                        span { class: "ox-stage-badge", "{active.badge}" }
-                    }
-                    div { class: "ox-showcase-controls",
-                        div { style: "display:flex;align-items:center;gap:8px;",
-                            label { r#for: "zoom-range", if is_fa { "بزرگ‌نمایی" } else { "Zoom" } }
-                            input {
-                                id: "zoom-range", r#type: "range", min: "0", max: "40",
-                                value: "{exploded}",
-                                oninput: move |e| {
-                                    if let Ok(v) = e.value().parse::<i32>() { exploded.set(v); }
-                                },
-                            }
-                        }
-                        div { style: "display:flex;gap:6px;",
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("front"), if is_fa { "مرکز" } else { "Center" } }
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("top"), if is_fa { "چپ" } else { "Left" } }
-                            button { class: "ox-lang-btn", r#type: "button", onclick: move |_| angle.set("cad"), if is_fa { "راست" } else { "Right" } }
-                        }
-                    }
-                    div { class: "ox-showcase-tabs",
-                        for (i, d) in devices.iter().enumerate() {
-                            button {
-                                r#type: "button",
-                                class: if *device_idx.read() == i { "ox-showcase-tab active" } else { "ox-showcase-tab" },
-                                onclick: move |_| device_idx.set(i),
-                                "{d.short_fa}"
-                            }
-                        }
-                    }
+                HologramViewer {
+                    devices: devices
+                        .iter()
+                        .map(|d| ViewerDevice {
+                            code: d.code,
+                            title_fa: d.title_fa,
+                            short_fa: d.short_fa,
+                            badge: d.badge,
+                            img: d.img,
+                        })
+                        .collect(),
+                    active_idx: device_idx,
+                    is_fa,
                 }
             }
 
@@ -726,6 +674,17 @@ fn Executive() -> Element {
                             div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "کیت‌ها و بردها" } else { "Kits & Boards" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--success);", "{s.kits_count}" } }
                             div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "قطعات انبار" } else { "Warehouse Parts" } } div { class: "ox-mono", style: "font-size:1.9rem;", "{s.parts_count}" } }
                             div { class: "ox-card", div { style: "color:var(--text-subtle);font-size:0.84rem;", if is_fa { "سفارش‌های تولید" } else { "Production Orders" } } div { class: "ox-mono", style: "font-size:1.9rem;color:var(--warning);", "{s.orders_count}" } }
+                        }
+                        div { style: "margin-top:16px;",
+                            BarChart {
+                                title: (if is_fa { "نمای کلان موجودیت‌های هسته" } else { "Core Entity Footprint" }).to_string(),
+                                data: vec![
+                                    ChartDatum { label: if is_fa { "کاربران" } else { "Users" }.into(), value: s.users_count as f64, color: "#c97a3a" },
+                                    ChartDatum { label: if is_fa { "کیت‌ها و بردها" } else { "Kits" }.into(), value: s.kits_count as f64, color: "#22c55e" },
+                                    ChartDatum { label: if is_fa { "قطعات انبار" } else { "Parts" }.into(), value: s.parts_count as f64, color: "#38bdf8" },
+                                    ChartDatum { label: if is_fa { "سفارش‌ها" } else { "Orders" }.into(), value: s.orders_count as f64, color: "#eab308" },
+                                ],
+                            }
                         }
                         div { class: "ox-card", style: "margin-top:20px;",
                             div { style: "font-size:0.82rem;color:var(--text-subtle);margin-bottom:6px;", if is_fa { "وضعیت هسته (فقط مدیر)" } else { "Core Diagnostics (Admin Only)" } }

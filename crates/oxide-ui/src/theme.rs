@@ -86,6 +86,33 @@ input[type="range"]::-webkit-slider-thumb {{ -webkit-appearance: none; appearanc
 input[type="range"]::-moz-range-track {{ height: 6px; border-radius: 999px; background: var(--bg-surface-2, #23262e); border: 1px solid var(--border-subtle); }}
 input[type="range"]::-moz-range-thumb {{ width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #0b0d11; }}
 .ox-auth-mobile-brand {{ display: none; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }}
+.ox-holo-stage {{ position: relative; height: 340px; overflow: hidden; display: flex; align-items: center; justify-content: center; perspective: 1100px; cursor: grab; user-select: none; background: radial-gradient(circle at 50% 45%, rgba(201,122,58,0.10), rgba(8,10,14,0.96) 68%); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }}
+.ox-holo-stage:active {{ cursor: grabbing; }}
+.ox-holo-stage.cad-mode {{ background: radial-gradient(circle at 50% 50%, rgba(56,189,248,0.12), rgba(6,10,18,0.98) 70%), repeating-linear-gradient(0deg, rgba(56,189,248,0.08) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(56,189,248,0.08) 0 1px, transparent 1px 28px); }}
+.ox-holo-scene {{ width: 78%; height: 78%; display: flex; align-items: center; justify-content: center; transform-style: preserve-3d; }}
+.ox-holo-stack {{ position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.28s cubic-bezier(0.22,1,0.36,1); }}
+.ox-holo-layer {{ position: absolute; inset: 0; border-radius: 12px; transition: transform 0.28s cubic-bezier(0.22,1,0.36,1), border-color 0.25s; display: flex; align-items: center; justify-content: center; }}
+.ox-holo-back {{ background: linear-gradient(135deg, rgba(24,26,32,0.92), rgba(10,11,14,0.96)); border: 1px solid rgba(201,122,58,0.35); box-shadow: inset 0 0 24px rgba(0,0,0,0.65); }}
+.ox-holo-pcb {{ background: repeating-linear-gradient(45deg, rgba(201,122,58,0.11) 0 2px, transparent 2px 14px); border: 1px dashed rgba(201,122,58,0.55); align-items: flex-end; justify-content: flex-start; padding: 10px; }}
+.ox-holo-core {{ overflow: hidden; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 22px 48px rgba(0,0,0,0.62); }}
+.ox-holo-core img {{ width: 100%; height: 100%; object-fit: cover; pointer-events: none; }}
+.ox-holo-stage.cad-mode .ox-holo-core img {{ filter: grayscale(1) sepia(1) hue-rotate(165deg) saturate(2.2) brightness(0.92); opacity: 0.72; }}
+.ox-holo-glass {{ border: 1px solid rgba(201,122,58,0.45); background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(201,122,58,0.04)); align-items: flex-start; justify-content: flex-end; padding: 10px; pointer-events: none; }}
+.ox-holo-stage.cad-mode .ox-holo-glass {{ border-color: rgba(56,189,248,0.65); }}
+.ox-holo-tag {{ font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(9,9,11,0.78); color: var(--accent-bright); border: 1px solid rgba(201,122,58,0.4); }}
+.ox-holo-stage.cad-mode .ox-holo-tag {{ color: #7dd3fc; border-color: rgba(56,189,248,0.55); }}
+.ox-holo-corner {{ position: absolute; width: 14px; height: 14px; border-color: rgba(201,122,58,0.6); pointer-events: none; }}
+.ox-holo-stage.cad-mode .ox-holo-corner {{ border-color: rgba(56,189,248,0.8); }}
+.ox-holo-corner.tl {{ top: 10px; left: 10px; border-top: 2px solid; border-left: 2px solid; }}
+.ox-holo-corner.tr {{ top: 10px; right: 10px; border-top: 2px solid; border-right: 2px solid; }}
+.ox-holo-corner.bl {{ bottom: 10px; left: 10px; border-bottom: 2px solid; border-left: 2px solid; }}
+.ox-holo-corner.br {{ bottom: 10px; right: 10px; border-bottom: 2px solid; border-right: 2px solid; }}
+.ox-holo-hint {{ position: absolute; bottom: 10px; inset-inline-end: 12px; font-size: 0.68rem; padding: 2px 8px; border-radius: 999px; background: rgba(9,9,11,0.72); color: var(--text-subtle); border: 1px solid var(--border-subtle); pointer-events: none; }}
+.ox-holo-controls {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: rgba(12,14,18,0.85); }}
+.ox-holo-slider-wrap {{ display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px; font-size: 0.8rem; color: var(--text-muted); }}
+.ox-holo-slider-wrap input[type="range"] {{ flex: 1; min-width: 80px; }}
+.ox-holo-btns {{ display: flex; flex-wrap: wrap; gap: 5px; }}
+.ox-lang-btn.active {{ background: rgba(201,122,58,0.18); border-color: var(--accent); color: var(--accent-bright); }}
 h1, h2 {{ text-wrap: balance; }}
 :focus-visible {{ outline: 2px solid var(--accent-bright); outline-offset: 2px; }}
 .ox-pcb-bg {{
@@ -292,9 +319,45 @@ h1, h2 {{ text-wrap: balance; }}
   max-width: 1320px; margin: 0 auto;
 }}
 
+/* Micro-Interactions & Motion Craft (GPU-composited, reduced-motion safe) */
+@keyframes ox-fade-up {{
+  from {{ opacity: 0; transform: translate3d(0, 10px, 0); }}
+  to {{ opacity: 1; transform: translate3d(0, 0, 0); }}
+}}
+@keyframes ox-bar-grow {{
+  from {{ transform: scaleX(0); }}
+  to {{ transform: scaleX(1); }}
+}}
+.ox-card, .ox-kpi, .ox-banner, .ox-chart-card {{
+  animation: ox-fade-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}}
+.ox-card:hover, .ox-kpi:hover {{
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(201, 122, 58, 0.38);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(201, 122, 58, 0.14);
+}}
+.ox-btn, .ox-lang-btn, .ox-showcase-tab, .ox-ws-link {{
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.2s ease;
+}}
+.ox-btn:active, .ox-lang-btn:active {{
+  transform: translate3d(0, 1px, 0) scale(0.985);
+}}
+.ox-btn-primary:hover {{
+  box-shadow: 0 6px 20px rgba(201, 122, 58, 0.34);
+}}
+.ox-chart-card svg rect {{
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: ox-bar-grow 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+.ox-ws-drawer {{
+  animation: ox-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+
 /* Responsive */
 @media (prefers-reduced-motion: reduce) {{
-  .ox-showcase-stage img, .ox-nav-link, .ox-btn {{ transition: none !important; }}
+  *, *::before, *::after {{ animation: none !important; transition: none !important; }}
 }}
 @media (max-width: 960px) {{
   .ox-hero, .ox-grid-2, .ox-auth-split, .ox-ws {{ grid-template-columns: 1fr; }}

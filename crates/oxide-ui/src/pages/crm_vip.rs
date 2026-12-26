@@ -1,3 +1,4 @@
+use crate::components::charts::{ChartDatum, DonutChart};
 use crate::server_fns::{
     graduate_lead_action, list_oem_leads_action, list_vip_orders_action,
     submit_public_oem_lead_action, upload_bank_slip_action,
@@ -86,7 +87,19 @@ pub fn CrmVip() -> Element {
                     }
                 }
                 match &*leads.read() {
-                    Some(Ok(rows)) => rsx! {
+                    Some(Ok(rows)) => {
+                        let new_cnt = rows.iter().filter(|l| l.status == "NEW").count() as f64;
+                        let grad_cnt = rows.iter().filter(|l| l.status == "GRADUATED").count() as f64;
+                        rsx! {
+                        div { style: "margin-bottom:16px;",
+                            DonutChart {
+                                title: (if is_fa { "قیف تبدیل سرنخ‌های OEM" } else { "OEM Lead Conversion Funnel" }).to_string(),
+                                data: vec![
+                                    ChartDatum { label: if is_fa { "جدید" } else { "NEW" }.into(), value: new_cnt, color: "#c97a3a" },
+                                    ChartDatum { label: if is_fa { "ارتقایافته VIP" } else { "GRADUATED" }.into(), value: grad_cnt, color: "#22c55e" },
+                                ],
+                            }
+                        }
                         div { class: "ox-table-wrap",
                             table { class: "ox-table",
                                 thead { tr { th { "Lead ID" } th { if is_fa { "شرکت" } else { "Company" } } th { if is_fa { "تماس" } else { "Contact" } } th { if is_fa { "تلفن" } else { "Phone" } } th { "Status" } th { if is_fa { "عملیات" } else { "Action" } } } }
@@ -125,6 +138,7 @@ pub fn CrmVip() -> Element {
                                     }
                                 }
                             }
+                        }
                         }
                     },
                     Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },

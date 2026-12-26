@@ -1,3 +1,4 @@
+use crate::components::charts::{BarChart, ChartDatum, DonutChart};
 use crate::server_fns::{get_accounting_overview_action, transition_sayadi_check_action};
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -82,6 +83,26 @@ pub fn Accounting() -> Element {
                                 div { class: "ox-card",
                                     div { class: "ox-label", if is_fa { "سود تاریخی / واقعی CRC" } else { "Historical / CRC Real Margin" } }
                                     div { class: "ox-mono", style: "font-size:1rem;font-weight:700;", "{hist} / {crc}" }
+                                }
+                            }
+                            div { class: "ox-grid-2", style: "gap:14px;margin-bottom:18px;",
+                                BarChart {
+                                    title: (if is_fa { "مقایسه سود و حاشیه (ریال)" } else { "Profit & Margin Comparison (IRR)" }).to_string(),
+                                    data: vec![
+                                        ChartDatum { label: if is_fa { "درآمد" } else { "Revenue" }.into(), value: data.revenue_irr as f64, color: "#22c55e" },
+                                        ChartDatum { label: if is_fa { "حاشیه خرید 4300" } else { "Proc. Margin" }.into(), value: data.procurement_margin_irr as f64, color: "#c97a3a" },
+                                        ChartDatum { label: if is_fa { "هزینه‌ها" } else { "Expenses" }.into(), value: data.expenses_irr as f64, color: "#ef4444" },
+                                        ChartDatum { label: if is_fa { "سود تاریخی" } else { "Hist. Profit" }.into(), value: data.historical_profit_irr as f64, color: "#38bdf8" },
+                                        ChartDatum { label: if is_fa { "حاشیه CRC" } else { "CRC Margin" }.into(), value: data.crc_real_margin_irr as f64, color: "#eab308" },
+                                    ],
+                                }
+                                DonutChart {
+                                    title: (if is_fa { "توزیع نقدینگی بانک و تنخواه" } else { "Bank vs Petty Cash Allocation" }).to_string(),
+                                    data: data.wallets.iter().enumerate().map(|(i, w)| ChartDatum {
+                                        label: if is_fa { w.name_fa.clone() } else { w.name_en.clone() },
+                                        value: w.balance_irr.max(0) as f64,
+                                        color: match i % 4 { 0 => "#c97a3a", 1 => "#22c55e", 2 => "#38bdf8", _ => "#eab308" },
+                                    }).collect(),
                                 }
                             }
                             h2 { style: "font-size:1.15rem;margin:14px 0 8px;", if is_fa { "بانک‌ها و تنخواه گردان" } else { "Bank & Petty Cash Wallets" } }
