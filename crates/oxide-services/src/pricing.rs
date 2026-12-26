@@ -264,8 +264,9 @@ pub async fn evaluate_purchase_against_reference(
     input: PurchaseEvaluationInput,
 ) -> ServiceResult<PurchaseEvaluationResult> {
     let code = input.part_code.trim();
-    let qty = NonNegativeQty::try_from(input.qty)
-        .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
+    let qty = u64::try_from(input.qty)
+        .map(NonNegativeQty::new)
+        .map_err(|_| ServiceError::BadRequest("qty must be >= 0.".into()))?;
     if code.is_empty() || qty.as_u64() == 0 || input.buy_unit_irr <= 0 {
         return Err(ServiceError::BadRequest(
             "Valid part_code, qty > 0, and buy_unit_irr > 0 are required.".into(),

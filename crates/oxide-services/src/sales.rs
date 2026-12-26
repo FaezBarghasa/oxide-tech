@@ -96,8 +96,9 @@ pub async fn place_vip_order(
     actor: &UserRecord,
     input: PlaceOrderInput,
 ) -> ServiceResult<VipOrder> {
-    let qty = NonNegativeQty::try_from(input.qty)
-        .map_err(|e| ServiceError::BadRequest(e.to_string()))?;
+    let qty = u64::try_from(input.qty)
+        .map(NonNegativeQty::new)
+        .map_err(|_| ServiceError::BadRequest("qty must be >= 0.".into()))?;
     if qty.as_u64() == 0 || input.unit_price_irr <= 0 {
         return Err(ServiceError::BadRequest(
             "qty and unit_price_irr must be > 0.".into(),
