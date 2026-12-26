@@ -21,6 +21,16 @@ const MIGRATIONS: &[Migration] = &[
         description: "Schema migrations ledger, WebAuthn single-use challenges, 3-strike approval gate, VIP store credits, and hardware telemetry",
         surql: include_str!("../migrations/001_hardening_and_sla.surql"),
     },
+    Migration {
+        version: "002_phase2_wms_tables",
+        description: "Phase 2 WMS 7-warehouse balances, transfers, cycle counts, substitutes, ECO BOMs, and pack PO drafts",
+        surql: include_str!("../migrations/002_phase2_wms_tables.surql"),
+    },
+    Migration {
+        version: "003_phase3_accounting_pricing",
+        description: "Phase 3 Accounting v2 fiscal locks, payroll runs, part reference prices, and BOM kit cascade links",
+        surql: include_str!("../migrations/003_phase3_accounting_pricing.surql"),
+    },
 ];
 
 /// Runs all unapplied versioned SurrealQL migrations transactionally on startup.

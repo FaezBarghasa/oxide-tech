@@ -1,9 +1,11 @@
+pub mod accounting;
 pub mod altium;
 pub mod audit;
 pub mod auth;
 pub mod error;
 pub mod mes;
 pub mod mrp;
+pub mod pricing;
 pub mod rma;
 pub mod security;
 pub mod settings;

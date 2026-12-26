@@ -213,7 +213,7 @@ pub async fn list_rma_repairs(ctx: &OxideContext) -> ServiceResult<Vec<RmaRepair
         .query(
             "SELECT rma_id, invoice_id, journal_entry_id, customer_name, device_model, \
              fault_summary, parts_total_irr, labor_total_irr, total_irr, vat_irr, status, created_at \
-             FROM rma_repairs ORDER BY created_at DESC LIMIT 100;",
+             FROM rma_repairs WHERE rma_id != NONE AND rma_id != NULL ORDER BY created_at DESC LIMIT 100;",
         )
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
