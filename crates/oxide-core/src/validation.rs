@@ -76,6 +76,36 @@ pub fn validate_positive_qty(qty: i64) -> Result<i64, &'static str> {
     }
 }
 
+/// Normalizes Persian (`۰-۹`) and Arabic-Indic (`٠-٩`) digits to ASCII `0-9`.
+pub fn normalize_digits_to_ascii(raw: &str) -> String {
+    raw.chars()
+        .map(|c| match c {
+            '۰'..='۹' => ((c as u32 - '۰' as u32) as u8 + b'0') as char,
+            '٠'..='٩' => ((c as u32 - '٠' as u32) as u8 + b'0') as char,
+            other => other,
+        })
+        .collect()
+}
+
+/// Validates an Iranian Sayadi check identifier (`چک صیادی`): exactly 16 digits.
+pub fn is_valid_sayadi_id(raw: &str) -> bool {
+    let cleaned = normalize_digits_to_ascii(raw.trim())
+        .replace(['-', ' '], "");
+    cleaned.len() == 16 && cleaned.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Guards uploaded CSV/BOM filenames against directory traversal and null bytes.
+pub fn is_safe_csv_filename(raw: &str) -> bool {
+    let name = raw.trim();
+    if name.is_empty() || name.len() > 160 {
+        return false;
+    }
+    if name.contains("..") || name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return false;
+    }
+    name.to_ascii_lowercase().ends_with(".csv")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +119,10 @@ mod tests {
         assert!(!is_valid_email("not-an-email"));
         assert!(is_safe_backup_remote_target("s3:oxide-backups/prod"));
         assert!(!is_safe_backup_remote_target("s3:bucket; rm -rf /"));
+        assert!(is_valid_sayadi_id("1234567890123456"));
+        assert!(is_valid_sayadi_id("۱۲۳۴-۵۶۷۸-۹۰۱۲-۳۴۵۶"));
+        assert!(!is_valid_sayadi_id("12345"));
+        assert!(is_safe_csv_filename("oven_rev_2_4.csv"));
+        assert!(!is_safe_csv_filename("../../etc/passwd.csv"));
     }
 }

@@ -157,6 +157,27 @@ impl JalaliDate {
         format!("FY-{}", self.year)
     }
 
+    /// Returns inclusive `(start, end)` dates for a Jalali fiscal year (e.g. `1405/01/01..=1405/12/29`).
+    pub fn fiscal_year_bounds(year: i32) -> (Self, Self) {
+        (
+            Self {
+                year,
+                month: 1,
+                day: 1,
+            },
+            Self {
+                year,
+                month: 12,
+                day: jalali_month_days(year, 12),
+            },
+        )
+    }
+
+    /// Returns `true` during the 13-day Iranian Nowruz closure (Farvardin 1..=13).
+    pub fn is_nowruz_holiday(self) -> bool {
+        self.month == 1 && (1..=13).contains(&self.day)
+    }
+
     pub fn format_iso(self) -> String {
         format!("{:04}/{:02}/{:02}", self.year, self.month, self.day)
     }
