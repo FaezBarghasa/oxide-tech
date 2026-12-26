@@ -31,6 +31,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "Phase 3 Accounting v2 fiscal locks, payroll runs, part reference prices, and BOM kit cascade links",
         surql: include_str!("../migrations/003_phase3_accounting_pricing.surql"),
     },
+    Migration {
+        version: "004_phase4_crm_vip_sla_cms",
+        description: "Phase 4 OEM leads, VIP persistent carts, engineering samples, CMS slugs, and order indexes",
+        surql: include_str!("../migrations/004_phase4_crm_vip_sla_cms.surql"),
+    },
 ];
 
 /// Runs all unapplied versioned SurrealQL migrations transactionally on startup.

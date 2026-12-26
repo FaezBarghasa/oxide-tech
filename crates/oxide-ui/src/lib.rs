@@ -34,6 +34,8 @@ mod theme;
 use dioxus::prelude::*;
 use oxide_core::money::{format_money, CurrencyDisplay};
 use pages::accounting::Accounting;
+use pages::admin::Admin;
+use pages::crm_vip::CrmVip;
 use pages::pricing::Pricing;
 use server_fns::{
     adjust_part_stock_action, claim_admin_action, create_paid_rma_action, draft_pack_po_action,
@@ -63,6 +65,10 @@ pub enum Route {
     Accounting {},
     #[route("/pricing")]
     Pricing {},
+    #[route("/crm")]
+    CrmVip {},
+    #[route("/admin")]
+    Admin {},
     #[route("/workbench")]
     Workbench {},
     #[route("/vip-portal")]
@@ -598,6 +604,8 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
                     Link { to: Route::Ops {}, class: if active == (Route::Ops {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "عملیات و انبار" } else { "Ops & Inventory" } }
                     Link { to: Route::Accounting {}, class: if active == (Route::Accounting {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "حسابداری و چک صیادی" } else { "Accounting" } }
                     Link { to: Route::Pricing {}, class: if active == (Route::Pricing {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "قیمت‌گذاری پویا" } else { "Pricing" } }
+                    Link { to: Route::CrmVip {}, class: if active == (Route::CrmVip {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "CRM و مشتریان OEM" } else { "CRM & OEM" } }
+                    Link { to: Route::Admin {}, class: if active == (Route::Admin {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "مرکز کنترل و CMS" } else { "Admin & CMS" } }
                     Link { to: Route::Workbench {}, class: if active == (Route::Workbench {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
                     Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, onclick: move |_| drawer_open.set(false), if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
                     if sess.is_some() {
@@ -622,6 +630,8 @@ fn WorkspaceChrome(active: Route, children: Element) -> Element {
                     Link { to: Route::Ops {}, class: if active == (Route::Ops {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "عملیات و انبار" } else { "Ops & Inventory" } }
                     Link { to: Route::Accounting {}, class: if active == (Route::Accounting {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "حسابداری و چک صیادی" } else { "Accounting" } }
                     Link { to: Route::Pricing {}, class: if active == (Route::Pricing {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "قیمت‌گذاری پویا" } else { "Pricing" } }
+                    Link { to: Route::CrmVip {}, class: if active == (Route::CrmVip {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "CRM و مشتریان OEM" } else { "CRM & OEM" } }
+                    Link { to: Route::Admin {}, class: if active == (Route::Admin {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "مرکز کنترل و CMS" } else { "Admin & CMS" } }
                     Link { to: Route::Workbench {}, class: if active == (Route::Workbench {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
                     Link { to: Route::VipPortal {}, class: if active == (Route::VipPortal {}) { "ox-ws-link active" } else { "ox-ws-link" }, if is_fa { "پرتال مشتریان OEM" } else { "OEM Portal" } }
                 }

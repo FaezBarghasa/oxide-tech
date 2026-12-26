@@ -108,6 +108,8 @@ pub enum AppRoute {
     Ops,
     Accounting,
     Pricing,
+    Crm,
+    Admin,
     Workbench,
     VipPortal,
 }
@@ -210,6 +212,11 @@ pub fn can_access_route(
         AppRoute::Pricing => {
             user_has_permission(role, custom_permissions, "pricing:master")
         }
+        AppRoute::Crm => {
+            role == "operations"
+                || user_has_permission(role, custom_permissions, "crm:manage")
+        }
+        AppRoute::Admin => role == "super_admin",
         AppRoute::Workbench => {
             role == "worker"
                 || role == "operations"

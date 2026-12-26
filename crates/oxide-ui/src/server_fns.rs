@@ -215,6 +215,12 @@ pub async fn list_audit_logs_action() -> Result<Vec<AuditLogSummary>, ServerFnEr
 async fn require_route_access(
     route: oxide_core::rbac::AppRoute,
 ) -> Result<(std::sync::Arc<oxide_services::OxideContext>, std::sync::Arc<oxide_db::UserRecord>), ServerFnError> {
+    if let Some(fctx) = dioxus::fullstack::FullstackContext::current() {
+        let _ = fctx.add_response_header(
+            dioxus::fullstack::axum::http::header::CACHE_CONTROL,
+            "no-store",
+        );
+    }
     let token = read_session_cookie()
         .await
         .ok_or_else(|| http_err(401, "Unauthorized: authentication required."))?;
@@ -1172,6 +1178,156 @@ pub async fn update_macro_index_action(
         .await
         .map_err(service_err)?;
         Ok(format!("{}: {}", idx.code, idx.current_value))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+// ---------- Phase 4: CRM v2, VIP OEM E-Shop, SLA Sweep & Headless CMS ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OemLeadDto {
+    pub lead_id: String,
+    pub company_name: String,
+    pub contact_name: String,
+    pub phone: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CmsEntryDto {
+    pub slug: String,
+    pub title_fa: String,
+    pub title_en: String,
+    pub datasheet_url: String,
+}
+
+#[server]
+pub async fn list_oem_leads_action() -> Result<Vec<OemLeadDto>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Crm).await?;
+        let rows = oxide_services::crm::list_oem_leads(&ctx)
+            .await
+            .map_err(service_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| OemLeadDto {
+                lead_id: r.lead_id,
+                company_name: r.company_name,
+                contact_name: r.contact_name,
+                phone: r.phone,
+                status: r.status,
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn graduate_lead_action(lead_id: String) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Crm).await?;
+        let res = oxide_services::crm::graduate_lead_to_vip(&ctx, &user, &lead_id)
+            .await
+            .map_err(service_err)?;
+        Ok(format!("{} -> {}", res.account_name, res.vip_user_id))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn list_cms_entries_action() -> Result<Vec<CmsEntryDto>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Admin).await?;
+        let rows = oxide_services::cms::list_cms_entries(&ctx)
+            .await
+            .map_err(service_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| CmsEntryDto {
+                slug: r.slug,
+                title_fa: r.title_fa,
+                title_en: r.title_en,
+                datasheet_url: r.datasheet_url,
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn run_sla_sweep_now_action() -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Admin).await?;
+        let s = oxide_services::sla_worker::run_sla_sweep(&ctx, chrono::Utc::now())
+            .await
+            .map_err(service_err)?;
+        Ok(format!(
+            "step1_cancelled={}, paused={}, step2_to_credit={}",
+            s.step1_cancelled.len(),
+            s.step1_paused_for_slip.len(),
+            s.step2_cancelled_to_credit.len()
+        ))
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+// ---------- Phase 5: Executive BI & Backup Verification ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutiveBiDto {
+    pub scrap_events: usize,
+    pub total_scrap_qty: i64,
+    pub rma_repairs_count: usize,
+    pub rma_revenue_irr: i64,
+    pub procurement_margin_irr: i64,
+    pub historical_profit_irr: i64,
+    pub crc_real_margin_irr: i64,
+    pub trial_balance_ok: bool,
+    pub strike_proposals_count: usize,
+    pub crm_leads_new: usize,
+    pub crm_leads_graduated: usize,
+}
+
+#[server]
+pub async fn get_executive_bi_action() -> Result<ExecutiveBiDto, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Executive).await?;
+        let bi = oxide_services::analytics::get_executive_bi_snapshot(&ctx)
+            .await
+            .map_err(service_err)?;
+        Ok(ExecutiveBiDto {
+            scrap_events: bi.scrap_events,
+            total_scrap_qty: bi.total_scrap_qty,
+            rma_repairs_count: bi.rma_repairs_count,
+            rma_revenue_irr: bi.rma_revenue_irr,
+            procurement_margin_irr: bi.procurement_margin_irr,
+            historical_profit_irr: bi.historical_profit_irr,
+            crc_real_margin_irr: bi.crc_real_margin_irr,
+            trial_balance_ok: bi.trial_balance_ok,
+            strike_proposals_count: bi.strike_proposals_count,
+            crm_leads_new: bi.crm_leads_new,
+            crm_leads_graduated: bi.crm_leads_graduated,
+        })
     }
     #[cfg(not(feature = "server"))]
     {
