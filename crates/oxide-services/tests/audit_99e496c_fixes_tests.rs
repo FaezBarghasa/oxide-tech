@@ -320,3 +320,74 @@ async fn vip_portal_orders_and_slip_upload_are_owner_scoped() {
         .await
         .expect("owner slip upload");
 }
+
+#[tokio::test]
+async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
+    use oxide_services::webauthn::{
+        issue_challenge, register_credential, verify_and_bump_sign_count,
+    };
+
+    let db = OxideDb::connect_memory().await.expect("in-memory db");
+    let ctx = OxideContext::init(db).await.expect("oxide context");
+
+    claim_super_admin(&ctx, Some("fateh".into()), None, "StrongPass123!".into())
+        .await
+        .expect("claim super_admin");
+    let admin_sess = login(&ctx, "fateh", "StrongPass123!", "test")
+        .await
+        .expect("admin login");
+    let admin = verify_session(&ctx, &admin_sess.token)
+        .await
+        .expect("verify admin");
+
+    let rp = "erp.oxide-tech.com";
+    let origin = "https://erp.oxide-tech.com";
+
+    // Registration challenge is single-use
+    let reg_ch = issue_challenge(&ctx, &admin.id, "register", rp, origin)
+        .await
+        .expect("issue reg challenge");
+    let cred = register_credential(
+        &ctx,
+        &admin,
+        &reg_ch.challenge,
+        "cred-fateh-01",
+        "BASE64COSEKEY==",
+        5,
+        rp,
+        origin,
+    )
+    .await
+    .expect("register credential");
+    assert_eq!(cred.sign_count, 5);
+
+    // Replaying consumed registration challenge MUST fail (401)
+    let replay = register_credential(
+        &ctx,
+        &admin,
+        &reg_ch.challenge,
+        "cred-replay",
+        "BASE64COSEKEY==",
+        0,
+        rp,
+        origin,
+    )
+    .await;
+    assert!(matches!(replay, Err(ServiceError::Unauthorized(_))));
+
+    // Authentication counter rollback (got 5 <= stored 5) MUST fail (401)
+    let auth_ch1 = issue_challenge(&ctx, &admin.id, "authenticate", rp, origin)
+        .await
+        .expect("auth ch 1");
+    let rollback = verify_and_bump_sign_count(&ctx, "cred-fateh-01", &auth_ch1.challenge, 5, origin).await;
+    assert!(matches!(rollback, Err(ServiceError::Unauthorized(_))));
+
+    // Strictly higher counter (got 6 > stored 5) succeeds and advances stored counter
+    let auth_ch2 = issue_challenge(&ctx, &admin.id, "authenticate", rp, origin)
+        .await
+        .expect("auth ch 2");
+    let bumped = verify_and_bump_sign_count(&ctx, "cred-fateh-01", &auth_ch2.challenge, 6, origin)
+        .await
+        .expect("bump sign_count");
+    assert_eq!(bumped.sign_count, 6);
+}

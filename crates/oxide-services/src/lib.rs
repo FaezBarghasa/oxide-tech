@@ -19,6 +19,7 @@ pub mod sla_worker;
 pub mod timetracker;
 pub mod todos;
 pub mod users;
+pub mod webauthn;
 pub mod wms;
 
 pub use error::{ServiceError, ServiceResult};

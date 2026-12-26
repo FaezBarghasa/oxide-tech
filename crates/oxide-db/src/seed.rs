@@ -32,15 +32,11 @@ fn read_json_array(dir: &Path, file_name: &str) -> Option<Vec<serde_json::Value>
     }
 }
 
-async fn is_table_empty(db: &Surreal<Any>, table: &str) -> bool {
+async fn is_table_empty(db: &Surreal<Any>, table: &str) -> Result<bool, surrealdb::Error> {
     let q = format!("SELECT id FROM {table} LIMIT 1;");
-    match db.query(&q).await {
-        Ok(mut res) => {
-            let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
-            rows.is_empty()
-        }
-        Err(_) => false,
-    }
+    let mut res = db.query(&q).await?.check()?;
+    let rows: Vec<serde_json::Value> = res.take(0)?;
+    Ok(rows.is_empty())
 }
 
 /// Seeds core `system_settings`, the password-less `super_admin` record for first-run claim,
@@ -68,10 +64,10 @@ pub async fn seed_defaults(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
                     .or_insert_with(|| serde_json::Value::String("System Seed".into()));
                 obj.entry("updated_at")
                     .or_insert_with(|| serde_json::Value::String(now.clone()));
-                let _ = db
-                    .query("CREATE system_settings CONTENT $rec;")
+                db.query("CREATE system_settings CONTENT $rec;")
                     .bind(("rec", rec))
-                    .await;
+                    .await?
+                    .check()?;
             }
         }
     } else {
@@ -90,22 +86,22 @@ pub async fn seed_defaults(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
                 .await?;
             let existing: Vec<serde_json::Value> = check.take(0)?;
             if existing.is_empty() {
-                let _ = db
-                    .query(
-                        "CREATE system_settings CONTENT {
-                            key: $key, value: $value, value_type: $value_type,
-                            category: $category, label_fa: $label_fa, label_en: $label_en,
-                            updated_by: 'System Seed', updated_at: $now
-                        };",
-                    )
-                    .bind(("key", key.to_string()))
-                    .bind(("value", value.to_string()))
-                    .bind(("value_type", value_type.to_string()))
-                    .bind(("category", category.to_string()))
-                    .bind(("label_fa", label_fa.to_string()))
-                    .bind(("label_en", label_en.to_string()))
-                    .bind(("now", now.clone()))
-                    .await;
+                db.query(
+                    "CREATE system_settings CONTENT {
+                        key: $key, value: $value, value_type: $value_type,
+                        category: $category, label_fa: $label_fa, label_en: $label_en,
+                        updated_by: 'System Seed', updated_at: $now
+                    };",
+                )
+                .bind(("key", key.to_string()))
+                .bind(("value", value.to_string()))
+                .bind(("value_type", value_type.to_string()))
+                .bind(("category", category.to_string()))
+                .bind(("label_fa", label_fa.to_string()))
+                .bind(("label_en", label_en.to_string()))
+                .bind(("now", now.clone()))
+                .await?
+                .check()?;
             }
         }
     }
@@ -116,41 +112,41 @@ pub async fn seed_defaults(db: &Surreal<Any>) -> Result<(), surrealdb::Error> {
         .await?;
     let admins: Vec<serde_json::Value> = admin_check.take(0)?;
     if admins.is_empty() {
-        let _ = db
-            .query(
-                "CREATE users CONTENT {
-                    id: 'usr-fateh-01',
-                    username: 'fateh',
-                    full_name_fa: 'فاتح برق‌آسا',
-                    full_name_en: 'Fateh Barghasa',
-                    email: 'fateh@oxide-tech.com',
-                    role: 'super_admin',
-                    department_fa: 'مدیریت کل و معماری سیستم',
-                    department_en: 'Executive & Architecture',
-                    employee_code: 'OX-ADM-001',
-                    phone: NONE,
-                    phone_verified: false,
-                    phone_verified_by: NONE,
-                    custom_permissions: NONE,
-                    password_hash: NONE,
-                    status: 'active',
-                    created_at: $now,
-                    last_login_at: NONE
-                };",
-            )
-            .bind(("now", now.clone()))
-            .await;
+        db.query(
+            "CREATE users CONTENT {
+                id: 'usr-fateh-01',
+                username: 'fateh',
+                full_name_fa: 'فاتح برق‌آسا',
+                full_name_en: 'Fateh Barghasa',
+                email: 'fateh@oxide-tech.com',
+                role: 'super_admin',
+                department_fa: 'مدیریت کل و معماری سیستم',
+                department_en: 'Executive & Architecture',
+                employee_code: 'OX-ADM-001',
+                phone: NONE,
+                phone_verified: false,
+                phone_verified_by: NONE,
+                custom_permissions: NONE,
+                password_hash: NONE,
+                status: 'active',
+                created_at: $now,
+                last_login_at: NONE
+            };",
+        )
+        .bind(("now", now.clone()))
+        .await?
+        .check()?;
     }
 
-    if is_table_empty(db, "accounts").await
+    if is_table_empty(db, "accounts").await?
         && let Some(dir) = fixtures_dir.as_deref()
         && let Some(items) = read_json_array(dir, "accounts.json")
     {
         for rec in items {
-            let _ = db
-                .query("CREATE accounts CONTENT $rec;")
+            db.query("CREATE accounts CONTENT $rec;")
                 .bind(("rec", rec))
-                .await;
+                .await?
+                .check()?;
         }
     }
 
@@ -194,10 +190,10 @@ pub async fn seed_enterprise_fixtures(db: &Surreal<Any>) -> Result<(), surrealdb
             let mut res = db
                 .query("SELECT id FROM users WHERE role != 'super_admin' LIMIT 1;")
                 .await?;
-            let rows: Vec<serde_json::Value> = res.take(0).unwrap_or_default();
+            let rows: Vec<serde_json::Value> = res.take(0)?;
             rows.is_empty()
         } else {
-            is_table_empty(db, table).await
+            is_table_empty(db, table).await?
         };
         if !can_load {
             continue;
@@ -215,7 +211,7 @@ pub async fn seed_enterprise_fixtures(db: &Surreal<Any>) -> Result<(), surrealdb
                     obj.insert("password_hash".to_string(), serde_json::Value::Null);
                 }
             }
-            let _ = db.query(&query).bind(("rec", rec)).await;
+            db.query(&query).bind(("rec", rec)).await?.check()?;
         }
     }
 
