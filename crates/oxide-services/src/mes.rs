@@ -4,6 +4,7 @@ use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
+use surrealdb::types::SurrealValue;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,7 +37,7 @@ pub struct StrikeRecord {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct StrikeProposal {
     pub id: String,
     pub worker_id: String,

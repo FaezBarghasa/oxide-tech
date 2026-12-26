@@ -3,9 +3,10 @@ use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
+use surrealdb::types::SurrealValue;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct TimeSession {
     pub id: String,
     pub client_event_id: String,

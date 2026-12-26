@@ -3,9 +3,10 @@ use crate::OxideContext;
 use chrono::Utc;
 use oxide_db::UserRecord;
 use serde::{Deserialize, Serialize};
+use surrealdb::types::SurrealValue;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct TodoItem {
     pub id: String,
     pub owner_id: String,

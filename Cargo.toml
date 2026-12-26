@@ -23,6 +23,7 @@ edition = "2024"
 
 [workspace.dependencies]
 oxide-core = { path = "crates/oxide-core" }
+oxide-calculators = { path = "crates/oxide-calculators" }
 oxide-db = { path = "crates/oxide-db" }
 oxide-services = { path = "crates/oxide-services" }
 oxide-ui = { path = "crates/oxide-ui" }

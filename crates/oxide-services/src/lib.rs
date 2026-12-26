@@ -1,12 +1,16 @@
+pub mod altium;
 pub mod audit;
 pub mod auth;
 pub mod error;
 pub mod mes;
+pub mod mrp;
+pub mod rma;
 pub mod security;
 pub mod settings;
 pub mod timetracker;
 pub mod todos;
 pub mod users;
+pub mod wms;
 
 pub use error::{ServiceError, ServiceResult};
 

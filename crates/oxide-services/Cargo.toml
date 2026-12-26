@@ -7,7 +7,9 @@ publish = false
 
 [dependencies]
 oxide-core = { workspace = true }
+oxide-calculators = { workspace = true }
 oxide-db = { workspace = true }
+surrealdb = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
