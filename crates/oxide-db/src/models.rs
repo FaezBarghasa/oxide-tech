@@ -1,6 +1,56 @@
 use serde::{Deserialize, Serialize};
 use surrealdb::types::SurrealValue;
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, SurrealValue)]
+pub struct CountRow {
+    pub c: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, SurrealValue)]
+pub struct AuditLogRow {
+    pub id: String,
+    pub timestamp: String,
+    pub actor_name: String,
+    pub actor_role: String,
+    pub action_fa: String,
+    pub action_en: String,
+    pub target: String,
+    pub severity: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, SurrealValue)]
+pub struct KitRow {
+    pub code: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub category: String,
+    pub sale_price_irr: i64,
+    pub stock_qty: i64,
+    pub spec_summary: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, SurrealValue)]
+pub struct PartRow {
+    pub part_code: String,
+    pub name_fa: String,
+    pub category: String,
+    pub stock_qty: i64,
+    pub reserved_qty: i64,
+    pub bin_location: String,
+    pub supplier: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, SurrealValue)]
+pub struct WorkorderRow {
+    pub id: String,
+    pub kit_code: String,
+    pub worker_name: String,
+    pub stage: String,
+    pub qty_done: i64,
+    pub qty_target: i64,
+    pub status: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
 pub struct SystemSettingRecord {
     pub key: String,

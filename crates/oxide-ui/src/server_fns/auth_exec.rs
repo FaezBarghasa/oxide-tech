@@ -82,91 +82,8 @@ pub struct AuditLogSummary {
 
 
 use super::{http_err, read_session_cookie, require_route_access, service_err, set_session_cookie};
-
 #[cfg(feature = "server")]
-#[derive(serde::Deserialize)]
-struct CountRow {
-    #[serde(default)]
-    c: u64,
-}
-
-#[cfg(feature = "server")]
-#[derive(serde::Deserialize)]
-struct AuditLogRow {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    timestamp: String,
-    #[serde(default)]
-    actor_name: String,
-    #[serde(default)]
-    actor_role: String,
-    #[serde(default)]
-    action_fa: String,
-    #[serde(default)]
-    action_en: String,
-    #[serde(default)]
-    target: String,
-    #[serde(default)]
-    severity: String,
-}
-
-#[cfg(feature = "server")]
-#[derive(serde::Deserialize)]
-struct KitRow {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    name_fa: String,
-    #[serde(default)]
-    name_en: String,
-    #[serde(default)]
-    category: String,
-    #[serde(default)]
-    sale_price_irr: i64,
-    #[serde(default)]
-    stock_qty: i64,
-    #[serde(default)]
-    spec_summary: String,
-}
-
-#[cfg(feature = "server")]
-#[derive(serde::Deserialize)]
-struct PartRow {
-    #[serde(default)]
-    part_code: String,
-    #[serde(default)]
-    name_fa: String,
-    #[serde(default)]
-    category: String,
-    #[serde(default)]
-    stock_qty: i64,
-    #[serde(default)]
-    reserved_qty: i64,
-    #[serde(default)]
-    bin_location: String,
-    #[serde(default)]
-    supplier: String,
-}
-
-#[cfg(feature = "server")]
-#[derive(serde::Deserialize)]
-struct WorkorderRow {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    kit_code: String,
-    #[serde(default)]
-    worker_name: String,
-    #[serde(default)]
-    stage: String,
-    #[serde(default)]
-    qty_done: i64,
-    #[serde(default)]
-    qty_target: i64,
-    #[serde(default)]
-    status: String,
-}
+use oxide_db::{AuditLogRow, CountRow, KitRow, PartRow, WorkorderRow};
 
 
 
@@ -235,7 +152,7 @@ pub async fn list_audit_logs_action() -> Result<Vec<AuditLogSummary>, ServerFnEr
     {
         unreachable!()
     }
-
+}
 
 #[server]
 pub async fn get_health() -> Result<HealthSnapshot, ServerFnError> {

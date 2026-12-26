@@ -37,8 +37,8 @@ pub mod server_fns;
 mod theme;
 
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
 use components::chrome::Navbar;
+pub use components::chrome::{AuthRequiredCard, WorkspaceChrome};
 use pages::accounting::Accounting;
 use pages::admin::Admin;
 use pages::crm_vip::CrmVip;

@@ -24,22 +24,22 @@ Side-by-side reference gallery comparing every captured route of **Legacy TS/Rea
 ### `/executive` — Executive Dashboard & Audit Log
 | Legacy TS/React (Auth Redirect) | Rust (FA / RTL) | Rust (EN / LTR) |
 | :---: | :---: | :---: |
-| ![Legacy Executive](assets/screenshots/legacy/desktop-executive.png) | ![Rust Executive FA](assets/screenshots/desktop-executive-fa.png) | ![Rust Executive EN](assets/screenshots/desktop-executive-en.png) |
+| ![Legacy Executive](assets/screenshots/legacy/desktop-login.png) | ![Rust Executive FA](assets/screenshots/desktop-executive-fa.png) | ![Rust Executive EN](assets/screenshots/desktop-executive-en.png) |
 
 ### `/ops` — Operations & Warehouse Inventory
 | Legacy TS/React (Auth Redirect) | Rust (`+10` / `-1` Live Mutation) |
 | :---: | :---: |
-| ![Legacy Ops](assets/screenshots/legacy/desktop-ops.png) | ![Rust Ops](assets/screenshots/desktop-ops.png) |
+| ![Legacy Ops](assets/screenshots/legacy/desktop-login.png) | ![Rust Ops](assets/screenshots/desktop-ops.png) |
 
 ### `/workbench` — SMT Shop-Floor Workbench
 | Legacy TS/React (Auth Redirect) | Rust (Live Workorder Controls) |
 | :---: | :---: |
-| ![Legacy Workbench](assets/screenshots/legacy/desktop-workbench.png) | ![Rust Workbench](assets/screenshots/desktop-workbench.png) |
+| ![Legacy Workbench](assets/screenshots/legacy/desktop-login.png) | ![Rust Workbench](assets/screenshots/desktop-workbench.png) |
 
 ### `/vip-portal` — OEM Partner Catalog
 | Legacy TS/React (Auth Redirect) | Rust (Public OEM Catalog) |
 | :---: | :---: |
-| ![Legacy VIP Portal](assets/screenshots/legacy/desktop-vip-portal.png) | ![Rust VIP Portal](assets/screenshots/desktop-vip-portal.png) |
+| ![Legacy VIP Portal](assets/screenshots/legacy/desktop-login.png) | ![Rust VIP Portal](assets/screenshots/desktop-vip-portal.png) |
 
 ### `404` — Not Found (Rust v2.0)
 ![Rust 404](assets/screenshots/desktop-404.png)

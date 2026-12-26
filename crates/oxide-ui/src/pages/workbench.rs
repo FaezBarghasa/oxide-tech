@@ -1,5 +1,4 @@
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
 use crate::components::chrome::{AuthRequiredCard, WorkspaceChrome};
 use crate::components::live_tickers::LiveStopwatchTicker;
 use crate::server_fns::{

@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
-use oxide_core::money::{format_money, CurrencyDisplay};
 use crate::components::charts::{
-    BarChart, ChartDatum, ColumnChart, LineAreaChart, LineSeries, RadialGauge, Sparkline,
+    BarChart, ChartDatum, ColumnChart, FunnelChart, HeatmapGrid, LineAreaChart, LineSeries,
+    RadialGauge, ScatterPlot, ScatterPoint, Sparkline,
 };
 use crate::components::chrome::{AuthRequiredCard, WorkspaceChrome};
 use crate::server_fns::{get_executive_bi_action, get_executive_summary_action, list_audit_logs_action};

@@ -1,10 +1,11 @@
 use dioxus::prelude::*;
+use oxide_core::money::{format_money, CurrencyDisplay};
 use crate::components::chrome::Navbar;
 use crate::components::hologram_viewer::ViewerDevice;
 use crate::components::marketing::MarketingSections;
 use crate::components::webgl_cad_viewer::WebGlCadViewer;
 use crate::server_fns::list_kits_action;
-use crate::theme::{IMG_ENCLOSURE, IMG_OSCILLOSCOPE, IMG_SILICON};
+use crate::theme::{IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_OSCILLOSCOPE, IMG_SILICON, IMG_VIP_BANNER};
 use crate::{AppState, Route};
 
 struct ShowcaseDevice {
