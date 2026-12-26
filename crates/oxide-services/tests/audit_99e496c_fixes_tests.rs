@@ -409,6 +409,28 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
     let rp = "erp.oxide-tech.com";
     let origin = "https://erp.oxide-tech.com";
 
+    // Build a real CBOR/COSE ES256 (P-256) public key
+    let real_cose_b64 = {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
+        use base64::Engine;
+        use ciborium::Value as CborValue;
+        use p256::ecdsa::SigningKey;
+        let mut seed = [7u8; 32];
+        seed[0] = 42;
+        let sk = SigningKey::from_slice(&seed).expect("p256 key");
+        let pt = sk.verifying_key().to_encoded_point(false);
+        let cose_map = CborValue::Map(vec![
+            (CborValue::Integer(1.into()), CborValue::Integer(2.into())),
+            (CborValue::Integer(3.into()), CborValue::Integer((-7).into())),
+            (CborValue::Integer((-1).into()), CborValue::Integer(1.into())),
+            (CborValue::Integer((-2).into()), CborValue::Bytes(pt.x().unwrap().to_vec())),
+            (CborValue::Integer((-3).into()), CborValue::Bytes(pt.y().unwrap().to_vec())),
+        ]);
+        let mut buf = Vec::new();
+        ciborium::into_writer(&cose_map, &mut buf).unwrap();
+        B64_URL.encode(&buf)
+    };
+
     // Registration challenge is single-use
     let reg_ch = issue_challenge(&ctx, &admin.id, "register", rp, origin)
         .await
@@ -418,7 +440,7 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
         &admin,
         &reg_ch.challenge,
         "cred-fateh-01",
-        "BASE64COSEKEY==",
+        &real_cose_b64,
         5,
         rp,
         origin,
@@ -433,7 +455,7 @@ async fn webauthn_single_use_challenge_and_sign_count_rollback_protection() {
         &admin,
         &reg_ch.challenge,
         "cred-replay",
-        "BASE64COSEKEY==",
+        &real_cose_b64,
         0,
         rp,
         origin,

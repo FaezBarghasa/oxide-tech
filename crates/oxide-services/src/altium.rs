@@ -49,7 +49,7 @@ pub struct AltiumImportResult {
     pub rows: Vec<AltiumBomRow>,
 }
 
-fn split_csv_line(line: &str) -> Vec<String> {
+fn split_csv_line_delim(line: &str, delim: char) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_quotes = false;
@@ -64,7 +64,7 @@ fn split_csv_line(line: &str) -> Vec<String> {
                     in_quotes = !in_quotes;
                 }
             }
-            ',' if !in_quotes => {
+            c if c == delim && !in_quotes => {
                 out.push(cur.trim().to_string());
                 cur.clear();
             }
@@ -82,16 +82,32 @@ fn find_col(headers: &[String], aliases: &[&str]) -> Option<usize> {
     })
 }
 
+fn count_designators(raw: &str) -> i64 {
+    let c = raw
+        .split([',', ';', ' '])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .count();
+    c.max(1) as i64
+}
+
 /// Pure CSV parser for Altium Designer BOM exports.
+/// Handles UTF-8 BOM, comma or semicolon delimiters, and multi-designator expansion (`R1, R2, R3`).
 pub fn parse_altium_csv(csv_text: &str) -> ServiceResult<Vec<AltiumBomRow>> {
-    let mut lines = csv_text
+    let cleaned = csv_text.trim_start_matches('\u{feff}');
+    let mut lines = cleaned
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty());
     let header_line = lines
         .next()
         .ok_or_else(|| ServiceError::BadRequest("Altium CSV is empty.".into()))?;
-    let headers = split_csv_line(header_line);
+    let delim = if header_line.matches(';').count() > header_line.matches(',').count() {
+        ';'
+    } else {
+        ','
+    };
+    let headers = split_csv_line_delim(header_line, delim);
 
     let designator_col = find_col(&headers, &["designator", "refdes", "reference"]);
     let part_col = find_col(
@@ -110,21 +126,21 @@ pub fn parse_altium_csv(csv_text: &str) -> ServiceResult<Vec<AltiumBomRow>> {
 
     let mut rows = Vec::new();
     for line in lines {
-        let cols = split_csv_line(line);
+        let cols = split_csv_line_delim(line, delim);
         let part_code = cols.get(part_col).cloned().unwrap_or_default();
         if part_code.is_empty() {
             continue;
         }
-        let qty_raw = qty_col
+        let designator = designator_col
             .and_then(|i| cols.get(i))
-            .map(|s| s.trim())
-            .unwrap_or("1");
-        let qty = qty_raw.parse::<i64>().unwrap_or(1).max(1);
+            .cloned()
+            .unwrap_or_default();
+        let qty = match qty_col.and_then(|i| cols.get(i)).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            Some(raw) => raw.parse::<i64>().unwrap_or(1).max(1),
+            None => count_designators(&designator),
+        };
         rows.push(AltiumBomRow {
-            designator: designator_col
-                .and_then(|i| cols.get(i))
-                .cloned()
-                .unwrap_or_default(),
+            designator,
             part_code,
             description: desc_col
                 .and_then(|i| cols.get(i))
@@ -289,4 +305,51 @@ pub async fn list_bom_revisions(
     let mut res = q.await.map_err(|e| ServiceError::Internal(e.to_string()))?;
     res.take(0)
         .map_err(|e| ServiceError::Internal(e.to_string()))
+}
+
+/// Strictly rejects edits to any archived/read-only ECO BOM revision.
+pub async fn update_bom_firmware_notes(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    bom_id: &str,
+    firmware_notes: &str,
+) -> ServiceResult<()> {
+    let mut res = ctx
+        .db
+        .inner
+        .query("SELECT bom_id, status, read_only FROM bom_revisions WHERE bom_id = $bid LIMIT 1;")
+        .bind(("bid", bom_id.trim().to_string()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<serde_json::Value> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Err(ServiceError::NotFound(format!("BOM '{bom_id}' not found.")));
+    };
+    let is_ro = row.get("read_only").and_then(|v| v.as_bool()).unwrap_or(false)
+        || row.get("status").and_then(|v| v.as_str()) == Some("ARCHIVED");
+    if is_ro {
+        return Err(ServiceError::Forbidden(format!(
+            "ECO revision '{bom_id}' is archived and strictly read-only."
+        )));
+    }
+    ctx.db
+        .inner
+        .query("UPDATE bom_revisions SET firmware_notes = $fw WHERE bom_id = $bid AND read_only = false;")
+        .bind(("fw", firmware_notes.trim().to_string()))
+        .bind(("bid", bom_id.trim().to_string()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "بروزرسانی یادداشت فریم‌ور BOM",
+        &format!("Updated firmware notes on active BOM {bom_id}"),
+        bom_id,
+        "info",
+    )
+    .await;
+    Ok(())
 }

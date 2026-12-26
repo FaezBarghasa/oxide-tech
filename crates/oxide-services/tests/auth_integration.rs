@@ -283,7 +283,9 @@ async fn webauthn_real_es256_verify_and_negative_security_tests() {
         let sig: Signature = sk.sign(&signed);
         let mut sig_bytes = sig.to_der().as_bytes().to_vec();
         if tamper {
-            sig_bytes[sig_bytes.len() - 1] ^= 0xFF;
+            if let Some(last) = sig_bytes.last_mut() {
+                *last ^= 0xFF;
+            }
         }
         oxide_services::webauthn::WebAuthnAssertion {
             credential_id: cred_id.into(),
