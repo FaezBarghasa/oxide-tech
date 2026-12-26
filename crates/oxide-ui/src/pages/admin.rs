@@ -14,6 +14,14 @@ pub fn Admin() -> Element {
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
     let mut edit_key = use_signal(String::new);
     let mut edit_val = use_signal(String::new);
+    let mut new_user = use_signal(String::new);
+    let mut new_fa = use_signal(String::new);
+    let mut new_en = use_signal(String::new);
+    let mut new_role = use_signal(|| "worker".to_string());
+    let mut new_dept = use_signal(String::new);
+    let mut new_code = use_signal(String::new);
+    let mut new_phone = use_signal(String::new);
+    let mut new_pass = use_signal(String::new);
 
     let content = match has_session {
         false => {
@@ -26,6 +34,7 @@ pub fn Admin() -> Element {
         }
         true => {
             let mut settings = use_server_future(list_system_settings_action)?;
+            let mut users_list = use_server_future(list_users_action)?;
             let cms = use_server_future(list_cms_entries_action)?;
             let audits = use_server_future(list_audit_logs_action)?;
             rsx! {

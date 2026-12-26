@@ -77,6 +77,78 @@ pub fn Login() -> Element {
         });
     };
 
+    let on_passkey_login = move |_| {
+        if !crate::browser_bridge::webauthn_supported() {
+            status.set(Some((
+                false,
+                if is_fa {
+                    "این مرورگر یا اتصال غیر-HTTPS از WebAuthn پشتیبانی نمی‌کند.".into()
+                } else {
+                    "WebAuthn requires a supported browser over HTTPS.".into()
+                },
+            )));
+            return;
+        }
+        busy.set(true);
+        status.set(None);
+        spawn(async move {
+            let (rp_id, origin) = current_rp_origin();
+            let ch = match webauthn_begin_login_action(rp_id.clone(), origin.clone()).await {
+                Ok(c) => c,
+                Err(e) => {
+                    status.set(Some((false, e.to_string())));
+                    busy.set(false);
+                    return;
+                }
+            };
+            let opts = serde_json::json!({
+                "publicKey": {
+                    "challenge": ch.challenge,
+                    "rpId": ch.rp_id,
+                    "userVerification": "required",
+                    "timeout": 60000
+                }
+            })
+            .to_string();
+            match crate::browser_bridge::webauthn_get_credential(&opts).await {
+                Ok(raw_json) => {
+                    let parsed: serde_json::Value = match serde_json::from_str(&raw_json) {
+                        Ok(v) => v,
+                        Err(_) => {
+                            status.set(Some((false, "Invalid WebAuthn assertion JSON.".into())));
+                            busy.set(false);
+                            return;
+                        }
+                    };
+                    let cid = parsed.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    let resp = parsed.get("response");
+                    let client_data = resp.and_then(|r| r.get("clientDataJSON")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    let auth_data = resp.and_then(|r| r.get("authenticatorData")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    let sig = resp.and_then(|r| r.get("signature")).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    match webauthn_finish_login_action(
+                        ch.challenge,
+                        rp_id,
+                        origin,
+                        cid,
+                        client_data,
+                        auth_data,
+                        sig,
+                    )
+                    .await
+                    {
+                        Ok(s) => {
+                            state.session.set(Some(s));
+                            nav.push(Route::Executive {});
+                        }
+                        Err(e) => status.set(Some((false, e.to_string()))),
+                    }
+                }
+                Err(e) => status.set(Some((false, e))),
+            }
+            busy.set(false);
+        });
+    };
+
     rsx! {
         div { class: "ox-auth-split", dir: if is_fa { "rtl" } else { "ltr" }, lang: if is_fa { "fa" } else { "en" },
             div { class: "ox-auth-form-pane",
