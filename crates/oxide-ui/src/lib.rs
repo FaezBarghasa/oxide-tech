@@ -13,7 +13,10 @@ pub mod server_ctx {
         GLOBAL_CTX
             .get_or_try_init(|| async move {
                 let db = OxideDb::connect(config).await.map_err(|e| e.to_string())?;
-                OxideContext::init(db).await.map_err(|e| e.to_string())
+                let ctx = OxideContext::init(db).await.map_err(|e| e.to_string())?;
+                // Spawn hourly two-step payment SLA background worker once at server startup.
+                oxide_services::sla_worker::spawn_sla_worker(Arc::clone(&ctx), 3600);
+                Ok(ctx)
             })
             .await
             .cloned()
@@ -27,6 +30,7 @@ pub mod server_ctx {
     }
 }
 
+pub mod browser_bridge;
 mod pages;
 pub mod server_fns;
 mod theme;
