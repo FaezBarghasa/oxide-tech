@@ -27,22 +27,38 @@ async fn count_table(db: &OxideDb, table: &str) -> i64 {
 async fn migration_005_ledger_and_idempotent_fixtures() {
     let db = OxideDb::connect_memory().await.expect("in-memory db");
 
-    // 005_full_schema must be recorded in schema_migrations ledger
+    // Both 005_full_schema and forward-only 006_webauthn_comms_logistics_hr must be recorded
     let mut res = db
         .inner
-        .query("SELECT VALUE version FROM schema_migrations WHERE version = '005_full_schema';")
+        .query("SELECT VALUE version FROM schema_migrations WHERE version IN ['005_full_schema', '006_webauthn_comms_logistics_hr'] ORDER BY version ASC;")
         .await
         .expect("query schema_migrations");
     let versions: Vec<String> = res.take(0).unwrap_or_default();
-    assert_eq!(versions, vec!["005_full_schema".to_string()]);
+    assert_eq!(
+        versions,
+        vec![
+            "005_full_schema".to_string(),
+            "006_webauthn_comms_logistics_hr".to_string()
+        ]
+    );
 
-    // Verify all 5 previously missing fixture tables loaded from fixtures/*.json
+    // Verify full erpnext-configs fixture tables loaded from fixtures/*.json
+    let parts_before = count_table(&db, "stores_parts").await;
+    let boms_before = count_table(&db, "bom_revisions").await;
+    let bom_items_before = count_table(&db, "bom_items").await;
+    let hist_before = count_table(&db, "historical_board_costs").await;
+    let crm_before = count_table(&db, "crm_accounts").await;
     let wh_before = count_table(&db, "warehouses").await;
     let ws_before = count_table(&db, "workstations").await;
     let op_before = count_table(&db, "operations").await;
     let sup_before = count_table(&db, "suppliers").await;
     let qc_before = count_table(&db, "quality_checklists").await;
 
+    assert_eq!(parts_before, 40, "expected 40 stores_parts from erpnext-configs");
+    assert_eq!(boms_before, 10, "expected 10 bom_revisions from erpnext-configs");
+    assert_eq!(bom_items_before, 47, "expected 47 bom_items from erpnext-configs");
+    assert!(hist_before >= 100, "expected >= 100 historical_board_costs (1400-1405)");
+    assert_eq!(crm_before, 7, "expected 7 VIP OEM crm_accounts");
     assert_eq!(wh_before, 7, "expected 7 warehouses fixture rows");
     assert_eq!(ws_before, 4, "expected 4 workstations fixture rows");
     assert!(op_before >= 6, "expected >= 6 operations fixture rows");
@@ -53,6 +69,11 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
     oxide_db::seed::seed_enterprise_fixtures(&db.inner)
         .await
         .expect("second seed run");
+    assert_eq!(count_table(&db, "stores_parts").await, parts_before);
+    assert_eq!(count_table(&db, "bom_revisions").await, boms_before);
+    assert_eq!(count_table(&db, "bom_items").await, bom_items_before);
+    assert_eq!(count_table(&db, "historical_board_costs").await, hist_before);
+    assert_eq!(count_table(&db, "crm_accounts").await, crm_before);
     assert_eq!(count_table(&db, "warehouses").await, wh_before);
     assert_eq!(count_table(&db, "workstations").await, ws_before);
     assert_eq!(count_table(&db, "operations").await, op_before);
@@ -67,6 +88,51 @@ async fn migration_005_ledger_and_idempotent_fixtures() {
         .expect("check fixture passwords");
     let with_pw: Vec<serde_json::Value> = pw_res.take(0).unwrap_or_default();
     assert!(with_pw.is_empty(), "fixture users must not carry password hashes");
+}
+
+#[tokio::test]
+async fn migration_006_upgrades_from_005_only_db() {
+    let raw = surrealdb::engine::any::connect("mem://")
+        .await
+        .expect("raw mem db");
+    raw.use_ns("oxide_mig_test")
+        .use_db("upgrade_005")
+        .await
+        .expect("ns/db");
+
+    // Simulate an existing DB stopped at 005_full_schema
+    raw.query(
+        "DEFINE TABLE IF NOT EXISTS schema_migrations SCHEMALESS;
+         DEFINE INDEX IF NOT EXISTS idx_mig_version ON schema_migrations FIELDS version UNIQUE;
+         CREATE schema_migrations CONTENT { version: '000_init_schema', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };
+         CREATE schema_migrations CONTENT { version: '001_hardening_and_sla', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };
+         CREATE schema_migrations CONTENT { version: '002_phase2_wms_tables', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };
+         CREATE schema_migrations CONTENT { version: '003_phase3_accounting_pricing', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };
+         CREATE schema_migrations CONTENT { version: '004_phase4_crm_vip_sla_cms', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };
+         CREATE schema_migrations CONTENT { version: '005_full_schema', description: 'seed', applied_at: '2026-01-01T00:00:00Z' };",
+    )
+    .await
+    .expect("seed 000..005 ledger")
+    .check()
+    .expect("check 000..005 ledger");
+
+    oxide_db::migrations::run_pending_migrations(&raw)
+        .await
+        .expect("upgrade 005 -> 006");
+
+    let mut res = raw
+        .query("SELECT VALUE version FROM schema_migrations WHERE version = '006_webauthn_comms_logistics_hr';")
+        .await
+        .expect("check 006 ledger");
+    let versions: Vec<String> = res.take(0).unwrap_or_default();
+    assert_eq!(versions, vec!["006_webauthn_comms_logistics_hr".to_string()]);
+
+    // Verify new tables from 006 exist and accept writes cleanly
+    raw.query("CREATE warehouses CONTENT { code: 'WH-TEST', name: 'Test' }; CREATE webauthn_credentials CONTENT { credential_id: 'cred-1', user_id: 'u1', sign_count: 0 };")
+        .await
+        .expect("write 006 tables")
+        .check()
+        .expect("check 006 writes");
 }
 
 #[tokio::test]
