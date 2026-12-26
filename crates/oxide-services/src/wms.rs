@@ -246,55 +246,52 @@ pub async fn transfer_stock(
     }
 
     let now = Utc::now().to_rfc3339();
-    // Atomic negative-stock lock on source warehouse
-    let mut dec = ctx
-        .db
-        .inner
-        .query(
-            "UPDATE warehouse_stock SET qty = qty - $qty, updated_at = $now \
-             WHERE warehouse = $wh AND item_code = $code AND qty >= $qty \
-             RETURN VALUE qty;",
-        )
-        .bind(("qty", input.qty))
-        .bind(("now", now.clone()))
-        .bind(("wh", from_wh.to_string()))
-        .bind(("code", code.to_string()))
-        .await
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let rem_rows: Vec<i64> = dec
-        .take(0)
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let from_remaining = rem_rows.into_iter().next().ok_or_else(|| {
-        ServiceError::Conflict(format!(
-            "Insufficient stock in '{from_wh}' for '{code}' (requested {}).",
-            input.qty
-        ))
-    })?;
-
-    let to_cur = get_warehouse_balance(ctx, to_wh, code).await?;
-    let to_new_qty = set_warehouse_balance(ctx, to_wh, code, to_cur.saturating_add(input.qty), &now)
-        .await?;
-
     let transfer_id = format!("TRF-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let from_cur = get_warehouse_balance(ctx, from_wh, code).await?;
+    if from_cur < input.qty {
+        return Err(ServiceError::Conflict(format!(
+            "Insufficient stock in '{from_wh}' for '{code}' (have {from_cur}, requested {}).",
+            input.qty
+        )));
+    }
+    let to_cur = get_warehouse_balance(ctx, to_wh, code).await?;
+    let from_remaining = from_cur.saturating_sub(input.qty);
+    let to_new_qty = to_cur.saturating_add(input.qty);
+
+    // Single atomic transaction for source decrement, destination upsert, and transfer ledger.
+    let to_stmt = if to_cur == 0 {
+        "CREATE warehouse_stock CONTENT { warehouse: $to_wh, item_code: $code, qty: $to_new, reserved_qty: 0, updated_at: $now };"
+    } else {
+        "UPDATE warehouse_stock SET qty = $to_new, updated_at = $now WHERE warehouse = $to_wh AND item_code = $code;"
+    };
+    let tx_sql = format!(
+        "BEGIN TRANSACTION; \
+         UPDATE warehouse_stock SET qty = qty - $qty, updated_at = $now \
+           WHERE warehouse = $from_wh AND item_code = $code AND qty >= $qty; \
+         {to_stmt} \
+         CREATE stock_transfers CONTENT {{ \
+             id: $id, from_warehouse: $from_wh, to_warehouse: $to_wh, \
+             item_code: $code, qty: $qty, note: $note, \
+             actor_id: $actor_id, created_at: $now \
+         }}; \
+         COMMIT TRANSACTION;"
+    );
     ctx.db
         .inner
-        .query(
-            "CREATE stock_transfers CONTENT { \
-                id: $id, from_warehouse: $from_wh, to_warehouse: $to_wh, \
-                item_code: $code, qty: $qty, note: $note, \
-                actor_id: $actor_id, created_at: $now \
-             };",
-        )
-        .bind(("id", transfer_id.clone()))
+        .query(tx_sql)
+        .bind(("qty", input.qty))
+        .bind(("to_new", to_new_qty))
+        .bind(("now", now))
         .bind(("from_wh", from_wh.to_string()))
         .bind(("to_wh", to_wh.to_string()))
         .bind(("code", code.to_string()))
-        .bind(("qty", input.qty))
+        .bind(("id", transfer_id.clone()))
         .bind(("note", input.note.unwrap_or_default()))
         .bind(("actor_id", actor.id.clone()))
-        .bind(("now", now))
         .await
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .check()
+        .map_err(|e| ServiceError::Conflict(format!("Transfer rolled back: {e}")))?;
 
     ctx.record_audit(
         &actor.full_name_en,

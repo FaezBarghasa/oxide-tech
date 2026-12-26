@@ -1427,3 +1427,154 @@ pub async fn submit_public_oem_lead_action(
         unreachable!()
     }
 }
+
+// ---------- Brutal-Review Fixes: Live Stopwatch Sync, Smart To-Dos & VIP Orders/Slip Pause ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TodoItemDto {
+    pub id: String,
+    pub title: String,
+    pub source: String,
+    pub priority: String,
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VipOrderDto {
+    pub order_id: String,
+    pub client_name: String,
+    pub kit_code: String,
+    pub qty: i64,
+    pub total_irr: i64,
+    pub status: String,
+    pub slip_pending_review: bool,
+}
+
+#[server]
+pub async fn sync_stopwatch_batch_action(
+    events: Vec<crate::browser_bridge::QueuedStopwatchEvent>,
+) -> Result<usize, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let mapped = events
+            .into_iter()
+            .map(|e| oxide_services::timetracker::OfflineStopEvent {
+                client_event_id: e.client_event_id,
+                task_label: e.task_label,
+                started_at: e.started_at,
+                stopped_at: e.stopped_at,
+                duration_secs: e.duration_secs,
+            })
+            .collect();
+        oxide_services::timetracker::sync_offline_batch(&ctx, &user, mapped)
+            .await
+            .map_err(service_err)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn list_todos_action() -> Result<Vec<TodoItemDto>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let rows = oxide_services::todos::list_for_user(&ctx, &user.id)
+            .await
+            .map_err(service_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|t| TodoItemDto {
+                id: t.id,
+                title: t.title,
+                source: t.source,
+                priority: t.priority,
+                done: t.done,
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn create_todo_action(title: String, priority: String) -> Result<String, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let t = oxide_services::todos::create_personal(&ctx, &user, &title, &priority)
+            .await
+            .map_err(service_err)?;
+        Ok(t.id)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn toggle_todo_action(todo_id: String, done: bool) -> Result<(), ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Workbench).await?;
+        let _ = oxide_services::todos::toggle_done(&ctx, &user, &todo_id, done)
+            .await
+            .map_err(service_err)?;
+        Ok(())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn list_vip_orders_action() -> Result<Vec<VipOrderDto>, ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, _user) = require_route_access(oxide_core::rbac::AppRoute::Crm).await?;
+        let rows = oxide_services::sales::list_vip_orders(&ctx)
+            .await
+            .map_err(service_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|o| VipOrderDto {
+                order_id: o.order_id,
+                client_name: o.client_name,
+                kit_code: o.kit_code,
+                qty: o.qty,
+                total_irr: o.total_irr,
+                status: o.status,
+                slip_pending_review: o.slip_pending_review,
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}
+
+#[server]
+pub async fn upload_bank_slip_action(
+    order_id: String,
+    slip_ref: String,
+) -> Result<(), ServerFnError> {
+    #[cfg(feature = "server")]
+    {
+        let (ctx, user) = require_route_access(oxide_core::rbac::AppRoute::Crm).await?;
+        oxide_services::sales::upload_bank_slip(&ctx, &user, &order_id, &slip_ref)
+            .await
+            .map_err(service_err)
+    }
+    #[cfg(not(feature = "server"))]
+    {
+        unreachable!()
+    }
+}

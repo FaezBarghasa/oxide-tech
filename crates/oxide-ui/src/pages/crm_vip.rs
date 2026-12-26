@@ -1,5 +1,6 @@
 use crate::server_fns::{
-    graduate_lead_action, list_oem_leads_action, submit_public_oem_lead_action,
+    graduate_lead_action, list_oem_leads_action, list_vip_orders_action,
+    submit_public_oem_lead_action, upload_bank_slip_action,
 };
 use crate::{AppState, AuthRequiredCard, Route, WorkspaceChrome};
 use dioxus::prelude::*;
@@ -27,6 +28,7 @@ pub fn CrmVip() -> Element {
         }
         true => {
             let mut leads = use_server_future(list_oem_leads_action)?;
+            let mut orders = use_server_future(list_vip_orders_action)?;
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "CRM v2 و سرنخ‌های OEM" } else { "CRM v2 & OEM Leads" } }
                 p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "۷ پروفایل اصلی OEM، ثبت درخواست قیمت بدون نمایش قیمت عمومی و ارتقای یک‌کلیک به حساب VIP." } else { "7 flagship OEM profiles, zero-public-price OEM quote intake, and 1-click lead graduation to VIP." } }
@@ -114,6 +116,56 @@ pub fn CrmVip() -> Element {
                                                                     });
                                                                 },
                                                                 if is_fa { "ارتقا به VIP" } else { "Graduate to VIP" }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "{e}" } },
+                    None => rsx! { div { class: "ox-card", "..." } },
+                }
+                h2 { style: "font-size:1.15rem;margin:18px 0 8px;", if is_fa { "سفارش‌های VIP و فیش بانکی (توقف SLA)" } else { "VIP Orders & Bank Slip (SLA Pause)" } }
+                match &*orders.read() {
+                    Some(Ok(rows)) => rsx! {
+                        div { class: "ox-table-wrap",
+                            table { class: "ox-table",
+                                thead { tr { th { "Order" } th { "Client" } th { "Kit" } th { "Qty" } th { "Total (IRR)" } th { "Status" } th { "SLA" } } }
+                                tbody {
+                                    for o in rows {
+                                        {
+                                            let oid = o.order_id.clone();
+                                            let paused = o.slip_pending_review;
+                                            let can_pause = o.status == "AWAITING_PREPAYMENT" && !paused;
+                                            rsx! {
+                                                tr {
+                                                    td { class: "ox-mono", "{o.order_id}" }
+                                                    td { "{o.client_name}" }
+                                                    td { class: "ox-mono", "{o.kit_code}" }
+                                                    td { class: "ox-mono", "{o.qty}" }
+                                                    td { class: "ox-mono", "{o.total_irr}" }
+                                                    td { "{o.status}" }
+                                                    td {
+                                                        if paused {
+                                                            span { class: "ox-badge ox-badge-accent", if is_fa { "متوقف برای بررسی فیش" } else { "PAUSED (SLIP)" } }
+                                                        } else if can_pause {
+                                                            button {
+                                                                class: "ox-lang-btn", r#type: "button",
+                                                                onclick: move |_| {
+                                                                    let id = oid.clone();
+                                                                    spawn(async move {
+                                                                        match upload_bank_slip_action(id.clone(), format!("SLIP-{id}")).await {
+                                                                            Ok(()) => { feedback.set(Some((true, format!("{id}: SLA paused")))); orders.restart(); }
+                                                                            Err(e) => feedback.set(Some((false, e.to_string()))),
+                                                                        }
+                                                                    });
+                                                                },
+                                                                if is_fa { "ثبت فیش بانکی" } else { "Mark Slip Uploaded" }
                                                             }
                                                         }
                                                     }

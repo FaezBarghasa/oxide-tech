@@ -263,17 +263,29 @@ pub async fn post_journal_entry(
     let total_debit_i64 = total_debit.0.clamp(0, i64::MAX as i128) as i64;
     let total_credit_i64 = total_credit.0.clamp(0, i64::MAX as i128) as i64;
 
-    ctx.db
+    // Build a single atomic transaction containing both header and all journal lines.
+    let mut sql = String::from(
+        "BEGIN TRANSACTION; \
+         CREATE journal_entries CONTENT { \
+             entry_id: $eid, description: $desc, reference_id: $ref_id, \
+             period_key: $pk, total_debit_irr: $td, total_credit_irr: $tc, \
+             actor_id: $actor_id, created_at: $now \
+         }; ",
+    );
+    for i in 0..input.lines.len() {
+        sql.push_str(&format!(
+            "CREATE journal_lines CONTENT {{ \
+                entry_id: $eid, account_code: $ac_{i}, account_name: $an_{i}, \
+                party_name: $party_{i}, debit_irr: $dr_{i}, credit_irr: $cr_{i}, created_at: $now \
+             }}; "
+        ));
+    }
+    sql.push_str("COMMIT TRANSACTION;");
+
+    let mut q = ctx
+        .db
         .inner
-        .query(
-            "BEGIN TRANSACTION; \
-             CREATE journal_entries CONTENT { \
-                 entry_id: $eid, description: $desc, reference_id: $ref_id, \
-                 period_key: $pk, total_debit_irr: $td, total_credit_irr: $tc, \
-                 actor_id: $actor_id, created_at: $now \
-             }; \
-             COMMIT TRANSACTION;",
-        )
+        .query(sql)
         .bind(("eid", entry_id.clone()))
         .bind(("desc", input.description.trim().to_string()))
         .bind(("ref_id", input.reference_id.trim().to_string()))
@@ -281,34 +293,22 @@ pub async fn post_journal_entry(
         .bind(("td", total_debit_i64))
         .bind(("tc", total_credit_i64))
         .bind(("actor_id", actor.id.clone()))
-        .bind(("now", now.clone()))
-        .await
+        .bind(("now", now.clone()));
+    for (i, line) in input.lines.iter().enumerate() {
+        q = q
+            .bind((format!("ac_{i}"), line.account_code.trim().to_string()))
+            .bind((format!("an_{i}"), line.account_name.trim().to_string()))
+            .bind((
+                format!("party_{i}"),
+                line.party_name.clone().unwrap_or_default().trim().to_string(),
+            ))
+            .bind((format!("dr_{i}"), line.debit_irr))
+            .bind((format!("cr_{i}"), line.credit_irr));
+    }
+    q.await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .check()
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-
-    for line in &input.lines {
-        ctx.db
-            .inner
-            .query(
-                "CREATE journal_lines CONTENT { \
-                    entry_id: $eid, account_code: $ac, account_name: $an, \
-                    party_name: $party, debit_irr: $dr, credit_irr: $cr, created_at: $now \
-                 };",
-            )
-            .bind(("eid", entry_id.clone()))
-            .bind(("ac", line.account_code.trim().to_string()))
-            .bind(("an", line.account_name.trim().to_string()))
-            .bind((
-                "party",
-                line.party_name.clone().unwrap_or_default().trim().to_string(),
-            ))
-            .bind(("dr", line.debit_irr))
-            .bind(("cr", line.credit_irr))
-            .bind(("now", now.clone()))
-            .await
-            .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    }
 
     ctx.record_audit(
         &actor.full_name_en,

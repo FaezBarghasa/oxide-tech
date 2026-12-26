@@ -108,27 +108,35 @@ pub async fn place_vip_order(
     let prepayment_required_irr = total_irr / 2; // 50% prepayment policy
     let available_credit = get_vip_store_credit(ctx, client).await?;
     let applied_credit = available_credit.min(prepayment_required_irr);
-    if applied_credit > 0 {
-        add_vip_store_credit(ctx, client, -applied_credit).await?;
-    }
+    let remaining_credit = available_credit.saturating_sub(applied_credit);
 
     let order_id = format!("ORD-{}", &Uuid::new_v4().simple().to_string()[..10]);
     let now = input
         .created_at_override
         .unwrap_or_else(|| Utc::now().to_rfc3339());
 
+    // Single atomic transaction: deduct VIP store credit (if applied) AND create order.
+    let credit_stmt = if applied_credit > 0 {
+        "UPDATE vip_store_credits SET balance_irr = $rem_cred, updated_at = $now WHERE client_name = $client;"
+    } else {
+        ""
+    };
+    let tx_sql = format!(
+        "BEGIN TRANSACTION; \
+         {credit_stmt} \
+         CREATE orders CONTENT {{ \
+             order_id: $oid, client_name: $client, kit_code: $kit, \
+             variant_label: $var, qty: $qty, total_irr: $total, \
+             prepayment_required_irr: $prep, store_credit_applied_irr: $cred, \
+             deposit_paid_irr: $cred, status: 'AWAITING_PREPAYMENT', \
+             slip_pending_review: false, slip_ref: '', \
+             created_at: $now, delivery_due_at: '' \
+         }}; \
+         COMMIT TRANSACTION;"
+    );
     ctx.db
         .inner
-        .query(
-            "CREATE orders CONTENT { \
-                order_id: $oid, client_name: $client, kit_code: $kit, \
-                variant_label: $var, qty: $qty, total_irr: $total, \
-                prepayment_required_irr: $prep, store_credit_applied_irr: $cred, \
-                deposit_paid_irr: $cred, status: 'AWAITING_PREPAYMENT', \
-                slip_pending_review: false, slip_ref: '', \
-                created_at: $now, delivery_due_at: '' \
-             };",
-        )
+        .query(tx_sql)
         .bind(("oid", order_id.clone()))
         .bind(("client", client.to_string()))
         .bind(("kit", input.kit_code.trim().to_string()))
@@ -137,8 +145,11 @@ pub async fn place_vip_order(
         .bind(("total", total_irr))
         .bind(("prep", prepayment_required_irr))
         .bind(("cred", applied_credit))
+        .bind(("rem_cred", remaining_credit))
         .bind(("now", now.clone()))
         .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .check()
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     ctx.record_audit(

@@ -42,13 +42,13 @@ use pages::admin::Admin;
 use pages::crm_vip::CrmVip;
 use pages::pricing::Pricing;
 use server_fns::{
-    adjust_part_stock_action, claim_admin_action, create_paid_rma_action, draft_pack_po_action,
-    get_bootstrap_status, get_executive_summary_action, get_session_action,
+    adjust_part_stock_action, claim_admin_action, create_paid_rma_action, create_todo_action,
+    draft_pack_po_action, get_bootstrap_status, get_executive_summary_action, get_session_action,
     import_altium_bom_action, list_audit_logs_action, list_bom_revisions_action, list_kits_action,
-    list_parts_action, list_purchase_drafts_action, list_rma_repairs_action,
+    list_parts_action, list_purchase_drafts_action, list_rma_repairs_action, list_todos_action,
     list_warehouse_balances_action, list_workorders_action, login_action, logout_action,
-    transfer_stock_action, update_workorder_progress_action, CreatePaidRmaRequest,
-    DraftPackPoRequest, SessionInfo,
+    sync_stopwatch_batch_action, toggle_todo_action, transfer_stock_action,
+    update_workorder_progress_action, CreatePaidRmaRequest, DraftPackPoRequest, SessionInfo,
 };
 use theme::{
     build_stylesheet, IMG_AUTH_HERO, IMG_ENCLOSURE, IMG_EXEC_BANNER, IMG_LOGO, IMG_OSCILLOSCOPE,
@@ -103,20 +103,24 @@ pub fn App() -> Element {
     });
 
     let css = use_memo(build_stylesheet);
-    let manifest_asset = asset!("/assets/manifest.webmanifest");
     let apple_icon_asset = asset!("/assets/apple-touch-icon.png");
-    let _pwa_192 = asset!("/assets/pwa-192x192.png");
-    let _pwa_512 = asset!("/assets/pwa-512x512.png");
-    let _pwa_mask = asset!("/assets/pwa-maskable-512x512.png");
+    let pwa_192 = asset!("/assets/pwa-192x192.png");
+    let pwa_512 = asset!("/assets/pwa-512x512.png");
+    let pwa_mask = asset!("/assets/pwa-maskable-512x512.png");
     let sw_asset = asset!("/assets/sw.js");
+    // Build manifest inline with the exact Dioxus-hashed asset URLs (zero 404 icon paths).
+    let manifest_json = format!(
+        r##"{{"name":"Oxide-OS — Industrial ERP & MES","short_name":"Oxide-OS","start_url":"/","display":"standalone","background_color":"#0b0d11","theme_color":"#c97a3a","dir":"rtl","lang":"fa","icons":[{{"src":"{pwa_192}","sizes":"192x192","type":"image/png","purpose":"any"}},{{"src":"{pwa_512}","sizes":"512x512","type":"image/png","purpose":"any"}},{{"src":"{pwa_mask}","sizes":"512x512","type":"image/png","purpose":"maskable"}}]}}"##
+    );
+    let manifest_href = format!("data:application/manifest+json;charset=utf-8,{manifest_json}");
     let sw_reg = format!(
-        "if ('serviceWorker' in navigator) {{ window.addEventListener('load', () => navigator.serviceWorker.register('{sw_asset}').catch(() => {{}})); }}"
+        "if ('serviceWorker' in navigator) {{ window.addEventListener('load', () => navigator.serviceWorker.register('{sw_asset}', {{ scope: '/' }}).catch(() => {{}})); }}"
     );
 
     rsx! {
         document::Title { "اکساید تک | نسل جدید سیستم‌های نهفته و صنعتی با Rust" }
         document::Meta { name: "theme-color", content: "#c97a3a" }
-        document::Link { rel: "manifest", href: manifest_asset }
+        document::Link { rel: "manifest", href: manifest_href }
         document::Link { rel: "apple-touch-icon", href: apple_icon_asset }
         document::Style { "{css}" }
         document::Script { "{sw_reg}" }
@@ -1239,16 +1243,75 @@ fn Workbench() -> Element {
     let has_session = state.session.read().is_some();
     let is_fa = *state.lang_fa.read();
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
+    let mut todo_input = use_signal(String::new);
+    let mut sw_task = use_signal(|| "Solder Pot".to_string());
+    let mut sw_secs = use_signal(|| "300".to_string());
 
     let content = match has_session {
-        false => rsx! { AuthRequiredCard { title: "میز کارگاه SMT" } },
+        false => {
+            let guard_title = if is_fa {
+                "میز کارگاه SMT"
+            } else {
+                "SMT Workbench"
+            };
+            rsx! { AuthRequiredCard { title: guard_title } }
+        }
         true => {
             let mut wos = use_server_future(list_workorders_action)?;
+            let mut todos = use_server_future(list_todos_action)?;
             rsx! {
                 h1 { style: "margin:0 0 6px;font-size:1.65rem;", if is_fa { "میز کارگاه SMT" } else { "SMT Workbench" } }
-                p { style: "margin:0 0 20px;color:var(--text-muted);", if is_fa { "دستور کارهای فعال خط مونتاژ و تست." } else { "Active assembly and test line workorders." } }
+                p { style: "margin:0 0 16px;color:var(--text-muted);", if is_fa { "دستور کارها، زمان‌سنج آفلاین و لیست کارهای هوشمند." } else { "Active workorders, offline stopwatch queue, and Smart To-Do Hub." } }
                 if let Some((ok, msg)) = feedback.read().as_ref() {
                     div { class: "ox-card", style: if *ok { "margin-bottom:14px;padding:10px 14px;color:var(--success);" } else { "margin-bottom:14px;padding:10px 14px;color:var(--danger);" }, "{msg}" }
+                }
+                div { class: "ox-card", style: "margin-bottom:16px;",
+                    h3 { style: "margin:0 0 10px;", if is_fa { "زمان‌سنج آفلاین (Clockify-Style)" } else { "Offline Stopwatch Queue" } }
+                    div { class: "ox-grid-auto", style: "gap:10px;",
+                        div { class: "ox-field",
+                            label { r#for: "sw-task", class: "ox-label", if is_fa { "فعالیت" } else { "Task" } }
+                            input { id: "sw-task", class: "ox-input", value: "{sw_task}", oninput: move |e| sw_task.set(e.value()) }
+                        }
+                        div { class: "ox-field",
+                            label { r#for: "sw-secs", class: "ox-label", if is_fa { "مدت (ثانیه)" } else { "Duration (s)" } }
+                            input { id: "sw-secs", class: "ox-input", r#type: "number", value: "{sw_secs}", oninput: move |e| sw_secs.set(e.value()) }
+                        }
+                    }
+                    div { style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;",
+                        button {
+                            class: "ox-btn ox-btn-sm", r#type: "button",
+                            onclick: move |_| {
+                                let label = sw_task.read().clone();
+                                let secs = sw_secs.read().trim().parse::<i64>().unwrap_or(0).max(0);
+                                let cid = format!("SW-{label}-{secs}");
+                                crate::browser_bridge::enqueue_stopwatch_event(&crate::browser_bridge::QueuedStopwatchEvent {
+                                    client_event_id: cid.clone(),
+                                    task_label: label,
+                                    started_at: "2026-12-26T00:00:00Z".into(),
+                                    stopped_at: Some("2026-12-26T00:05:00Z".into()),
+                                    duration_secs: secs,
+                                });
+                                feedback.set(Some((true, format!("Queued offline: {cid}"))));
+                            },
+                            if is_fa { "ذخیره آفلاین" } else { "Queue Offline" }
+                        }
+                        button {
+                            class: "ox-btn ox-btn-primary ox-btn-sm", r#type: "button",
+                            onclick: move |_| {
+                                let queued = crate::browser_bridge::load_stopwatch_queue();
+                                spawn(async move {
+                                    match sync_stopwatch_batch_action(queued).await {
+                                        Ok(n) => {
+                                            crate::browser_bridge::clear_stopwatch_queue();
+                                            feedback.set(Some((true, format!("Synced {n} stopwatch events"))));
+                                        }
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "همگام‌سازی صف" } else { "Sync Queue" }
+                        }
+                    }
                 }
                 match &*wos.read() {
                     Some(Ok(rows)) => rsx! {
@@ -1305,6 +1368,67 @@ fn Workbench() -> Element {
                     },
                     Some(Err(e)) => rsx! { div { class: "ox-card", style: "color:var(--danger);", "خطا: {e}" } },
                     None => rsx! { div { class: "ox-card", "در حال بارگذاری..." } },
+                }
+                div { class: "ox-card", style: "margin-top:18px;",
+                    h3 { style: "margin:0 0 10px;", if is_fa { "لیست کارهای هوشمند (To-Do)" } else { "Smart To-Do Hub" } }
+                    div { style: "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;",
+                        input {
+                            class: "ox-input", style: "flex:1;min-width:200px;",
+                            aria_label: if is_fa { "عنوان کار" } else { "To-Do title" },
+                            placeholder: if is_fa { "کار جدید..." } else { "New task..." },
+                            value: "{todo_input}",
+                            oninput: move |e| todo_input.set(e.value()),
+                        }
+                        button {
+                            class: "ox-btn ox-btn-primary ox-btn-sm", r#type: "button",
+                            onclick: move |_| {
+                                let title = todo_input.read().clone();
+                                spawn(async move {
+                                    match create_todo_action(title, "normal".into()).await {
+                                        Ok(_) => { todo_input.set(String::new()); todos.restart(); }
+                                        Err(e) => feedback.set(Some((false, e.to_string()))),
+                                    }
+                                });
+                            },
+                            if is_fa { "افزودن" } else { "Add" }
+                        }
+                    }
+                    match &*todos.read() {
+                        Some(Ok(items)) => rsx! {
+                            div { style: "display:flex;flex-direction:column;gap:8px;",
+                                for t in items {
+                                    {
+                                        let tid = t.id.clone();
+                                        let next_done = !t.done;
+                                        rsx! {
+                                            div { style: "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;",
+                                                span { style: if t.done { "text-decoration:line-through;color:var(--text-muted);" } else { "" }, "{t.title}" }
+                                                button {
+                                                    class: "ox-lang-btn", r#type: "button",
+                                                    onclick: move |_| {
+                                                        let id = tid.clone();
+                                                        spawn(async move {
+                                                            let _ = toggle_todo_action(id, next_done).await;
+                                                            todos.restart();
+                                                        });
+                                                    },
+                                                    if t.done {
+                                                        if is_fa { "بازگشایی" } else { "Reopen" }
+                                                    } else if is_fa {
+                                                        "انجام شد"
+                                                    } else {
+                                                        "Done"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        Some(Err(e)) => rsx! { div { style: "color:var(--danger);", "{e}" } },
+                        None => rsx! { div { "..." } },
+                    }
                 }
             }
         }
