@@ -27,6 +27,6 @@ DEFINE INDEX IF NOT EXISTS idx_ship_waybill ON shipments FIELDS waybill_no;
 
 -- Phase 18: Equipment Calibration & Shift Attendance
 DEFINE TABLE IF NOT EXISTS equipment_calibrations SCHEMALESS;
-DEFINE INDEX IF NOT EXISTS idx_ecal_code ON equipment_calibrations FIELDS equipment_code UNIQUE;
+DEFINE INDEX IF NOT EXISTS idx_ecal_code ON equipment_calibrations FIELDS tool_code UNIQUE;
 DEFINE TABLE IF NOT EXISTS attendance_logs SCHEMALESS;
 DEFINE INDEX IF NOT EXISTS idx_att_user ON attendance_logs FIELDS user_id;

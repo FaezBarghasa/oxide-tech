@@ -52,7 +52,7 @@ pub async fn dispatch_shipment(
             "shipping_cost_irr cannot be negative.".into(),
         ));
     }
-    let shipment_id = format!("SHP-{}", &Uuid::new_v4().simple().to_string()[..8].to_uppercase());
+    let shipment_id = format!("SHP-{}", Uuid::new_v4().simple().to_string()[..8].to_uppercase());
     let now = Utc::now().to_rfc3339();
 
     ctx.db

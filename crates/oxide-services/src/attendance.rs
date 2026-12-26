@@ -21,7 +21,7 @@ pub async fn check_in(
     actor: &UserRecord,
     method: &str,
 ) -> ServiceResult<AttendanceRecord> {
-    let log_id = format!("ATT-{}", &Uuid::new_v4().simple().to_string()[..8].to_uppercase());
+    let log_id = format!("ATT-{}", Uuid::new_v4().simple().to_string()[..8].to_uppercase());
     let now = Utc::now().to_rfc3339();
     ctx.db
         .inner

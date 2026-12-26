@@ -140,6 +140,7 @@ async fn consume_challenge(
 
 /// Consumes a registration challenge and persists a credential record with initial monotonic `sign_count`.
 /// Note: full COSE/ECDSA attestation verification requires enabling `webauthn-rs` in TLS production.
+#[allow(clippy::too_many_arguments)]
 pub async fn register_credential(
     ctx: &OxideContext,
     actor: &UserRecord,
