@@ -45,6 +45,7 @@ OXIDE_BASE_URL=http://127.0.0.1:8080 npx playwright test tests/e2e/mobile-rtl-wa
 | [docs/DATABASE.md](docs/DATABASE.md) | SurrealDB 4.1.5 schema & indexes, verified gotchas, SurrealKV notes |
 | [docs/API_SERVER_FNS.md](docs/API_SERVER_FNS.md) | Complete Dioxus `#[server]` RPC reference |
 | [docs/FRONTEND_AND_I18N.md](docs/FRONTEND_AND_I18N.md) | Obsidian/Copper tokens, `asset!()` bundling, RTL/LTR bidi & responsive rules |
+| [docs/VISUAL_COMPARISON.md](docs/VISUAL_COMPARISON.md) | Side-by-side all-pages screenshot gallery (Legacy TS/React vs Rust v2.0) |
 | [docs/TESTING_AND_QA.md](docs/TESTING_AND_QA.md) | Quality gates, test inventory, ephemeral Playwright E2E checklist |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Build, deploy, rollback, TLS cookie flags, backups |
 | [CHANGELOG.md](CHANGELOG.md) | Release and commit history (Keep a Changelog format) |
