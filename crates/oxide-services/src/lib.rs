@@ -9,6 +9,7 @@ pub mod cms;
 pub mod comms;
 pub mod crm;
 pub mod error;
+pub mod exports;
 pub mod logistics;
 pub mod mes;
 pub mod mrp;

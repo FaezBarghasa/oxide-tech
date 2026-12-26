@@ -13,5 +13,12 @@
   {"key": "default_tax_pct", "value": "0", "value_type": "number", "category": "SALES", "label_fa": "نرخ مالیات ارزش‌افزوده پیش‌فرض (%)", "label_en": "Default Invoice Tax / VAT Rate (%)"},
   {"key": "default_inflation_buffer_pct", "value": "15", "value_type": "number", "category": "PRICING", "label_fa": "حاشیه اطمینان تورم (%)", "label_en": "Default Macro Inflation Buffer (%)"},
   {"key": "default_currency_display", "value": "TOMAN", "value_type": "string", "category": "PRICING", "label_fa": "واحد نمایش پیش‌فرض مبالغ", "label_en": "Default Currency Display (TOMAN / IRR)"},
-  {"key": "iranian_holidays_extra", "value": "", "value_type": "string", "category": "CALENDAR", "label_fa": "تعطیلات رسمی اضافه (YYYY-MM-DD با ویرگول)", "label_en": "Extra Iranian Public Holidays (comma-separated YYYY-MM-DD)"}
+  {"key": "iranian_holidays_extra", "value": "", "value_type": "string", "category": "CALENDAR", "label_fa": "تعطیلات رسمی اضافه (YYYY-MM-DD با ویرگول)", "label_en": "Extra Iranian Public Holidays (comma-separated YYYY-MM-DD)"},
+  {"key": "pdf_company_title_fa", "value": "اکساید تک — فاکتور بدون ارزش‌افزوده", "value_type": "string", "category": "BRANDING", "label_fa": "عنوان شرکت در فاکتور PDF (فارسی)", "label_en": "PDF Invoice Company Title (FA)"},
+  {"key": "pdf_company_title_en", "value": "OXIDE-TECH — NON-VAT INVOICE", "value_type": "string", "category": "BRANDING", "label_fa": "عنوان شرکت در فاکتور PDF (انگلیسی)", "label_en": "PDF Invoice Company Title (EN)"},
+  {"key": "pdf_company_address", "value": "", "value_type": "string", "category": "BRANDING", "label_fa": "نشانی کارگاه / شرکت در PDF", "label_en": "Workshop / Company Address for PDF"},
+  {"key": "pdf_bank_sheba", "value": "", "value_type": "string", "category": "BRANDING", "label_fa": "شماره شبا برای چاپ در فاکتور", "label_en": "Bank IBAN (Sheba) for PDF"},
+  {"key": "pdf_bank_card", "value": "", "value_type": "string", "category": "BRANDING", "label_fa": "شماره کارت بانکی برای چاپ در فاکتور", "label_en": "Bank Card Number for PDF"},
+  {"key": "pdf_non_vat_disclaimer_en", "value": "VAT: 0 IRR (Non-VAT)", "value_type": "string", "category": "BRANDING", "label_fa": "متن معافیت ارزش‌افزوده در PDF", "label_en": "Non-VAT Disclaimer Text for PDF"},
+  {"key": "pdf_footer_note", "value": "", "value_type": "string", "category": "BRANDING", "label_fa": "پاورقی حقوقی فاکتور PDF", "label_en": "PDF Invoice Legal Footer Note"}
 ]
