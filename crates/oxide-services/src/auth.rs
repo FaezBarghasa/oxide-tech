@@ -416,7 +416,7 @@ pub async fn issue_sms_otp(ctx: &OxideContext, phone: &str) -> ServiceResult<Str
         ));
     }
     let clean = oxide_core::validation::normalize_digits_to_ascii(phone);
-    if !oxide_core::validation::is_valid_iran_mobile(&clean) {
+    if !oxide_core::validation::is_valid_iran_phone(&clean) {
         return Err(ServiceError::BadRequest("Invalid Iranian mobile number.".into()));
     }
     let mut raw = [0u8; 4];

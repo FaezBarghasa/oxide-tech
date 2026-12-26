@@ -235,6 +235,21 @@ pub async fn record_quality_strike(
             .bind(("ts", now.clone()))
             .await
             .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+        // Auto-inject urgent approval alert into Faez/Monib/Operations Smart To-Do Hub
+        let approvers_res = ctx
+            .db
+            .inner
+            .query("SELECT VALUE type::string(id) FROM users WHERE role IN ['super_admin', 'ops_manager', 'operations'] AND status = 'active';")
+            .await;
+        if let Ok(mut res) = approvers_res
+            && let Ok(uids) = res.take::<Vec<String>>(0)
+        {
+            let msg = format!("Strike #{strike_number} approval pending for {worker} ({pid})");
+            for uid in uids {
+                let _ = crate::todos::inject_factory_alert(ctx, &uid, &msg, true).await;
+            }
+        }
         Some(pid)
     } else {
         None
@@ -283,18 +298,43 @@ pub async fn record_quality_strike(
     })
 }
 
-/// Approve or reject a pending quality penalty proposal (`super_admin` or `ops_manager`).
+/// Approve or reject a pending quality penalty proposal (`super_admin`, `ops_manager`, or `operations`).
+/// Enforces conflict-of-interest lock: an operator can never approve a penalty targeting themselves.
 pub async fn decide_strike_proposal(
     ctx: &OxideContext,
     actor: &UserRecord,
     proposal_id: &str,
     approve: bool,
 ) -> ServiceResult<StrikeProposal> {
-    if !matches!(actor.role.as_str(), "super_admin" | "ops_manager") {
+    if !matches!(actor.role.as_str(), "super_admin" | "ops_manager" | "operations") {
         return Err(ServiceError::Forbidden(
-            "Only super_admin or ops_manager can approve quality penalties.".into(),
+            "Only super_admin, ops_manager, or operations can approve quality penalties.".into(),
         ));
     }
+    let mut check_res = ctx
+        .db
+        .inner
+        .query(
+            "SELECT worker_id FROM quality_strike_proposals \
+             WHERE (type::string(id) = $id OR id = type::record('quality_strike_proposals', $id) OR string::contains(type::string(id), $id)) AND status = 'PENDING' LIMIT 1;",
+        )
+        .bind(("id", proposal_id.trim().to_string()))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let target_rows: Vec<serde_json::Value> = check_res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    if let Some(target_worker) = target_rows
+        .first()
+        .and_then(|v| v.get("worker_id"))
+        .and_then(|v| v.as_str())
+        && (target_worker == actor.id || target_worker.eq_ignore_ascii_case(&actor.username))
+    {
+        return Err(ServiceError::Forbidden(
+            "Conflict of interest: cannot approve or reject your own quality penalty.".into(),
+        ));
+    }
+
     let next_status = if approve { "APPROVED" } else { "REJECTED" };
     let mut res = ctx
         .db
@@ -327,4 +367,82 @@ pub async fn decide_strike_proposal(
     )
     .await;
     Ok(prop)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, SurrealValue)]
+pub struct PieceworkAccrual {
+    pub id: String,
+    pub worker_id: String,
+    pub workorder_id: String,
+    pub qty_completed: i64,
+    pub unit_rate_irr: i64,
+    pub total_irr: i64,
+    pub lot_qr_enabled: bool,
+    pub created_at: String,
+}
+
+/// Immediate off-BOM piecework accrual into `Accrued Wages Payable - OX` with strict integer `Rial(i64)` math.
+/// Batch quantity tracking only (zero internal serial numbers; `enable_lot_qr_sticker` defaults to `false`).
+pub async fn accrue_piecework(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    worker_id: &str,
+    workorder_id: &str,
+    qty_completed: i64,
+    unit_rate_irr: i64,
+) -> ServiceResult<PieceworkAccrual> {
+    if qty_completed <= 0 || unit_rate_irr <= 0 {
+        return Err(ServiceError::BadRequest(
+            "qty_completed and unit_rate_irr must be positive integers.".into(),
+        ));
+    }
+    let total_irr = qty_completed
+        .checked_mul(unit_rate_irr)
+        .ok_or_else(|| ServiceError::BadRequest("Piecework total IRR overflow.".into()))?;
+    let lot_qr_enabled = crate::settings::get_setting_bool(ctx, "enable_lot_qr_sticker", false);
+    let id = format!("PWK-{}", &Uuid::new_v4().simple().to_string()[..10]);
+    let now = Utc::now().to_rfc3339();
+    ctx.db
+        .inner
+        .query(
+            "CREATE piecework_accruals CONTENT {
+                id: $id, worker_id: $wid, workorder_id: $wo,
+                qty_completed: $qty, unit_rate_irr: $rate, total_irr: $tot,
+                account: 'Accrued Wages Payable - OX',
+                lot_qr_enabled: $qr, recorded_by: $actor, created_at: $ts
+            };",
+        )
+        .bind(("id", id.clone()))
+        .bind(("wid", worker_id.trim().to_string()))
+        .bind(("wo", workorder_id.trim().to_string()))
+        .bind(("qty", qty_completed))
+        .bind(("rate", unit_rate_irr))
+        .bind(("tot", total_irr))
+        .bind(("qr", lot_qr_enabled))
+        .bind(("actor", actor.username.clone()))
+        .bind(("ts", now.clone()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "ثبت کارکرد قطعه‌کاری (خارج از BOM)",
+        &format!("Accrued {total_irr} IRR for {worker_id} on {workorder_id} (qty={qty_completed})"),
+        workorder_id,
+        "info",
+    )
+    .await;
+
+    Ok(PieceworkAccrual {
+        id,
+        worker_id: worker_id.trim().to_string(),
+        workorder_id: workorder_id.trim().to_string(),
+        qty_completed,
+        unit_rate_irr,
+        total_irr,
+        lot_qr_enabled,
+        created_at: now,
+    })
 }

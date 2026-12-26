@@ -165,11 +165,35 @@ async fn mes_three_strike_warning_then_approval_gate() {
     assert!(s4.penalty_pending);
     let pid = s4.proposal_id.expect("proposal id");
 
+    // Conflict-of-interest lock: worker (Karen/Marjan) cannot self-approve a 4th-strike penalty
+    let self_err = decide_strike_proposal(&ctx, &worker, &pid, true).await;
+    assert!(matches!(self_err, Err(oxide_services::ServiceError::Forbidden(_))));
+
+    // Even if a manager record shares the same worker_id, self-approval is blocked
+    let mut self_mgr = worker.clone();
+    self_mgr.role = "operations".into();
+    let self_mgr_err = decide_strike_proposal(&ctx, &self_mgr, &pid, true).await;
+    assert!(matches!(self_mgr_err, Err(oxide_services::ServiceError::Forbidden(_))));
+
     // Approve by Faez/super_admin
     let decided = decide_strike_proposal(&ctx, &approver, &pid, true)
         .await
         .expect("decide");
     assert_eq!(decided.status, "APPROVED");
+
+    // Immediate off-BOM piecework accrual with dormant lot QR flag default false
+    let acc = oxide_services::mes::accrue_piecework(
+        &ctx,
+        &approver,
+        &worker.id,
+        "WO-50",
+        50,
+        12_000,
+    )
+    .await
+    .expect("accrue piecework");
+    assert_eq!(acc.total_irr, 600_000);
+    assert!(!acc.lot_qr_enabled);
 }
 
 #[tokio::test]
