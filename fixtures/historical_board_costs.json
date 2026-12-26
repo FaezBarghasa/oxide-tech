@@ -1,8 +1,1342 @@
 [
-  {"id": "hbc-1400", "year_jalali": "1400", "avg_board_cost_irr": 18200000, "avg_sale_price_irr": 29500000, "margin_pct": 38.3},
-  {"id": "hbc-1401", "year_jalali": "1401", "avg_board_cost_irr": 26400000, "avg_sale_price_irr": 42000000, "margin_pct": 37.1},
-  {"id": "hbc-1402", "year_jalali": "1402", "avg_board_cost_irr": 34800000, "avg_sale_price_irr": 56500000, "margin_pct": 38.4},
-  {"id": "hbc-1403", "year_jalali": "1403", "avg_board_cost_irr": 43100000, "avg_sale_price_irr": 70000000, "margin_pct": 38.4},
-  {"id": "hbc-1404", "year_jalali": "1404", "avg_board_cost_irr": 48500000, "avg_sale_price_irr": 78000000, "margin_pct": 37.8},
-  {"id": "hbc-1405", "year_jalali": "1405", "avg_board_cost_irr": 53200000, "avg_sale_price_irr": 86500000, "margin_pct": 38.5}
+  {
+    "id": "hbc-1401-001",
+    "year_jalali": "1401",
+    "board_name_fa": "برد جنرال",
+    "avg_board_cost_irr": 2625577,
+    "avg_sale_price_irr": 3800000,
+    "markup_ratio": 1.7273,
+    "margin_pct": 30.91,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-002",
+    "year_jalali": "1401",
+    "board_name_fa": "برد یخچال",
+    "avg_board_cost_irr": 2920707,
+    "avg_sale_price_irr": 4100000,
+    "markup_ratio": 1.7083,
+    "margin_pct": 28.76,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-003",
+    "year_jalali": "1401",
+    "board_name_fa": "بن ماری - فور - اتوو",
+    "avg_board_cost_irr": 2950000,
+    "avg_sale_price_irr": 5300000,
+    "markup_ratio": 1.7966,
+    "margin_pct": 44.34,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-004",
+    "year_jalali": "1401",
+    "board_name_fa": "فور - اتوو   دو سنسور",
+    "avg_board_cost_irr": 3150000,
+    "avg_sale_price_irr": 5600000,
+    "markup_ratio": 1.7778,
+    "margin_pct": 43.75,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-005",
+    "year_jalali": "1401",
+    "board_name_fa": "یخچال تک سنسور",
+    "avg_board_cost_irr": 3150000,
+    "avg_sale_price_irr": 5600000,
+    "markup_ratio": 1.7778,
+    "margin_pct": 43.75,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-006",
+    "year_jalali": "1401",
+    "board_name_fa": "یخچال دو سنسور",
+    "avg_board_cost_irr": 3350000,
+    "avg_sale_price_irr": 5900000,
+    "markup_ratio": 1.7612,
+    "margin_pct": 43.22,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-007",
+    "year_jalali": "1401",
+    "board_name_fa": "برد نمایشگر افقی",
+    "avg_board_cost_irr": 992903,
+    "avg_sale_price_irr": 1650000,
+    "markup_ratio": 1.9412,
+    "margin_pct": 39.82,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-008",
+    "year_jalali": "1401",
+    "board_name_fa": "برد نمایشگر عمودی",
+    "avg_board_cost_irr": 984102,
+    "avg_sale_price_irr": 1650000,
+    "markup_ratio": 1.9412,
+    "margin_pct": 40.36,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-009",
+    "year_jalali": "1401",
+    "board_name_fa": "برد نمایشگر کلیدی",
+    "avg_board_cost_irr": 834901,
+    "avg_sale_price_irr": 1650000,
+    "markup_ratio": 2.1429,
+    "margin_pct": 49.4,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-010",
+    "year_jalali": "1401",
+    "board_name_fa": "شیمی فن",
+    "avg_board_cost_irr": 3056815,
+    "avg_sale_price_irr": 4700000,
+    "markup_ratio": 1.5667,
+    "margin_pct": 34.96,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-011",
+    "year_jalali": "1401",
+    "board_name_fa": "برد کوره",
+    "avg_board_cost_irr": 1839370,
+    "avg_sale_price_irr": 2750000,
+    "markup_ratio": 1.7188,
+    "margin_pct": 33.11,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-012",
+    "year_jalali": "1401",
+    "board_name_fa": "کوره",
+    "avg_board_cost_irr": 2450000,
+    "avg_sale_price_irr": 5300000,
+    "markup_ratio": 2.1633,
+    "margin_pct": 53.77,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-013",
+    "year_jalali": "1401",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 3082945,
+    "avg_sale_price_irr": 4500000,
+    "markup_ratio": 1.6981,
+    "margin_pct": 31.49,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-014",
+    "year_jalali": "1401",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 4370000,
+    "avg_sale_price_irr": 8200000,
+    "markup_ratio": 1.8764,
+    "margin_pct": 46.71,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-015",
+    "year_jalali": "1401",
+    "board_name_fa": "رله هود میکروبیولوژی",
+    "avg_board_cost_irr": 1777450,
+    "avg_sale_price_irr": 2950000,
+    "markup_ratio": 1.7151,
+    "margin_pct": 39.75,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-016",
+    "year_jalali": "1401",
+    "board_name_fa": "برد میکسرمگا 8",
+    "avg_board_cost_irr": 2887533,
+    "avg_sale_price_irr": 4400000,
+    "markup_ratio": 1.6923,
+    "margin_pct": 34.37,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-017",
+    "year_jalali": "1401",
+    "board_name_fa": "میکسر مگا 8",
+    "avg_board_cost_irr": 3450000,
+    "avg_sale_price_irr": 6400000,
+    "markup_ratio": 1.8551,
+    "margin_pct": 46.09,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-018",
+    "year_jalali": "1401",
+    "board_name_fa": "برد سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 2984613,
+    "avg_sale_price_irr": 4600000,
+    "markup_ratio": 1.7037,
+    "margin_pct": 35.12,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-019",
+    "year_jalali": "1401",
+    "board_name_fa": "سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 3600000,
+    "avg_sale_price_irr": 7000000,
+    "markup_ratio": 1.9444,
+    "margin_pct": 48.57,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-020",
+    "year_jalali": "1401",
+    "board_name_fa": "برد سانتریفیوژ مگا16",
+    "avg_board_cost_irr": 3935552,
+    "avg_sale_price_irr": 6100000,
+    "markup_ratio": 1.6944,
+    "margin_pct": 35.48,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-021",
+    "year_jalali": "1401",
+    "board_name_fa": "سانتریفیوژ مگا 16",
+    "avg_board_cost_irr": 4500000,
+    "avg_sale_price_irr": 7600000,
+    "markup_ratio": 1.6889,
+    "margin_pct": 40.79,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-022",
+    "year_jalali": "1401",
+    "board_name_fa": "نمایشگر سانتری فیوژ کلیدی دوسگمنت",
+    "avg_board_cost_irr": 1456955,
+    "avg_sale_price_irr": 1700000,
+    "markup_ratio": 1.7,
+    "margin_pct": 14.3,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-023",
+    "year_jalali": "1401",
+    "board_name_fa": "برد دور شمار دیجیتال",
+    "avg_board_cost_irr": 2264412,
+    "avg_sale_price_irr": 3600000,
+    "markup_ratio": 1.2,
+    "margin_pct": 37.1,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1401-024",
+    "year_jalali": "1401",
+    "board_name_fa": "ژربر",
+    "avg_board_cost_irr": 4000000,
+    "avg_sale_price_irr": 5600000,
+    "markup_ratio": 1.4,
+    "margin_pct": 28.57,
+    "source_file": "قیمت تمام شده بردها 1401 .xls"
+  },
+  {
+    "id": "hbc-1402-025",
+    "year_jalali": "1402",
+    "board_name_fa": "برد جنرال",
+    "avg_board_cost_irr": 3317255,
+    "avg_sale_price_irr": 5500000,
+    "markup_ratio": 1.6418,
+    "margin_pct": 39.69,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-026",
+    "year_jalali": "1402",
+    "board_name_fa": "برد یخچال",
+    "avg_board_cost_irr": 3551905,
+    "avg_sale_price_irr": 6000000,
+    "markup_ratio": 1.6667,
+    "margin_pct": 40.8,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-027",
+    "year_jalali": "1402",
+    "board_name_fa": "برد جنرالAC",
+    "avg_board_cost_irr": 3865065,
+    "avg_sale_price_irr": 6500000,
+    "markup_ratio": 1.6667,
+    "margin_pct": 40.54,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-028",
+    "year_jalali": "1402",
+    "board_name_fa": "بن ماری - فور - اتوو",
+    "avg_board_cost_irr": 4379250,
+    "avg_sale_price_irr": 7500000,
+    "markup_ratio": 1.7045,
+    "margin_pct": 41.61,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-029",
+    "year_jalali": "1402",
+    "board_name_fa": "فور - اتوو   دو سنسور",
+    "avg_board_cost_irr": 4600000,
+    "avg_sale_price_irr": 7900000,
+    "markup_ratio": 1.7174,
+    "margin_pct": 41.77,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-030",
+    "year_jalali": "1402",
+    "board_name_fa": "یخچال تک سنسور",
+    "avg_board_cost_irr": 4613900,
+    "avg_sale_price_irr": 8000000,
+    "markup_ratio": 1.7204,
+    "margin_pct": 42.33,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-031",
+    "year_jalali": "1402",
+    "board_name_fa": "یخچال دو سنسور",
+    "avg_board_cost_irr": 4850000,
+    "avg_sale_price_irr": 8400000,
+    "markup_ratio": 1.732,
+    "margin_pct": 42.26,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-032",
+    "year_jalali": "1402",
+    "board_name_fa": "بن ماری - فور - اتوو   AC    ُ",
+    "avg_board_cost_irr": 4927060,
+    "avg_sale_price_irr": 8500000,
+    "markup_ratio": 1.7172,
+    "margin_pct": 42.03,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-033",
+    "year_jalali": "1402",
+    "board_name_fa": "یخچال تک سنسور   AC",
+    "avg_board_cost_irr": 5200000,
+    "avg_sale_price_irr": 9400000,
+    "markup_ratio": 1.8077,
+    "margin_pct": 44.68,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-034",
+    "year_jalali": "1402",
+    "board_name_fa": "برد نمایشگر افقی",
+    "avg_board_cost_irr": 1061995,
+    "avg_sale_price_irr": 1950000,
+    "markup_ratio": 1.8396,
+    "margin_pct": 45.54,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-035",
+    "year_jalali": "1402",
+    "board_name_fa": "برد نمایشگر عمودی",
+    "avg_board_cost_irr": 1051180,
+    "avg_sale_price_irr": 1950000,
+    "markup_ratio": 1.8571,
+    "margin_pct": 46.09,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-036",
+    "year_jalali": "1402",
+    "board_name_fa": "برد نمایشگر کلیدی",
+    "avg_board_cost_irr": 936740,
+    "avg_sale_price_irr": 1950000,
+    "markup_ratio": 2.0526,
+    "margin_pct": 51.96,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-037",
+    "year_jalali": "1402",
+    "board_name_fa": "شیمی فن",
+    "avg_board_cost_irr": 4183175,
+    "avg_sale_price_irr": 6800000,
+    "markup_ratio": 1.619,
+    "margin_pct": 38.48,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-038",
+    "year_jalali": "1402",
+    "board_name_fa": "شیمی فن AC",
+    "avg_board_cost_irr": 5067066,
+    "avg_sale_price_irr": 7800000,
+    "markup_ratio": 1.56,
+    "margin_pct": 35.04,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-039",
+    "year_jalali": "1402",
+    "board_name_fa": "برد کوره",
+    "avg_board_cost_irr": 2400525,
+    "avg_sale_price_irr": 2750000,
+    "markup_ratio": 1.1364,
+    "margin_pct": 12.71,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-040",
+    "year_jalali": "1402",
+    "board_name_fa": "کوره",
+    "avg_board_cost_irr": 3462520,
+    "avg_sale_price_irr": 6200000,
+    "markup_ratio": 1.7714,
+    "margin_pct": 44.15,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-041",
+    "year_jalali": "1402",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 5095250,
+    "avg_sale_price_irr": 4500000,
+    "markup_ratio": 0.8824,
+    "margin_pct": -13.23,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-042",
+    "year_jalali": "1402",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 7199850,
+    "avg_sale_price_irr": 12000000,
+    "markup_ratio": 1.6901,
+    "margin_pct": 40.0,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-043",
+    "year_jalali": "1402",
+    "board_name_fa": "رله هود میکروبیولوژی",
+    "avg_board_cost_irr": 2104600,
+    "avg_sale_price_irr": 2950000,
+    "markup_ratio": 1.5526,
+    "margin_pct": 28.66,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-044",
+    "year_jalali": "1402",
+    "board_name_fa": "برد میکسرمگا 8",
+    "avg_board_cost_irr": 3616700,
+    "avg_sale_price_irr": 4400000,
+    "markup_ratio": 1.4426,
+    "margin_pct": 17.8,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-045",
+    "year_jalali": "1402",
+    "board_name_fa": "میکسر مگا 8",
+    "avg_board_cost_irr": 4678695,
+    "avg_sale_price_irr": 8000000,
+    "markup_ratio": 1.7021,
+    "margin_pct": 41.52,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-046",
+    "year_jalali": "1402",
+    "board_name_fa": "برد سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 3715750,
+    "avg_sale_price_irr": 4600000,
+    "markup_ratio": 1.2267,
+    "margin_pct": 19.22,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-047",
+    "year_jalali": "1402",
+    "board_name_fa": "سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 5015700,
+    "avg_sale_price_irr": 9500000,
+    "markup_ratio": 1.9,
+    "margin_pct": 47.2,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-048",
+    "year_jalali": "1402",
+    "board_name_fa": "برد سانتریفیوژ مگا16",
+    "avg_board_cost_irr": 4968160,
+    "avg_sale_price_irr": 6100000,
+    "markup_ratio": 1.2323,
+    "margin_pct": 18.55,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-049",
+    "year_jalali": "1402",
+    "board_name_fa": "سانتریفیوژ مگا 16",
+    "avg_board_cost_irr": 6268110,
+    "avg_sale_price_irr": 11000000,
+    "markup_ratio": 1.7685,
+    "margin_pct": 43.02,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-050",
+    "year_jalali": "1402",
+    "board_name_fa": "نمایشگر سانتری فیوژ کلیدی دوسگمنت",
+    "avg_board_cost_irr": 1299950,
+    "avg_sale_price_irr": 2400000,
+    "markup_ratio": 1.8462,
+    "margin_pct": 45.84,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-051",
+    "year_jalali": "1402",
+    "board_name_fa": "برد دور شمار دیجیتال",
+    "avg_board_cost_irr": 2812635,
+    "avg_sale_price_irr": 4800000,
+    "markup_ratio": 1.6842,
+    "margin_pct": 41.4,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1402-052",
+    "year_jalali": "1402",
+    "board_name_fa": "ژربر",
+    "avg_board_cost_irr": 4828100,
+    "avg_sale_price_irr": 5600000,
+    "markup_ratio": 1.1667,
+    "margin_pct": 13.78,
+    "source_file": "قیمت تمام شده بردها 1402 .xls"
+  },
+  {
+    "id": "hbc-1403-053",
+    "year_jalali": "1403",
+    "board_name_fa": "برد جنرال",
+    "avg_board_cost_irr": 4145505,
+    "avg_sale_price_irr": 6600000,
+    "markup_ratio": 1.7143,
+    "margin_pct": 37.19,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-054",
+    "year_jalali": "1403",
+    "board_name_fa": "برد یخچال",
+    "avg_board_cost_irr": 4445245,
+    "avg_sale_price_irr": 7000000,
+    "markup_ratio": 1.7073,
+    "margin_pct": 36.5,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-055",
+    "year_jalali": "1403",
+    "board_name_fa": "برد جنرالAC",
+    "avg_board_cost_irr": 5933965,
+    "avg_sale_price_irr": 8000000,
+    "markup_ratio": 1.3333,
+    "margin_pct": 25.83,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-056",
+    "year_jalali": "1403",
+    "board_name_fa": "بن ماری - فور - اتوو",
+    "avg_board_cost_irr": 5513090,
+    "avg_sale_price_irr": 8700000,
+    "markup_ratio": 1.6415,
+    "margin_pct": 36.63,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-057",
+    "year_jalali": "1403",
+    "board_name_fa": "فور - اتوو   دو سنسور",
+    "avg_board_cost_irr": 5500000,
+    "avg_sale_price_irr": 9400000,
+    "markup_ratio": 1.7091,
+    "margin_pct": 41.49,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-058",
+    "year_jalali": "1403",
+    "board_name_fa": "یخچال تک سنسور",
+    "avg_board_cost_irr": 5812830,
+    "avg_sale_price_irr": 9100000,
+    "markup_ratio": 1.6396,
+    "margin_pct": 36.12,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-059",
+    "year_jalali": "1403",
+    "board_name_fa": "یخچال دو سنسور",
+    "avg_board_cost_irr": 5700000,
+    "avg_sale_price_irr": 9700000,
+    "markup_ratio": 1.7018,
+    "margin_pct": 41.24,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-060",
+    "year_jalali": "1403",
+    "board_name_fa": "بن ماری - فور - اتوو   AC    ُ",
+    "avg_board_cost_irr": 7301550,
+    "avg_sale_price_irr": 12500000,
+    "markup_ratio": 1.7123,
+    "margin_pct": 41.59,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-061",
+    "year_jalali": "1403",
+    "board_name_fa": "یخچال تک سنسور   AC",
+    "avg_board_cost_irr": 7500000,
+    "avg_sale_price_irr": 13300000,
+    "markup_ratio": 1.7733,
+    "margin_pct": 43.61,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-062",
+    "year_jalali": "1403",
+    "board_name_fa": "برد نمایشگر افقی",
+    "avg_board_cost_irr": 1367585,
+    "avg_sale_price_irr": 2200000,
+    "markup_ratio": 1.5714,
+    "margin_pct": 37.84,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-063",
+    "year_jalali": "1403",
+    "board_name_fa": "برد نمایشگر عمودی",
+    "avg_board_cost_irr": 1356770,
+    "avg_sale_price_irr": 2200000,
+    "markup_ratio": 1.5714,
+    "margin_pct": 38.33,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-064",
+    "year_jalali": "1403",
+    "board_name_fa": "برد نمایشگر کلیدی",
+    "avg_board_cost_irr": 1174260,
+    "avg_sale_price_irr": 2100000,
+    "markup_ratio": 1.75,
+    "margin_pct": 44.08,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-065",
+    "year_jalali": "1403",
+    "board_name_fa": "شیمی فن",
+    "avg_board_cost_irr": 5450835,
+    "avg_sale_price_irr": 6800000,
+    "markup_ratio": 1.2477,
+    "margin_pct": 19.84,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-066",
+    "year_jalali": "1403",
+    "board_name_fa": "شیمی فن AC",
+    "avg_board_cost_irr": 6122316,
+    "avg_sale_price_irr": 7800000,
+    "markup_ratio": 1.2683,
+    "margin_pct": 21.51,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-067",
+    "year_jalali": "1403",
+    "board_name_fa": "برد کوره",
+    "avg_board_cost_irr": 2791335,
+    "avg_sale_price_irr": 4500000,
+    "markup_ratio": 1.7647,
+    "margin_pct": 37.97,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-068",
+    "year_jalali": "1403",
+    "board_name_fa": "کوره",
+    "avg_board_cost_irr": 4158920,
+    "avg_sale_price_irr": 6500000,
+    "markup_ratio": 1.5476,
+    "margin_pct": 36.02,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-069",
+    "year_jalali": "1403",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 5532270,
+    "avg_sale_price_irr": 8500000,
+    "markup_ratio": 1.6832,
+    "margin_pct": 34.91,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-070",
+    "year_jalali": "1403",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 8278820,
+    "avg_sale_price_irr": 15500000,
+    "markup_ratio": 1.8675,
+    "margin_pct": 46.59,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-071",
+    "year_jalali": "1403",
+    "board_name_fa": "رله هود میکروبیولوژی",
+    "avg_board_cost_irr": 2746550,
+    "avg_sale_price_irr": 5000000,
+    "markup_ratio": 1.7857,
+    "margin_pct": 45.07,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-072",
+    "year_jalali": "1403",
+    "board_name_fa": "برد میکسرمگا 8",
+    "avg_board_cost_irr": 4447266,
+    "avg_sale_price_irr": 7000000,
+    "markup_ratio": 1.6867,
+    "margin_pct": 36.47,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-073",
+    "year_jalali": "1403",
+    "board_name_fa": "میکسر مگا 8",
+    "avg_board_cost_irr": 5814851,
+    "avg_sale_price_irr": 14000000,
+    "markup_ratio": 2.4138,
+    "margin_pct": 58.47,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-074",
+    "year_jalali": "1403",
+    "board_name_fa": "برد سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 4577166,
+    "avg_sale_price_irr": 7500000,
+    "markup_ratio": 1.7442,
+    "margin_pct": 38.97,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-075",
+    "year_jalali": "1403",
+    "board_name_fa": "سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 5952296,
+    "avg_sale_price_irr": 15500000,
+    "markup_ratio": 2.6724,
+    "margin_pct": 61.6,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-076",
+    "year_jalali": "1403",
+    "board_name_fa": "برد سانتریفیوژ مگا16",
+    "avg_board_cost_irr": 5606246,
+    "avg_sale_price_irr": 9500000,
+    "markup_ratio": 1.7117,
+    "margin_pct": 40.99,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-077",
+    "year_jalali": "1403",
+    "board_name_fa": "سانتریفیوژ مگا 16",
+    "avg_board_cost_irr": 6981376,
+    "avg_sale_price_irr": 16000000,
+    "markup_ratio": 2.2857,
+    "margin_pct": 56.37,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-078",
+    "year_jalali": "1403",
+    "board_name_fa": "نمایشگر سانتری فیوژ کلیدی دوسگمنت",
+    "avg_board_cost_irr": 1375130,
+    "avg_sale_price_irr": 2400000,
+    "markup_ratio": 1.7778,
+    "margin_pct": 42.7,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-079",
+    "year_jalali": "1403",
+    "board_name_fa": "برد دور شمار دیجیتال",
+    "avg_board_cost_irr": 3126161,
+    "avg_sale_price_irr": 5400000,
+    "markup_ratio": 1.8621,
+    "margin_pct": 42.11,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-080",
+    "year_jalali": "1403",
+    "board_name_fa": "ژربر",
+    "avg_board_cost_irr": 5160720,
+    "avg_sale_price_irr": 8700000,
+    "markup_ratio": 1.7059,
+    "margin_pct": 40.68,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1403-081",
+    "year_jalali": "1403",
+    "board_name_fa": "کلنی کانتر",
+    "avg_board_cost_irr": 3268190,
+    "avg_sale_price_irr": 3500000,
+    "markup_ratio": 1.2238,
+    "margin_pct": 6.62,
+    "source_file": "قیمت تمام شده بردها 1403 .xls"
+  },
+  {
+    "id": "hbc-1404-082",
+    "year_jalali": "1404",
+    "board_name_fa": "برد جنرالAC",
+    "avg_board_cost_irr": 9438514,
+    "avg_sale_price_irr": 8000000,
+    "markup_ratio": 0.8421,
+    "margin_pct": -17.98,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-083",
+    "year_jalali": "1404",
+    "board_name_fa": "بن ماری - فور - اتوو   AC    ُ",
+    "avg_board_cost_irr": 11135566,
+    "avg_sale_price_irr": 22000000,
+    "markup_ratio": 1.9298,
+    "margin_pct": 49.38,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-084",
+    "year_jalali": "1404",
+    "board_name_fa": "برد جنرال آرم",
+    "avg_board_cost_irr": 7948114,
+    "avg_sale_price_irr": 0,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-085",
+    "year_jalali": "1404",
+    "board_name_fa": "یخچال تک سنسور   AC",
+    "avg_board_cost_irr": 11700000,
+    "avg_sale_price_irr": 23000000,
+    "markup_ratio": 1.9658,
+    "margin_pct": 49.13,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-086",
+    "year_jalali": "1404",
+    "board_name_fa": "برد نمایشگر افقی",
+    "avg_board_cost_irr": 1697052,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 1.4706,
+    "margin_pct": 32.12,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-087",
+    "year_jalali": "1404",
+    "board_name_fa": "برد نمایشگر عمودی",
+    "avg_board_cost_irr": 1673568,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 1.7857,
+    "margin_pct": 33.06,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-088",
+    "year_jalali": "1404",
+    "board_name_fa": "برد نمایشگر کلیدی",
+    "avg_board_cost_irr": 1481364,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 2.0833,
+    "margin_pct": 40.75,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-089",
+    "year_jalali": "1404",
+    "board_name_fa": "شیمی فن",
+    "avg_board_cost_irr": 8934630,
+    "avg_sale_price_irr": 15500000,
+    "markup_ratio": 1.7318,
+    "margin_pct": 42.36,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-090",
+    "year_jalali": "1404",
+    "board_name_fa": "شیمی فن AC",
+    "avg_board_cost_irr": 10346991,
+    "avg_sale_price_irr": 18500000,
+    "markup_ratio": 1.7619,
+    "margin_pct": 44.07,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-091",
+    "year_jalali": "1404",
+    "board_name_fa": "برد کوره",
+    "avg_board_cost_irr": 4578570,
+    "avg_sale_price_irr": 5000000,
+    "markup_ratio": 1.7857,
+    "margin_pct": 8.43,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-092",
+    "year_jalali": "1404",
+    "board_name_fa": "کوره",
+    "avg_board_cost_irr": 6275622,
+    "avg_sale_price_irr": 15000000,
+    "markup_ratio": 2.381,
+    "margin_pct": 58.16,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-093",
+    "year_jalali": "1404",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 7868530,
+    "avg_sale_price_irr": 9000000,
+    "markup_ratio": 1.2857,
+    "margin_pct": 12.57,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-094",
+    "year_jalali": "1404",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 12136110,
+    "avg_sale_price_irr": 25000000,
+    "markup_ratio": 2.0576,
+    "margin_pct": 51.46,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-095",
+    "year_jalali": "1404",
+    "board_name_fa": "رله هود میکروبیولوژی",
+    "avg_board_cost_irr": 4267580,
+    "avg_sale_price_irr": 5000000,
+    "markup_ratio": 1.3889,
+    "margin_pct": 14.65,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-096",
+    "year_jalali": "1404",
+    "board_name_fa": "برد میکسرمگا 8",
+    "avg_board_cost_irr": 6581044,
+    "avg_sale_price_irr": 7000000,
+    "markup_ratio": 1.2281,
+    "margin_pct": 5.99,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-097",
+    "year_jalali": "1404",
+    "board_name_fa": "میکسر مگا 8",
+    "avg_board_cost_irr": 8278096,
+    "avg_sale_price_irr": 16000000,
+    "markup_ratio": 1.9277,
+    "margin_pct": 48.26,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-098",
+    "year_jalali": "1404",
+    "board_name_fa": "برد سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 6715144,
+    "avg_sale_price_irr": 7500000,
+    "markup_ratio": 1.2931,
+    "margin_pct": 10.46,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-099",
+    "year_jalali": "1404",
+    "board_name_fa": "سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 8869234,
+    "avg_sale_price_irr": 17000000,
+    "markup_ratio": 1.9101,
+    "margin_pct": 47.83,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-100",
+    "year_jalali": "1404",
+    "board_name_fa": "برد سانتریفیوژ مگا16",
+    "avg_board_cost_irr": 6874590,
+    "avg_sale_price_irr": 9500000,
+    "markup_ratio": 1.4394,
+    "margin_pct": 27.64,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-101",
+    "year_jalali": "1404",
+    "board_name_fa": "سانتریفیوژ مگا 16",
+    "avg_board_cost_irr": 9028680,
+    "avg_sale_price_irr": 19000000,
+    "markup_ratio": 2.1111,
+    "margin_pct": 52.48,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-102",
+    "year_jalali": "1404",
+    "board_name_fa": "نمایشگر سانتری فیوژ کلیدی دوسگمنت",
+    "avg_board_cost_irr": 2154090,
+    "avg_sale_price_irr": 2400000,
+    "markup_ratio": 1.2,
+    "margin_pct": 10.25,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-103",
+    "year_jalali": "1404",
+    "board_name_fa": "برد دور شمار دیجیتال",
+    "avg_board_cost_irr": 4751070,
+    "avg_sale_price_irr": 5400000,
+    "markup_ratio": 1.35,
+    "margin_pct": 12.02,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-104",
+    "year_jalali": "1404",
+    "board_name_fa": "ژربر",
+    "avg_board_cost_irr": 5916200,
+    "avg_sale_price_irr": 15000000,
+    "markup_ratio": 2.5424,
+    "margin_pct": 60.56,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1404-105",
+    "year_jalali": "1404",
+    "board_name_fa": "کلنی کانتر",
+    "avg_board_cost_irr": 4837800,
+    "avg_sale_price_irr": 9000000,
+    "markup_ratio": 1.8367,
+    "margin_pct": 46.25,
+    "source_file": "قیمت تمام شده بردها 1404.xls"
+  },
+  {
+    "id": "hbc-1405-106",
+    "year_jalali": "1405",
+    "board_name_fa": "برد جنرالAC",
+    "avg_board_cost_irr": 17181800,
+    "avg_sale_price_irr": 8000000,
+    "markup_ratio": 0.5,
+    "margin_pct": -114.77,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-107",
+    "year_jalali": "1405",
+    "board_name_fa": "بن ماری - فور - اتوو   AC    ُ",
+    "avg_board_cost_irr": 21955080,
+    "avg_sale_price_irr": 46000000,
+    "markup_ratio": 2.0909,
+    "margin_pct": 52.27,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-108",
+    "year_jalali": "1405",
+    "board_name_fa": "برد جنرال آرم",
+    "avg_board_cost_irr": 16635500,
+    "avg_sale_price_irr": 48000000,
+    "markup_ratio": 3.0968,
+    "margin_pct": 65.34,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-109",
+    "year_jalali": "1405",
+    "board_name_fa": "یخچال تک سنسور   AC",
+    "avg_board_cost_irr": 11700000,
+    "avg_sale_price_irr": 23000000,
+    "markup_ratio": 1.9658,
+    "margin_pct": 49.13,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-110",
+    "year_jalali": "1405",
+    "board_name_fa": "برد نمایشگر افقی",
+    "avg_board_cost_irr": 4773280,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 0.5952,
+    "margin_pct": -90.93,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-111",
+    "year_jalali": "1405",
+    "board_name_fa": "برد نمایشگر عمودی",
+    "avg_board_cost_irr": 4714570,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 0.5952,
+    "margin_pct": -88.58,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-112",
+    "year_jalali": "1405",
+    "board_name_fa": "برد نمایشگر کلیدی",
+    "avg_board_cost_irr": 4326010,
+    "avg_sale_price_irr": 2500000,
+    "markup_ratio": 0.6757,
+    "margin_pct": -73.04,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-113",
+    "year_jalali": "1405",
+    "board_name_fa": "شیمی فن",
+    "avg_board_cost_irr": 12164100,
+    "avg_sale_price_irr": 15500000,
+    "markup_ratio": 1.2917,
+    "margin_pct": 21.52,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-114",
+    "year_jalali": "1405",
+    "board_name_fa": "شیمی فن AC",
+    "avg_board_cost_irr": 15236547,
+    "avg_sale_price_irr": 18500000,
+    "markup_ratio": 1.2333,
+    "margin_pct": 17.64,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-115",
+    "year_jalali": "1405",
+    "board_name_fa": "برد کوره",
+    "avg_board_cost_irr": 11947650,
+    "avg_sale_price_irr": 5000000,
+    "markup_ratio": 1.7857,
+    "margin_pct": -138.95,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-116",
+    "year_jalali": "1405",
+    "board_name_fa": "کوره",
+    "avg_board_cost_irr": 16720930,
+    "avg_sale_price_irr": 30000000,
+    "markup_ratio": 1.7857,
+    "margin_pct": 44.26,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-117",
+    "year_jalali": "1405",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 17781520,
+    "avg_sale_price_irr": 9000000,
+    "markup_ratio": 0.6207,
+    "margin_pct": -97.57,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-118",
+    "year_jalali": "1405",
+    "board_name_fa": "هود میکروبیولوژی",
+    "avg_board_cost_irr": 26323020,
+    "avg_sale_price_irr": 58000000,
+    "markup_ratio": 2.1887,
+    "margin_pct": 54.62,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-119",
+    "year_jalali": "1405",
+    "board_name_fa": "رله هود میکروبیولوژی",
+    "avg_board_cost_irr": 8541500,
+    "avg_sale_price_irr": 5000000,
+    "markup_ratio": 0.8333,
+    "margin_pct": -70.83,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-120",
+    "year_jalali": "1405",
+    "board_name_fa": "برد میکسرمگا 8",
+    "avg_board_cost_irr": 13724260,
+    "avg_sale_price_irr": 7000000,
+    "markup_ratio": 0.56,
+    "margin_pct": -96.06,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-121",
+    "year_jalali": "1405",
+    "board_name_fa": "میکسر مگا 8",
+    "avg_board_cost_irr": 18497540,
+    "avg_sale_price_irr": 44000000,
+    "markup_ratio": 2.3784,
+    "margin_pct": 57.96,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-122",
+    "year_jalali": "1405",
+    "board_name_fa": "برد سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 14134160,
+    "avg_sale_price_irr": 7500000,
+    "markup_ratio": 1.2931,
+    "margin_pct": -88.46,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-123",
+    "year_jalali": "1405",
+    "board_name_fa": "سانتریفیوژ مگا 8",
+    "avg_board_cost_irr": 20799110,
+    "avg_sale_price_irr": 48000000,
+    "markup_ratio": 2.4,
+    "margin_pct": 56.67,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-124",
+    "year_jalali": "1405",
+    "board_name_fa": "برد سانتریفیوژ مگا16",
+    "avg_board_cost_irr": 17082600,
+    "avg_sale_price_irr": 9500000,
+    "markup_ratio": 1.4394,
+    "margin_pct": -79.82,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-125",
+    "year_jalali": "1405",
+    "board_name_fa": "سانتریفیوژ مگا 16",
+    "avg_board_cost_irr": 23747550,
+    "avg_sale_price_irr": 51000000,
+    "markup_ratio": 2.2174,
+    "margin_pct": 53.44,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-126",
+    "year_jalali": "1405",
+    "board_name_fa": "نمایشگر سانتری فیوژ کلیدی دوسگمنت",
+    "avg_board_cost_irr": 6664950,
+    "avg_sale_price_irr": 2400000,
+    "markup_ratio": 1.2,
+    "margin_pct": -177.71,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-127",
+    "year_jalali": "1405",
+    "board_name_fa": "برد دور شمار دیجیتال",
+    "avg_board_cost_irr": 11990950,
+    "avg_sale_price_irr": 27000000,
+    "markup_ratio": 2.25,
+    "margin_pct": 55.59,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-128",
+    "year_jalali": "1405",
+    "board_name_fa": "ژربر",
+    "avg_board_cost_irr": 14017200,
+    "avg_sale_price_irr": 25000000,
+    "markup_ratio": 1.9231,
+    "margin_pct": 43.93,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1405-129",
+    "year_jalali": "1405",
+    "board_name_fa": "کلنی کانتر",
+    "avg_board_cost_irr": 12677700,
+    "avg_sale_price_irr": 9000000,
+    "markup_ratio": 1.8367,
+    "margin_pct": -40.86,
+    "source_file": "قیمت تمام شده بردها 1405.xls"
+  },
+  {
+    "id": "hbc-1400-130",
+    "year_jalali": "1400",
+    "board_name_fa": "برد جنرال",
+    "avg_board_cost_irr": 0,
+    "avg_sale_price_irr": 7300000,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "board_costs_1401.json (col 1400)"
+  },
+  {
+    "id": "hbc-1400-131",
+    "year_jalali": "1400",
+    "board_name_fa": "برد یخچال",
+    "avg_board_cost_irr": 0,
+    "avg_sale_price_irr": 7700000,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "board_costs_1401.json (col 1400)"
+  },
+  {
+    "id": "hbc-1400-132",
+    "year_jalali": "1400",
+    "board_name_fa": "بن ماری - فور - اتوو",
+    "avg_board_cost_irr": 0,
+    "avg_sale_price_irr": 7600000,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "board_costs_1401.json (col 1400)"
+  },
+  {
+    "id": "hbc-1400-133",
+    "year_jalali": "1400",
+    "board_name_fa": "فور - اتوو   دو سنسور",
+    "avg_board_cost_irr": 0,
+    "avg_sale_price_irr": 7800000,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "board_costs_1401.json (col 1400)"
+  },
+  {
+    "id": "hbc-1400-134",
+    "year_jalali": "1400",
+    "board_name_fa": "یخچال تک سنسور",
+    "avg_board_cost_irr": 0,
+    "avg_sale_price_irr": 8200000,
+    "markup_ratio": null,
+    "margin_pct": null,
+    "source_file": "board_costs_1401.json (col 1400)"
+  }
 ]

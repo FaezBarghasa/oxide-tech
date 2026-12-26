@@ -1,5 +1,472 @@
 [
-  {"id": "bi-1", "revision_id": "bom-oven-r1", "designator": "U1", "part_code": "IC-STM32H743VIT6", "qty_per_board": 1, "scrap_pct": 1.5, "matched": true},
-  {"id": "bi-2", "revision_id": "bom-oven-r1", "designator": "Q1", "part_code": "PWR-BTA16-600B", "qty_per_board": 1, "scrap_pct": 2.0, "matched": true},
-  {"id": "bi-3", "revision_id": "bom-oven-r1", "designator": "S1", "part_code": "SNS-NTC-75CM", "qty_per_board": 1, "scrap_pct": 1.0, "matched": true}
+  {
+    "id": "bi-1",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "U1",
+    "part_code": "IC-MCU-ATMEGA8A-AU",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-2",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "U4",
+    "part_code": "IC-SMPS-DK124",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-3",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "U5",
+    "part_code": "IC-OPAMP-LM324",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-4",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "U6",
+    "part_code": "IC-REG-L7809ACV",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-5",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "U2, U3",
+    "part_code": "IC-OPTO-MOC3041",
+    "qty_per_board": 2.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-6",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "Q1",
+    "part_code": "TRIAC-BT139-600E",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-7",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "RL1",
+    "part_code": "RLY-MILONI-12V-10A",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-8",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "D1",
+    "part_code": "DIO-FAST-FR107",
+    "qty_per_board": 1.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-9",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "D2",
+    "part_code": "DIO-SCHOTTKY-1N5822",
+    "qty_per_board": 1.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-10",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "C1",
+    "part_code": "CAP-ELEC-33UF-400V",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-11",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "C2",
+    "part_code": "CAP-ELEC-1000UF-25V",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-12",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "C3",
+    "part_code": "CAP-FILM-100NF-275V-P15",
+    "qty_per_board": 1.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-13",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "C4-C12",
+    "part_code": "CAP-CER-100NF-P2.5",
+    "qty_per_board": 9.0,
+    "scrap_pct": 3.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-14",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "C13",
+    "part_code": "CAP-CER-1NF-2KV",
+    "qty_per_board": 1.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-15",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "J1",
+    "part_code": "HDR-BOX-2X10",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-16",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "TB1, TB2",
+    "part_code": "TERM-KF301-3P-BLUE",
+    "qty_per_board": 2.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-17",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "HS1",
+    "part_code": "HEATSINK-TO220-EXTR",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-18",
+    "revision_id": "bom-brd-general-ac-r1",
+    "designator": "SC1",
+    "part_code": "SCR-ST-4X38",
+    "qty_per_board": 2.0,
+    "scrap_pct": 5.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-19",
+    "revision_id": "bom-brd-display-horiz-r1",
+    "designator": "DISP1",
+    "part_code": "DISP-7SEG-4D-CA",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-20",
+    "revision_id": "bom-brd-display-horiz-r1",
+    "designator": "J1",
+    "part_code": "HDR-BOX-2X10",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-21",
+    "revision_id": "bom-brd-display-horiz-r1",
+    "designator": "C1-C4",
+    "part_code": "CAP-CER-100NF-P2.5",
+    "qty_per_board": 4.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-22",
+    "revision_id": "bom-brd-display-vert-r1",
+    "designator": "DISP1",
+    "part_code": "DISP-7SEG-4D-CA",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-23",
+    "revision_id": "bom-brd-display-vert-r1",
+    "designator": "J1",
+    "part_code": "HDR-BOX-2X10",
+    "qty_per_board": 1.0,
+    "scrap_pct": 1.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-24",
+    "revision_id": "bom-brd-display-vert-r1",
+    "designator": "C1-C4",
+    "part_code": "CAP-CER-100NF-P2.5",
+    "qty_per_board": 4.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-25",
+    "revision_id": "bom-assy-cbl-flat-10p-50cm-r1",
+    "designator": "W1",
+    "part_code": "CBL-FLAT-20PIN",
+    "qty_per_board": 0.5,
+    "scrap_pct": 3.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-26",
+    "revision_id": "bom-assy-cbl-flat-10p-50cm-r1",
+    "designator": "P1, P2",
+    "part_code": "CONN-IDC-2X10-FEM",
+    "qty_per_board": 2.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-27",
+    "revision_id": "bom-assy-cbl-flat-10p-35cm-r1",
+    "designator": "W1",
+    "part_code": "CBL-FLAT-20PIN",
+    "qty_per_board": 0.35,
+    "scrap_pct": 3.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-28",
+    "revision_id": "bom-assy-cbl-flat-10p-35cm-r1",
+    "designator": "P1, P2",
+    "part_code": "CONN-IDC-2X10-FEM",
+    "qty_per_board": 2.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-29",
+    "revision_id": "bom-assy-snsr-oven-75cm-r1",
+    "designator": "PRB-WIRE",
+    "part_code": "CBL-FLAT-20PIN",
+    "qty_per_board": 0.75,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-30",
+    "revision_id": "bom-kit-oven-ctrl-1s-r1",
+    "designator": "MAIN-BOARD",
+    "part_code": "BRD-GENERAL-AC",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-31",
+    "revision_id": "bom-kit-oven-ctrl-1s-r1",
+    "designator": "DISPLAY-PANEL",
+    "part_code": "BRD-DISPLAY-HORIZ",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-32",
+    "revision_id": "bom-kit-oven-ctrl-1s-r1",
+    "designator": "PROBE-CHAMBER",
+    "part_code": "ASSY-SNSR-OVEN-75CM",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-33",
+    "revision_id": "bom-kit-oven-ctrl-1s-r1",
+    "designator": "HARNESS-HMI",
+    "part_code": "ASSY-CBL-FLAT-10P-50CM",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-34",
+    "revision_id": "bom-kit-oven-ctrl-1s-r1",
+    "designator": "MTG-SPACER",
+    "part_code": "STANDOFF-HEX-FM-10MM",
+    "qty_per_board": 4.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-35",
+    "revision_id": "bom-kit-oven-ctrl-2s-r1",
+    "designator": "MAIN-BOARD",
+    "part_code": "BRD-GENERAL-AC",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-36",
+    "revision_id": "bom-kit-oven-ctrl-2s-r1",
+    "designator": "DISPLAY-PANEL",
+    "part_code": "BRD-DISPLAY-VERT",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-37",
+    "revision_id": "bom-kit-oven-ctrl-2s-r1",
+    "designator": "PROBE-1, PROBE-2",
+    "part_code": "ASSY-SNSR-OVEN-75CM",
+    "qty_per_board": 2.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-38",
+    "revision_id": "bom-kit-oven-ctrl-2s-r1",
+    "designator": "HARNESS-HMI",
+    "part_code": "ASSY-CBL-FLAT-10P-50CM",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-39",
+    "revision_id": "bom-kit-oven-ctrl-2s-r1",
+    "designator": "MTG-SPACER",
+    "part_code": "STANDOFF-HEX-FM-10MM",
+    "qty_per_board": 4.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-40",
+    "revision_id": "bom-kit-furnace-40a-r1",
+    "designator": "MAIN-FURNACE",
+    "part_code": "BRD-FURNACE-CTRL",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-41",
+    "revision_id": "bom-kit-furnace-40a-r1",
+    "designator": "DISPLAY-PANEL",
+    "part_code": "BRD-DISPLAY-VERT",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-42",
+    "revision_id": "bom-kit-furnace-40a-r1",
+    "designator": "PROBE-1, PROBE-2",
+    "part_code": "ASSY-SNSR-OVEN-75CM",
+    "qty_per_board": 2.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-43",
+    "revision_id": "bom-kit-furnace-40a-r1",
+    "designator": "HARNESS-HMI",
+    "part_code": "ASSY-CBL-FLAT-10P-35CM",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-44",
+    "revision_id": "bom-kit-centrifuge-m16-r1",
+    "designator": "MAIN-CENTRIFUGE",
+    "part_code": "BRD-MEGA16-CENTRIFUGE",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-45",
+    "revision_id": "bom-kit-centrifuge-m16-r1",
+    "designator": "KEYPAD-CONSOLE",
+    "part_code": "BRD-DISPLAY-HORIZ",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-46",
+    "revision_id": "bom-kit-centrifuge-m16-r1",
+    "designator": "HARNESS-HMI",
+    "part_code": "ASSY-CBL-FLAT-10P-35CM",
+    "qty_per_board": 1.0,
+    "scrap_pct": 0.0,
+    "source_warehouse": "Sub-Assembly Storage - OX",
+    "matched": true
+  },
+  {
+    "id": "bi-47",
+    "revision_id": "bom-kit-centrifuge-m16-r1",
+    "designator": "MTG-SPACER",
+    "part_code": "STANDOFF-HEX-FM-10MM",
+    "qty_per_board": 4.0,
+    "scrap_pct": 2.0,
+    "source_warehouse": "Stores - OX",
+    "matched": true
+  }
 ]
