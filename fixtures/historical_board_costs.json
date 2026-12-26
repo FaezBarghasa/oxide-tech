@@ -1,0 +1,8 @@
+[
+  {"id": "hbc-1400", "year_jalali": "1400", "avg_board_cost_irr": 18200000, "avg_sale_price_irr": 29500000, "margin_pct": 38.3},
+  {"id": "hbc-1401", "year_jalali": "1401", "avg_board_cost_irr": 26400000, "avg_sale_price_irr": 42000000, "margin_pct": 37.1},
+  {"id": "hbc-1402", "year_jalali": "1402", "avg_board_cost_irr": 34800000, "avg_sale_price_irr": 56500000, "margin_pct": 38.4},
+  {"id": "hbc-1403", "year_jalali": "1403", "avg_board_cost_irr": 43100000, "avg_sale_price_irr": 70000000, "margin_pct": 38.4},
+  {"id": "hbc-1404", "year_jalali": "1404", "avg_board_cost_irr": 48500000, "avg_sale_price_irr": 78000000, "margin_pct": 37.8},
+  {"id": "hbc-1405", "year_jalali": "1405", "avg_board_cost_irr": 53200000, "avg_sale_price_irr": 86500000, "margin_pct": 38.5}
+]

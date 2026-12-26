@@ -1,0 +1,72 @@
+[
+  {
+    "id": "CRM-ACC-SHAK",
+    "code": "SHAK",
+    "name_fa": "شکیبایی (VIP OEM)",
+    "name_en": "Shakibaei (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 92,
+    "reorder_cycle_days": 30,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-TASH",
+    "code": "TASH",
+    "name_fa": "تشکر (VIP OEM)",
+    "name_en": "Tashakor (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 88,
+    "reorder_cycle_days": 35,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-MONZ",
+    "code": "MONZ",
+    "name_fa": "منزوی (VIP OEM)",
+    "name_en": "Monzavi (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 85,
+    "reorder_cycle_days": 40,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-KERM",
+    "code": "KERM",
+    "name_fa": "کرمانی (VIP OEM)",
+    "name_en": "Kermani (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 84,
+    "reorder_cycle_days": 45,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-SHIM",
+    "code": "SHIM",
+    "name_fa": "شیماز (VIP OEM)",
+    "name_en": "Shimaz (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 82,
+    "reorder_cycle_days": 45,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-HAST",
+    "code": "HAST",
+    "name_fa": "هستاران (VIP OEM)",
+    "name_en": "Hastaran (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 80,
+    "reorder_cycle_days": 50,
+    "status": "ACTIVE"
+  },
+  {
+    "id": "CRM-ACC-BADR",
+    "code": "BADR",
+    "name_fa": "بدرق‌نژاد (VIP OEM)",
+    "name_en": "Badraqnezhad (VIP OEM)",
+    "tier": "VIP_OEM",
+    "health_score": 79,
+    "reorder_cycle_days": 60,
+    "status": "ACTIVE"
+  }
+]

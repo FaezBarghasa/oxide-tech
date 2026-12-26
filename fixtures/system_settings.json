@@ -1,0 +1,17 @@
+[
+  {"key": "require_sms_verification", "value": "false", "value_type": "boolean", "category": "AUTH", "label_fa": "تایید پیامکی (اختیاری — پیش‌فرض تایید توسط مدیر)", "label_en": "SMS OTP Verification (Optional — Admin-verified by default)"},
+  {"key": "allow_webauthn_biometrics", "value": "true", "value_type": "boolean", "category": "AUTH", "label_fa": "فعال‌سازی ورود بیومتریک / Passkey", "label_en": "Allow WebAuthn Biometric Passkey Login"},
+  {"key": "session_ttl_hours", "value": "12", "value_type": "number", "category": "AUTH", "label_fa": "مدت اعتبار نشست کاربری (ساعت)", "label_en": "User Session TTL (Hours)"},
+  {"key": "max_login_attempts", "value": "10", "value_type": "number", "category": "AUTH", "label_fa": "حداکثر تلاش ناموفق ورود", "label_en": "Max Failed Login Attempts"},
+  {"key": "monthly_mts_buffer_target", "value": "100", "value_type": "number", "category": "MANUFACTURING", "label_fa": "هدف بافر ماهانه Sub-Assembly", "label_en": "Monthly MTS Sub-Assembly Buffer Target"},
+  {"key": "quality_strike_limit", "value": "3", "value_type": "number", "category": "MANUFACTURING", "label_fa": "آستانه جریمه کیفیت (قانون ۳ اخطار)", "label_en": "Quality Strike Penalty Threshold (3-Strike Rule)"},
+  {"key": "strike_penalty_rate_irr", "value": "30000", "value_type": "number", "category": "MANUFACTURING", "label_fa": "نرخ جریمه پس از اخطار سوم (ریال/واحد)", "label_en": "Post-3rd-Strike Quality Penalty Rate (IRR/unit)"},
+  {"key": "enable_lot_qr_sticker", "value": "false", "value_type": "boolean", "category": "MANUFACTURING", "label_fa": "چاپ برچسب QR بچ (غیرفعال تا فاز ۲۲)", "label_en": "Enable Lot QR Stickers (Dormant until Phase 22)"},
+  {"key": "default_prepayment_pct", "value": "50", "value_type": "number", "category": "SALES", "label_fa": "درصد پیش‌پرداخت سفارش OEM (%)", "label_en": "Default OEM Order Prepayment (%)"},
+  {"key": "prepayment_deadline_days", "value": "5", "value_type": "number", "category": "SALES", "label_fa": "مهلت واریز پیش‌پرداخت (روز کاری)", "label_en": "Prepayment Deadline (Business Days)"},
+  {"key": "delivery_grace_hold_days", "value": "10", "value_type": "number", "category": "SALES", "label_fa": "مهلت تسویه و تحویل (روز)", "label_en": "Delivery Hold Grace Window (Days)"},
+  {"key": "default_tax_pct", "value": "0", "value_type": "number", "category": "SALES", "label_fa": "نرخ مالیات ارزش‌افزوده پیش‌فرض (%)", "label_en": "Default Invoice Tax / VAT Rate (%)"},
+  {"key": "default_inflation_buffer_pct", "value": "15", "value_type": "number", "category": "PRICING", "label_fa": "حاشیه اطمینان تورم (%)", "label_en": "Default Macro Inflation Buffer (%)"},
+  {"key": "default_currency_display", "value": "TOMAN", "value_type": "string", "category": "PRICING", "label_fa": "واحد نمایش پیش‌فرض مبالغ", "label_en": "Default Currency Display (TOMAN / IRR)"},
+  {"key": "iranian_holidays_extra", "value": "", "value_type": "string", "category": "CALENDAR", "label_fa": "تعطیلات رسمی اضافه (YYYY-MM-DD با ویرگول)", "label_en": "Extra Iranian Public Holidays (comma-separated YYYY-MM-DD)"}
+]

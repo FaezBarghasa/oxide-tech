@@ -26,6 +26,7 @@ pub struct AuthSession {
 pub struct BootstrapStatus {
     pub admin_claim_required: bool,
     pub allow_webauthn_biometrics: bool,
+    pub require_sms_verification: bool,
 }
 
 fn parse_epoch(ts: &str) -> i64 {
@@ -54,7 +55,16 @@ pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStat
         .unwrap_or(false);
     Ok(BootstrapStatus {
         admin_claim_required: !has_hash,
-        allow_webauthn_biometrics: true,
+        allow_webauthn_biometrics: crate::settings::get_setting_bool(
+            ctx,
+            "allow_webauthn_biometrics",
+            true,
+        ),
+        require_sms_verification: crate::settings::get_setting_bool(
+            ctx,
+            "require_sms_verification",
+            false,
+        ),
     })
 }
 
@@ -148,9 +158,11 @@ pub async fn login(
     password: &str,
     client_key: &str,
 ) -> ServiceResult<AuthSession> {
+    let max_attempts =
+        crate::settings::get_setting_i64(ctx, "max_login_attempts", 10).clamp(3, 1000) as u32;
     let (allowed, retry) =
         ctx.rate_limiter
-            .check(&format!("login:{}", client_key), 10, StdDuration::from_secs(300));
+            .check(&format!("login:{}", client_key), max_attempts, StdDuration::from_secs(300));
     if !allowed {
         return Err(ServiceError::RateLimited(retry));
     }
@@ -187,6 +199,12 @@ pub async fn login(
         .unwrap_or(false);
     if !valid {
         return Err(ServiceError::Unauthorized("Invalid credentials.".into()));
+    }
+    let sms_required = crate::settings::get_setting_bool(ctx, "require_sms_verification", false);
+    if sms_required && !user.phone_verified && user.role != "super_admin" {
+        return Err(ServiceError::Forbidden(
+            "Phone SMS verification is required by system policy.".into(),
+        ));
     }
     issue_session(ctx, user).await
 }
@@ -300,7 +318,8 @@ async fn issue_session(ctx: &OxideContext, user: UserRecord) -> ServiceResult<Au
     let token = generate_session_token();
     let token_hash = hash_session_token(&token);
     let now = Utc::now();
-    let expires_dt = now + Duration::hours(12);
+    let ttl_hours = crate::settings::get_setting_i64(ctx, "session_ttl_hours", 12).clamp(1, 720);
+    let expires_dt = now + Duration::hours(ttl_hours);
     let expires_at = expires_dt.to_rfc3339();
     ctx.db
         .inner

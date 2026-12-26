@@ -1,0 +1,5 @@
+[
+  {"id": "bi-1", "revision_id": "bom-oven-r1", "designator": "U1", "part_code": "IC-STM32H743VIT6", "qty_per_board": 1, "scrap_pct": 1.5, "matched": true},
+  {"id": "bi-2", "revision_id": "bom-oven-r1", "designator": "Q1", "part_code": "PWR-BTA16-600B", "qty_per_board": 1, "scrap_pct": 2.0, "matched": true},
+  {"id": "bi-3", "revision_id": "bom-oven-r1", "designator": "S1", "part_code": "SNS-NTC-75CM", "qty_per_board": 1, "scrap_pct": 1.0, "matched": true}
+]

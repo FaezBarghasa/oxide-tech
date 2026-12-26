@@ -66,3 +66,67 @@ pub fn webauthn_supported() -> bool {
     }
     false
 }
+
+/// Invokes `navigator.credentials.create(options)` in WASM and returns the JSON-serialized response.
+#[cfg(target_arch = "wasm32")]
+pub async fn webauthn_create_credential(options_json: &str) -> Result<String, String> {
+    invoke_credentials_method("create", options_json).await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn webauthn_create_credential(_options_json: &str) -> Result<String, String> {
+    Err("WebAuthn is only available in the browser.".into())
+}
+
+/// Invokes `navigator.credentials.get(options)` in WASM and returns the JSON-serialized assertion.
+#[cfg(target_arch = "wasm32")]
+pub async fn webauthn_get_credential(options_json: &str) -> Result<String, String> {
+    invoke_credentials_method("get", options_json).await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn webauthn_get_credential(_options_json: &str) -> Result<String, String> {
+    Err("WebAuthn is only available in the browser.".into())
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn invoke_credentials_method(method: &str, options_json: &str) -> Result<String, String> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+
+    let window = web_sys::window().ok_or_else(|| "Missing window object".to_string())?;
+    if !js_sys::Reflect::has(&window, &"PublicKeyCredential".into()).unwrap_or(false) {
+        return Err("WebAuthn is not supported in this browser".into());
+    }
+    let creds = window
+        .navigator()
+        .credentials()
+        .map_err(|_| "navigator.credentials unavailable".to_string())?;
+    let opts = js_sys::JSON::parse(options_json)
+        .map_err(|_| "Invalid WebAuthn options JSON".to_string())?;
+    let func = js_sys::Reflect::get(&creds, &method.into())
+        .map_err(|_| format!("credentials.{method} not found"))?
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| format!("credentials.{method} is not callable"))?;
+    let promise = func
+        .call1(&creds, &opts)
+        .map_err(|e| format!("credentials.{method} failed: {:?}", e))?
+        .dyn_into::<js_sys::Promise>()
+        .map_err(|_| format!("credentials.{method} did not return a Promise"))?;
+    let result = JsFuture::from(promise)
+        .await
+        .map_err(|e| format!("WebAuthn {method} rejected: {:?}", e))?;
+    if let Ok(to_json) = js_sys::Reflect::get(&result, &"toJSON".into())
+        && let Ok(to_json_fn) = to_json.dyn_into::<js_sys::Function>()
+        && let Ok(json_obj) = to_json_fn.call0(&result)
+        && let Ok(str_val) = js_sys::JSON::stringify(&json_obj)
+    {
+        return str_val
+            .as_string()
+            .ok_or_else(|| "Failed to serialize WebAuthn credential".into());
+    }
+    js_sys::JSON::stringify(&result)
+        .ok()
+        .and_then(|s| s.as_string())
+        .ok_or_else(|| "Failed to serialize WebAuthn credential".into())
+}

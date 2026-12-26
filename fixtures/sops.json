@@ -1,0 +1,20 @@
+[
+  {
+    "id": "SOP-SOLDER-01",
+    "code": "SOP-SOLDER-001",
+    "title_fa": "فرآیند حوضچه قلع و لحیم‌کاری برد (WS-BOARD-SOLDER)",
+    "title_en": "Solder Pot Dipping & Board Soldering (WS-BOARD-SOLDER)",
+    "category": "SOLDER",
+    "revision": "v2.0",
+    "steps": "Flux application -> Controlled solder pot dip -> Visual bridge check -> Back-pick THT"
+  },
+  {
+    "id": "SOP-TST-02",
+    "code": "SOP-TST-002",
+    "title_fa": "تست ۱۵۰۰ ولت Hipot و کالیبراسیون ۳۷/۱۰۰ درجه (WS-FINAL-TEST)",
+    "title_en": "1500V Hipot & 37C/100C Calibration Gate (WS-FINAL-TEST)",
+    "category": "QA_TEST",
+    "revision": "v2.1",
+    "steps": "1500V Hipot test -> 500V insulation check -> 37C/100C calibration -> MCU config -> Triage"
+  }
+]

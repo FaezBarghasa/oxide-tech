@@ -1,0 +1,13 @@
+[
+  {"code": "1010", "name_fa": "بانک ملت (حساب اصلی)", "name_en": "Bank Mellat (Primary)", "account_type": "ASSET", "is_active": true},
+  {"code": "1020", "name_fa": "صندوق کارگاه / تنخواه", "name_en": "Workshop Cash / Safe - OX", "account_type": "ASSET", "is_active": true},
+  {"code": "1110", "name_fa": "حساب‌های دریافتنی OEM", "name_en": "OEM Accounts Receivable", "account_type": "ASSET", "is_active": true},
+  {"code": "1200", "name_fa": "موجودی انبار قطعات و برد", "name_en": "Inventory (Stores & WIP)", "account_type": "ASSET", "is_active": true},
+  {"code": "1300", "name_fa": "مساعده و مطالبات پرسنل", "name_en": "Worker Advances and Receivables - OX", "account_type": "ASSET", "is_active": true},
+  {"code": "2010", "name_fa": "اعتبار فروشگاهی مشتریان VIP", "name_en": "VIP Customer Store Credit - OX", "account_type": "LIABILITY", "is_active": true},
+  {"code": "2020", "name_fa": "حقوق و دستمزد معوق پرداختنی", "name_en": "Accrued Wages Payable - OX", "account_type": "LIABILITY", "is_active": true},
+  {"code": "4010", "name_fa": "درآمد فروش برد و کیت صنعتی", "name_en": "Industrial Board Sales Revenue", "account_type": "REVENUE", "is_active": true},
+  {"code": "4300", "name_fa": "سود حاشیه تدارکات (GL 4300)", "name_en": "Procurement Profit Margin - OX", "account_type": "REVENUE", "is_active": true},
+  {"code": "5010", "name_fa": "بهای تمام‌شده قطعات و مونتاژ", "name_en": "COGS & Assembly Materials", "account_type": "EXPENSE", "is_active": true},
+  {"code": "5110", "name_fa": "هزینه دستمزد مستقیم عملیاتی", "name_en": "Direct Labor Operating Expense - OX", "account_type": "EXPENSE", "is_active": true}
+]

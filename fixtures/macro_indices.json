@@ -1,0 +1,26 @@
+[
+  {
+    "code": "USD_FREE",
+    "name_fa": "نرخ ارز آزاد (دلار)",
+    "name_en": "Free Market USD/IRR",
+    "base_value": 580000.0,
+    "current_value": 645000.0,
+    "unit": "IRR"
+  },
+  {
+    "code": "GOLD_18K",
+    "name_fa": "طلای ۱۸ عیار (پوشش ریسک تورم)",
+    "name_en": "18K Gold Gram Index (Inflation Hedge)",
+    "base_value": 36000000.0,
+    "current_value": 42500000.0,
+    "unit": "IRR/g"
+  },
+  {
+    "code": "CUSTOM_IDX",
+    "name_fa": "شاخص سفارشی مدیریت",
+    "name_en": "Custom Admin Macro Index",
+    "base_value": 100.0,
+    "current_value": 100.0,
+    "unit": "PTS"
+  }
+]
