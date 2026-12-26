@@ -68,6 +68,56 @@ pub async fn bootstrap_status(ctx: &OxideContext) -> ServiceResult<BootstrapStat
     })
 }
 
+/// Applies `.env` bootstrap Super Admin credentials (`BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`)
+/// on first boot when zero `super_admin` password hashes exist.
+/// Fails closed in `OXIDE_ENV=production` if weak/default credentials are supplied.
+pub async fn bootstrap_admin_from_env(ctx: &OxideContext) -> ServiceResult<bool> {
+    let is_prod = std::env::var("OXIDE_ENV")
+        .map(|v| v.eq_ignore_ascii_case("production"))
+        .unwrap_or(false);
+    let phone = std::env::var("BOOTSTRAP_ADMIN_PHONE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let password = std::env::var("BOOTSTRAP_ADMIN_PASSWORD")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if is_prod {
+        let secret = std::env::var("SESSION_SECRET").unwrap_or_default();
+        if secret.len() < 32 {
+            return Err(ServiceError::BadRequest(
+                "SESSION_SECRET must be at least 32 bytes when OXIDE_ENV=production.".into(),
+            ));
+        }
+    }
+
+    let Some(pw) = password else {
+        return Ok(false);
+    };
+
+    if is_prod {
+        let lower = pw.to_ascii_lowercase();
+        let is_weak = pw.len() < 12
+            || lower.contains("changeme")
+            || lower.contains("admin123")
+            || lower.contains("123456");
+        if is_weak {
+            return Err(ServiceError::BadRequest(
+                "Weak BOOTSTRAP_ADMIN_PASSWORD rejected in OXIDE_ENV=production.".into(),
+            ));
+        }
+    }
+
+    if !bootstrap_status(ctx).await?.admin_claim_required {
+        return Ok(false);
+    }
+
+    claim_super_admin(ctx, None, phone, pw).await?;
+    Ok(true)
+}
+
 pub async fn claim_super_admin(
     ctx: &OxideContext,
     username: Option<String>,

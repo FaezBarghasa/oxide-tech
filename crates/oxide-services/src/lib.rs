@@ -62,6 +62,7 @@ impl OxideContext {
             events_tx,
         });
         ctx.reload_settings_cache().await?;
+        let _ = auth::bootstrap_admin_from_env(&ctx).await?;
         Ok(ctx)
     }
 
