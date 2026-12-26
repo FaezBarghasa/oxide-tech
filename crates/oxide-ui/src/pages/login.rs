@@ -1,5 +1,8 @@
 use dioxus::prelude::*;
-use crate::server_fns::{claim_admin_action, get_bootstrap_status, login_action};
+use crate::server_fns::{
+    claim_admin_action, get_bootstrap_status, login_action, webauthn_begin_login_action,
+    webauthn_finish_login_action,
+};
 use crate::theme::{IMG_AUTH_HERO, IMG_LOGO};
 use crate::{AppState, Route};
 

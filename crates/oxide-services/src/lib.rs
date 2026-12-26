@@ -85,6 +85,19 @@ impl OxideContext {
         self.auth_cache.retain(|_, v| v.user.id != user_id);
     }
 
+    /// Deletes all persisted sessions for `user_id` from SurrealDB and evicts them from `auth_cache`.
+    pub async fn revoke_all_user_sessions(&self, user_id: &str) -> Result<(), ServiceError> {
+        self.db
+            .inner
+            .query("DELETE sessions WHERE user_id = $uid;")
+            .bind(("uid", user_id.to_string()))
+            .await
+            .and_then(|r| r.check())
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+        self.invalidate_user_sessions(user_id);
+        Ok(())
+    }
+
     pub async fn record_audit(
         &self,
         actor_name: &str,

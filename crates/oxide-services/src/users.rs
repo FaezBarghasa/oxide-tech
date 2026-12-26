@@ -173,3 +173,102 @@ pub async fn list_users(ctx: &OxideContext, actor: &UserRecord) -> ServiceResult
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     res.take(0).map_err(|e| ServiceError::Internal(e.to_string()))
 }
+
+/// Suspends or reactivates a user account; suspending revokes all persisted sessions immediately.
+pub async fn set_user_status(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    target_user_id: &str,
+    active: bool,
+) -> ServiceResult<()> {
+    require_permission(actor, "users:manage")?;
+    if !active && actor.id == target_user_id {
+        return Err(ServiceError::BadRequest(
+            "Cannot suspend your own active admin account.".into(),
+        ));
+    }
+    let status = if active { "active" } else { "inactive" };
+    ctx.db
+        .inner
+        .query("UPDATE users SET status = $st WHERE type::string(id) = $uid;")
+        .bind(("st", status))
+        .bind(("uid", target_user_id.to_string()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    if !active {
+        ctx.revoke_all_user_sessions(target_user_id).await?;
+    } else {
+        ctx.invalidate_user_sessions(target_user_id);
+    }
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        if active { "فعال‌سازی حساب کاربری" } else { "تعلیق حساب کاربری و لغو نشست‌ها" },
+        &format!("Set user status -> {status}"),
+        target_user_id,
+        if active { "info" } else { "warning" },
+    )
+    .await;
+    Ok(())
+}
+
+/// Updates role/workstation/department assignment for an existing user.
+pub async fn update_user_assignment(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    target_user_id: &str,
+    role: &str,
+    department_fa: &str,
+    department_en: &str,
+    employee_code: &str,
+) -> ServiceResult<()> {
+    require_permission(actor, "users:manage")?;
+    let allowed_roles = ["operations", "worker", "vip_client", "accountant"];
+    let norm_role = role.trim().to_ascii_lowercase();
+    if !allowed_roles.contains(&norm_role.as_str()) {
+        return Err(ServiceError::BadRequest(format!("Unsupported role '{role}'.")));
+    }
+    ctx.db
+        .inner
+        .query("UPDATE users SET role = $r, department_fa = $dfa, department_en = $den, employee_code = $code WHERE type::string(id) = $uid;")
+        .bind(("r", norm_role.clone()))
+        .bind(("dfa", department_fa.trim().to_string()))
+        .bind(("den", department_en.trim().to_string()))
+        .bind(("code", employee_code.trim().to_string()))
+        .bind(("uid", target_user_id.to_string()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    ctx.invalidate_user_sessions(target_user_id);
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "بروزرسانی نقش و ایستگاه کاری کاربر",
+        &format!("Updated role={norm_role}, code={employee_code}"),
+        target_user_id,
+        "info",
+    )
+    .await;
+    Ok(())
+}
+
+/// 1-click "Revoke All Sessions" for a target user (deletes DB rows + clears auth cache).
+pub async fn revoke_all_sessions(
+    ctx: &OxideContext,
+    actor: &UserRecord,
+    target_user_id: &str,
+) -> ServiceResult<()> {
+    require_permission(actor, "users:manage")?;
+    ctx.revoke_all_user_sessions(target_user_id).await?;
+    ctx.record_audit(
+        &actor.full_name_en,
+        &actor.role,
+        "لغو تمامی نشست‌های فعال کاربر",
+        "Revoked all active sessions for user",
+        target_user_id,
+        "warning",
+    )
+    .await;
+    Ok(())
+}

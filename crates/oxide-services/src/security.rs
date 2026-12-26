@@ -1,27 +1,35 @@
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::Argon2;
 use dashmap::DashMap;
 use scrypt::{scrypt, Params};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 
-/// Compatible with Node.js `crypto.scryptSync(password, saltHex, 64)` (N=16384, r=8, p=1).
+/// Hashes passwords using **Argon2id** (`$argon2id$...`) for all new credentials.
 pub fn hash_password(password: &str) -> Result<String, String> {
     let mut salt_bytes = [0u8; 16];
     rand::fill(&mut salt_bytes);
-    let salt_hex = hex::encode(salt_bytes);
-
-    let params = Params::new(14, 8, 1).map_err(|e| e.to_string())?;
-    let mut output = [0u8; 64];
-    scrypt(password.as_bytes(), salt_hex.as_bytes(), &params, &mut output)
-        .map_err(|e| e.to_string())?;
-
-    Ok(format!("{}:{}", salt_hex, hex::encode(output)))
+    let salt = SaltString::encode_b64(&salt_bytes).map_err(|e| e.to_string())?;
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| e.to_string())
 }
 
+/// Verifies either an Argon2id PHC string (`$argon2...`) or a legacy Node/Rust Scrypt hash (`salt_hex:key_hex`).
 pub fn verify_password(password: &str, stored_hash: Option<&str>) -> bool {
     let Some(raw) = stored_hash else {
         return false;
     };
+    if raw.starts_with("$argon2") {
+        let Ok(parsed) = PasswordHash::new(raw) else {
+            return false;
+        };
+        return Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok();
+    }
     let Some((salt_hex, key_hex)) = raw.split_once(':') else {
         return false;
     };
@@ -39,6 +47,18 @@ pub fn verify_password(password: &str, stored_hash: Option<&str>) -> bool {
         return false;
     }
     expected.as_slice().ct_eq(actual.as_slice()).into()
+}
+
+/// Legacy Scrypt helper retained for migration compatibility tests.
+pub fn hash_password_legacy_scrypt(password: &str) -> Result<String, String> {
+    let mut salt_bytes = [0u8; 16];
+    rand::fill(&mut salt_bytes);
+    let salt_hex = hex::encode(salt_bytes);
+    let params = Params::new(14, 8, 1).map_err(|e| e.to_string())?;
+    let mut output = [0u8; 64];
+    scrypt(password.as_bytes(), salt_hex.as_bytes(), &params, &mut output)
+        .map_err(|e| e.to_string())?;
+    Ok(format!("{}:{}", salt_hex, hex::encode(output)))
 }
 
 pub fn generate_session_token() -> String {
@@ -85,10 +105,15 @@ mod tests {
     #[test]
     fn test_password_hash_and_verify() {
         let hash = hash_password("SecurePass123!").expect("hash");
+        assert!(hash.starts_with("$argon2id$"), "new hashes must use Argon2id");
         assert!(verify_password("SecurePass123!", Some(&hash)));
         assert!(!verify_password("WrongPass!", Some(&hash)));
         assert!(!verify_password("SecurePass123!", None));
         assert!(!verify_password("SecurePass123!", Some("malformed")));
+
+        let legacy = hash_password_legacy_scrypt("LegacyPass99!").expect("scrypt");
+        assert!(verify_password("LegacyPass99!", Some(&legacy)));
+        assert!(!verify_password("WrongLegacy!", Some(&legacy)));
     }
 
     #[test]
@@ -111,7 +136,6 @@ mod tests {
         let (blocked, retry) = rl.check("attacker", 3, Duration::from_secs(60));
         assert!(!blocked);
         assert!(retry >= 1);
-        // Different key is unaffected
         let (admin_ok, _) = rl.check("admin", 3, Duration::from_secs(60));
         assert!(admin_ok);
     }

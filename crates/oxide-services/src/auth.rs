@@ -361,6 +361,146 @@ pub async fn change_password(
         .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     ctx.invalidate_user_sessions(&user.id);
+    let _ = ctx.revoke_all_user_sessions(&user.id).await;
+    Ok(())
+}
+
+/// Logs in a user via a cryptographically verified WebAuthn ES256/RS256 assertion.
+pub async fn login_with_webauthn(
+    ctx: &OxideContext,
+    challenge: &str,
+    rp_id: &str,
+    origin: &str,
+    require_uv: bool,
+    assertion: &crate::webauthn::WebAuthnAssertion,
+) -> ServiceResult<AuthSession> {
+    let cred = crate::webauthn::verify_assertion(ctx, challenge, rp_id, origin, require_uv, assertion).await?;
+    let query = format!(
+        "SELECT {USER_SELECT_COLS} FROM users WHERE type::string(id) = $uid LIMIT 1;"
+    );
+    let mut res = ctx
+        .db
+        .inner
+        .query(query)
+        .bind(("uid", cred.user_id))
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let users: Vec<UserRecord> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let user = users
+        .into_iter()
+        .next()
+        .ok_or_else(|| ServiceError::Unauthorized("WebAuthn user not found.".into()))?;
+    if user.status != "active" {
+        return Err(ServiceError::Forbidden("Account is inactive.".into()));
+    }
+    issue_session(ctx, user).await
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, surrealdb::types::SurrealValue)]
+struct SmsOtpRow {
+    pub phone: String,
+    pub code_hash: String,
+    pub attempts: i64,
+    pub consumed: bool,
+    pub expires_at: String,
+}
+
+/// Issues a hashed 6-digit SMS OTP (5-min TTL, 3-attempt lockout) when `require_sms_verification` is enabled.
+/// Returns the plaintext code for delivery by an optional SMS adapter (never logged or persisted in plaintext).
+pub async fn issue_sms_otp(ctx: &OxideContext, phone: &str) -> ServiceResult<String> {
+    if !crate::settings::get_setting_bool(ctx, "require_sms_verification", false) {
+        return Err(ServiceError::BadRequest(
+            "SMS verification is disabled in system_settings.".into(),
+        ));
+    }
+    let clean = oxide_core::validation::normalize_digits_to_ascii(phone);
+    if !oxide_core::validation::is_valid_iran_mobile(&clean) {
+        return Err(ServiceError::BadRequest("Invalid Iranian mobile number.".into()));
+    }
+    let mut raw = [0u8; 4];
+    rand::fill(&mut raw);
+    let num = u32::from_be_bytes(raw) % 1_000_000;
+    let code = format!("{num:06}");
+    let code_hash = hash_session_token(&format!("{clean}:{code}"));
+    let now = Utc::now().to_rfc3339();
+    let expires_at = (Utc::now() + Duration::seconds(300)).to_rfc3339();
+    ctx.db
+        .inner
+        .query(
+            "DELETE sms_otps WHERE phone = $ph;
+             CREATE sms_otps CONTENT {
+                phone: $ph,
+                code_hash: $ch,
+                attempts: 0,
+                consumed: false,
+                created_at: $now,
+                expires_at: $exp
+             };",
+        )
+        .bind(("ph", clean))
+        .bind(("ch", code_hash))
+        .bind(("now", now))
+        .bind(("exp", expires_at))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    Ok(code)
+}
+
+/// Verifies a 6-digit hashed SMS OTP with 5-minute TTL and strict 3-attempt lockout.
+pub async fn verify_sms_otp(ctx: &OxideContext, phone: &str, code: &str) -> ServiceResult<()> {
+    use subtle::ConstantTimeEq;
+    let clean = oxide_core::validation::normalize_digits_to_ascii(phone);
+    let clean_code = oxide_core::validation::normalize_digits_to_ascii(code);
+    let now = Utc::now().to_rfc3339();
+    let mut res = ctx
+        .db
+        .inner
+        .query("SELECT phone, code_hash, attempts, consumed, expires_at FROM sms_otps WHERE phone = $ph LIMIT 1;")
+        .bind(("ph", clean.clone()))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let rows: Vec<SmsOtpRow> = res
+        .take(0)
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Err(ServiceError::Unauthorized("No active OTP for this phone.".into()));
+    };
+    if row.consumed || row.expires_at < now {
+        return Err(ServiceError::Unauthorized("OTP expired or already used.".into()));
+    }
+    if row.attempts >= 3 {
+        return Err(ServiceError::Forbidden("OTP locked after 3 failed attempts.".into()));
+    }
+    let expected = hash_session_token(&format!("{clean}:{clean_code}"));
+    if expected.as_bytes().ct_eq(row.code_hash.as_bytes()).unwrap_u8() != 1 {
+        let next = row.attempts + 1;
+        let _ = ctx
+            .db
+            .inner
+            .query("UPDATE sms_otps SET attempts = $a WHERE phone = $ph;")
+            .bind(("a", next))
+            .bind(("ph", clean))
+            .await;
+        return Err(if next >= 3 {
+            ServiceError::Forbidden("OTP locked after 3 failed attempts.".into())
+        } else {
+            ServiceError::Unauthorized("Invalid OTP code.".into())
+        });
+    }
+    ctx.db
+        .inner
+        .query(
+            "UPDATE sms_otps SET consumed = true WHERE phone = $ph;
+             UPDATE users SET phone_verified = true, phone_verified_by = 'sms_otp' WHERE phone = $ph;",
+        )
+        .bind(("ph", clean))
+        .await
+        .and_then(|r| r.check())
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
     Ok(())
 }
 

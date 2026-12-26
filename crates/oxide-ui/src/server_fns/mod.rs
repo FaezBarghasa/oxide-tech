@@ -4,11 +4,13 @@ use dioxus::prelude::*;
 pub mod auth_exec;
 pub mod crm_admin_ops;
 pub mod finance_pricing;
+pub mod webauthn_users;
 pub mod wms_plm;
 
 pub use auth_exec::*;
 pub use crm_admin_ops::*;
 pub use finance_pricing::*;
+pub use webauthn_users::*;
 pub use wms_plm::*;
 
 #[cfg(feature = "server")]
@@ -35,9 +37,12 @@ pub(crate) fn http_err(code: u16, msg: impl Into<String>) -> ServerFnError {
 #[cfg(feature = "server")]
 pub(crate) fn set_session_cookie(token: &str, max_age_secs: Option<u64>) {
     if let Some(ctx) = dioxus::fullstack::FullstackContext::current() {
+        let is_prod = std::env::var("OXIDE_ENV")
+            .map(|v| v.eq_ignore_ascii_case("production"))
+            .unwrap_or(false);
         let secure = if std::env::var("OXIDE_COOKIE_SECURE")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false)
+            .unwrap_or(is_prod)
         {
             "; Secure"
         } else {
