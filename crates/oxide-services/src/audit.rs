@@ -132,11 +132,13 @@ pub fn verify_hash_chain(chain: &[ChainedAuditRecord]) -> Result<(), String> {
 pub struct AuditChainReport {
     pub total_rows: usize,
     pub chained_rows: usize,
+    pub unhashed_rows: usize,
     pub ok: bool,
     pub broken_at_id: Option<String>,
 }
 
-/// Inspects persisted `audit_logs` in chronological order and verifies any SHA-256 hash-chained links.
+/// Inspects persisted `audit_logs` in chronological order and verifies every SHA-256 hash-chained link.
+/// Never returns `ok: true` if rows exist without `prev_hash`/`entry_hash`.
 pub async fn verify_persisted_audit_chain(ctx: &OxideContext) -> ServiceResult<AuditChainReport> {
     let mut res = ctx
         .db
@@ -153,14 +155,17 @@ pub async fn verify_persisted_audit_chain(ctx: &OxideContext) -> ServiceResult<A
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
     let total_rows = rows.len();
     let mut chain = Vec::new();
+    let mut unhashed_rows = 0usize;
     for r in rows {
         let (Some(prev_hash), Some(entry_hash)) = (
             r.get("prev_hash").and_then(|v| v.as_str()),
             r.get("entry_hash").and_then(|v| v.as_str()),
         ) else {
+            unhashed_rows += 1;
             continue;
         };
         if prev_hash.is_empty() || entry_hash.is_empty() {
+            unhashed_rows += 1;
             continue;
         }
         chain.push(ChainedAuditRecord {
@@ -194,12 +199,14 @@ pub async fn verify_persisted_audit_chain(ctx: &OxideContext) -> ServiceResult<A
         Ok(()) => Ok(AuditChainReport {
             total_rows,
             chained_rows,
-            ok: true,
+            unhashed_rows,
+            ok: unhashed_rows == 0,
             broken_at_id: None,
         }),
         Err(bad_id) => Ok(AuditChainReport {
             total_rows,
             chained_rows,
+            unhashed_rows,
             ok: false,
             broken_at_id: Some(bad_id),
         }),

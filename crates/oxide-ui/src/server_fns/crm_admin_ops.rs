@@ -551,7 +551,8 @@ pub async fn generate_my_invoice_pdf_action(order_id: String) -> Result<Vec<u8>,
         } else {
             0
         };
-        let pdf = oxide_services::pdf_tools::generate_non_vat_invoice_pdf(
+        let branding = oxide_services::pdf_tools::PdfBranding::from_context(&ctx);
+        let pdf = oxide_services::pdf_tools::generate_non_vat_invoice_pdf_with_branding(
             &oxide_services::pdf_tools::PdfInvoiceInput {
                 invoice_id: format!("INV-{}", order.order_id),
                 customer_name: order.client_name,
@@ -562,6 +563,7 @@ pub async fn generate_my_invoice_pdf_action(order_id: String) -> Result<Vec<u8>,
                     unit_price_irr: unit,
                 }],
             },
+            &branding,
         );
         Ok(pdf)
     }

@@ -121,14 +121,35 @@ impl OxideContext {
     ) {
         let id = format!("AUD-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]);
         let now = chrono::Utc::now().to_rfc3339();
-        let _ = self
+        let prev_hash = match self
+            .db
+            .inner
+            .query(
+                "SELECT VALUE entry_hash FROM audit_logs \
+                 WHERE entry_hash != NONE AND entry_hash != '' \
+                 ORDER BY timestamp DESC LIMIT 1;",
+            )
+            .await
+        {
+            Ok(mut res) => res
+                .take::<Vec<String>>(0)
+                .ok()
+                .and_then(|v| v.into_iter().next())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "GENESIS".to_string()),
+            Err(_) => "GENESIS".to_string(),
+        };
+        let entry_hash =
+            audit::compute_chain_hash(&prev_hash, &id, &now, actor_name, action_en, target);
+        if let Err(e) = self
             .db
             .inner
             .query(
                 "CREATE audit_logs CONTENT {
                     id: $id, timestamp: $ts, actor_name: $actor_name,
                     actor_role: $actor_role, action_fa: $action_fa,
-                    action_en: $action_en, target: $target, severity: $severity
+                    action_en: $action_en, target: $target, severity: $severity,
+                    prev_hash: $prev_hash, entry_hash: $entry_hash
                 };",
             )
             .bind(("id", id))
@@ -139,6 +160,11 @@ impl OxideContext {
             .bind(("action_en", action_en.to_string()))
             .bind(("target", target.to_string()))
             .bind(("severity", severity.to_string()))
-            .await;
+            .bind(("prev_hash", prev_hash))
+            .bind(("entry_hash", entry_hash))
+            .await
+        {
+            tracing::error!(error = %e, "Failed to persist hash-chained audit_logs row");
+        }
     }
 }

@@ -59,6 +59,7 @@ pub struct AttendanceView {
 pub struct AuditChainView {
     pub total_rows: usize,
     pub chained_rows: usize,
+    pub unhashed_rows: usize,
     pub ok: bool,
     pub broken_at_id: Option<String>,
 }
@@ -349,7 +350,7 @@ pub struct HealthStatus {
     pub migrations_applied: usize,
 }
 
-#[server(endpoint = "api/health")]
+#[get("/api/health")]
 pub async fn health_probe() -> Result<HealthStatus, ServerFnError> {
     Ok(HealthStatus {
         status: "ok".to_string(),
@@ -359,7 +360,7 @@ pub async fn health_probe() -> Result<HealthStatus, ServerFnError> {
     })
 }
 
-#[server(endpoint = "api/ready")]
+#[get("/api/ready")]
 pub async fn ready_probe() -> Result<HealthStatus, ServerFnError> {
     let started = std::time::Instant::now();
     let ctx = crate::server_ctx::get_context()
@@ -394,6 +395,7 @@ pub async fn verify_audit_chain_action() -> Result<AuditChainView, ServerFnError
     Ok(AuditChainView {
         total_rows: r.total_rows,
         chained_rows: r.chained_rows,
+        unhashed_rows: r.unhashed_rows,
         ok: r.ok,
         broken_at_id: r.broken_at_id,
     })

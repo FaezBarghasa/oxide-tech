@@ -253,7 +253,7 @@ fn domain_model_invariants_10000_steps() {
 }
 
 #[tokio::test]
-async fn surrealdb_stateful_conservation_60_steps() {
+async fn surrealdb_stateful_conservation_250_steps() {
     use oxide_db::{DbConfig, OxideDb, UserRecord};
     use oxide_services::OxideContext;
     use oxide_services::accounting::{

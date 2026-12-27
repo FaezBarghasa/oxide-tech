@@ -43,7 +43,10 @@ pub fn CrmVip() -> Element {
                             onclick: move |_| {
                                 spawn(async move {
                                     match export_crm_accounts_csv_action().await {
-                                        Ok(c) => feedback.set(Some((true, format!("CSV ready: {} ({} rows)", c.filename, c.row_count)))),
+                                        Ok(c) => match crate::browser_bridge::trigger_csv_download(&c.filename, &c.content_utf8_bom) {
+                                            Ok(()) => feedback.set(Some((true, format!("Downloaded {} ({} rows)", c.filename, c.row_count)))),
+                                            Err(e) => feedback.set(Some((false, e))),
+                                        },
                                         Err(e) => feedback.set(Some((false, e.to_string()))),
                                     }
                                 });
@@ -55,7 +58,10 @@ pub fn CrmVip() -> Element {
                             onclick: move |_| {
                                 spawn(async move {
                                     match export_vip_orders_csv_action().await {
-                                        Ok(c) => feedback.set(Some((true, format!("CSV ready: {} ({} rows)", c.filename, c.row_count)))),
+                                        Ok(c) => match crate::browser_bridge::trigger_csv_download(&c.filename, &c.content_utf8_bom) {
+                                            Ok(()) => feedback.set(Some((true, format!("Downloaded {} ({} rows)", c.filename, c.row_count)))),
+                                            Err(e) => feedback.set(Some((false, e))),
+                                        },
                                         Err(e) => feedback.set(Some((false, e.to_string()))),
                                     }
                                 });

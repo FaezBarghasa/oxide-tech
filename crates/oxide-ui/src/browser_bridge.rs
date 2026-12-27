@@ -306,3 +306,46 @@ pub async fn webauthn_get_credential(
 ) -> Result<WebAuthnAssertionPayload, String> {
     Err("WebAuthn is only available in the browser.".into())
 }
+
+/// Triggers a real browser file download for UTF-8-BOM CSV exports (`text/csv;charset=utf-8`).
+#[cfg(target_arch = "wasm32")]
+pub fn trigger_csv_download(filename: &str, content: &str) -> Result<(), String> {
+    use wasm_bindgen::JsCast;
+
+    let parts = js_sys::Array::new();
+    parts.push(&wasm_bindgen::JsValue::from_str(content));
+    let opts = web_sys::BlobPropertyBag::new();
+    opts.set_type("text/csv;charset=utf-8");
+    let blob = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts)
+        .map_err(|e| format!("Failed to create CSV Blob: {e:?}"))?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob)
+        .map_err(|e| format!("Failed to create object URL: {e:?}"))?;
+
+    let window = web_sys::window().ok_or_else(|| "window unavailable".to_string())?;
+    let doc = window
+        .document()
+        .ok_or_else(|| "document unavailable".to_string())?;
+    let el = doc
+        .create_element("a")
+        .map_err(|e| format!("create_element failed: {e:?}"))?;
+    let _ = el.set_attribute("href", &url);
+    let _ = el.set_attribute("download", filename);
+    let click_fn = js_sys::Reflect::get(&el, &"click".into())
+        .map_err(|_| "anchor.click not found".to_string())?
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| "anchor.click is not callable".to_string())?;
+    if let Some(body) = doc.body() {
+        let _ = body.append_child(&el);
+        let _ = click_fn.call0(&el);
+        let _ = body.remove_child(&el);
+    } else {
+        let _ = click_fn.call0(&el);
+    }
+    let _ = web_sys::Url::revoke_object_url(&url);
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn trigger_csv_download(_filename: &str, _content: &str) -> Result<(), String> {
+    Ok(())
+}

@@ -77,8 +77,8 @@ pub fn Admin() -> Element {
                             onclick: move |_| {
                                 spawn(async move {
                                     match verify_audit_chain_action().await {
-                                        Ok(r) if r.ok => feedback.set(Some((true, format!("Audit chain verified: {}/{} rows chained OK", r.chained_rows, r.total_rows)))),
-                                        Ok(r) => feedback.set(Some((false, format!("Audit chain BROKEN at {:?} ({}/{})", r.broken_at_id, r.chained_rows, r.total_rows)))),
+                                        Ok(r) if r.ok => feedback.set(Some((true, format!("Audit chain verified: {}/{} rows chained OK (0 unhashed)", r.chained_rows, r.total_rows)))),
+                                        Ok(r) => feedback.set(Some((false, format!("Audit chain FAILED: {}/{} chained, {} unhashed, broken={:?}", r.chained_rows, r.total_rows, r.unhashed_rows, r.broken_at_id)))),
                                         Err(e) => feedback.set(Some((false, e.to_string()))),
                                     }
                                 });
